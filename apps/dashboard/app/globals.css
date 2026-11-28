@@ -459,6 +459,18 @@
   border-radius: 0 !important;
 }
 
+/*
+ * Every other scrolling area: a thin bar in the theme's colours instead of
+ * the browser's default (thick and grey on Windows). Components that use
+ * the ScrollArea component draw their own.
+ */
+@supports (scrollbar-color: auto) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+}
+
 /* Horizontal toolbars that scroll without a visible bar */
 .no-scrollbar {
   scrollbar-width: none;
