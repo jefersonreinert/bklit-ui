@@ -2,6 +2,12 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import {
+  DEFAULT_CHART_FILL_STYLE,
+  resolvePatternPresetId,
+  setChartFillStyle,
+} from "@bklitui/ui/charts";
+import {
+  type ChartFillPrefs,
   DEFAULT_PREFERENCES,
   DEFAULT_RADIUS,
   FONTS,
@@ -54,6 +60,7 @@ function apply(next: Preferences) {
   }
   applyFont(current.font);
   applyRadius(current.radius);
+  applyChartFill(current.chartFill);
   for (const l of listeners) {
     l();
   }
@@ -91,6 +98,7 @@ function adopt(server: StoredSettings) {
     role: server.role,
     font: server.font,
     radius: server.radius,
+    chartFill: server.chartFill,
     appName: server.appName,
     tagline: server.tagline,
     icon: server.icon,
@@ -128,14 +136,17 @@ async function send(
 /** Saves on this device right away, then on the server. */
 export async function savePreferences(
   patch: Partial<
-    Pick<Preferences, "name" | "role" | "font" | "radius" | "appName" | "tagline">
+    Pick<
+      Preferences,
+      "name" | "role" | "font" | "radius" | "chartFill" | "appName" | "tagline"
+    >
   >
 ): Promise<SaveResult> {
   setPreferences({ ...patch, updatedAt: Date.now() });
-  const { name, role, font, radius, appName, tagline } = read();
+  const { name, role, font, radius, chartFill, appName, tagline } = read();
   const { result, settings } = await send(API, {
     method: "POST",
-    body: JSON.stringify({ name, role, font, radius, appName, tagline }),
+    body: JSON.stringify({ name, role, font, radius, chartFill, appName, tagline }),
   });
   if (settings) {
     adopt(settings);
@@ -268,12 +279,29 @@ export function applyRadius(px: number | undefined) {
   root.setProperty("--app-radius", `${Math.min(MAX_RADIUS, Math.max(0, px))}px`);
 }
 
+/** Fill look of every chart area and bar (@bklitui/ui/charts store). */
+export function applyChartFill(prefs: ChartFillPrefs | undefined) {
+  if (!prefs) {
+    setChartFillStyle(DEFAULT_CHART_FILL_STYLE);
+    return;
+  }
+  const pattern = resolvePatternPresetId(prefs.pattern);
+  setChartFillStyle({
+    mode: prefs.mode,
+    pattern: pattern === "none" ? DEFAULT_CHART_FILL_STYLE.pattern : pattern,
+    scale: prefs.scale,
+    opacity: prefs.opacity,
+    tint: prefs.tint,
+  });
+}
+
 /** Applies the saved typeface on first load (mounted once in the layout). */
 export function PreferencesBoot() {
   const { icon } = usePreferences();
   useEffect(() => {
     applyFont(read().font);
     applyRadius(read().radius);
+    applyChartFill(read().chartFill);
     pull();
   }, []);
   // "Adicionar à Tela de Início" reads this link: point it at the newest icon

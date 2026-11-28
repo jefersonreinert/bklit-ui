@@ -29,6 +29,7 @@ import {
 } from "@/lib/preferences-fonts";
 import { cn } from "@/lib/utils";
 import { AiProvidersCard } from "./settings-ai-providers";
+import { ChartsCard } from "./settings-charts";
 import { LightspeedCard } from "./settings-lightspeed";
 import { IconCard, PhotoPicker } from "./settings-images";
 import { SaveStatus } from "./settings-status";
@@ -377,7 +378,7 @@ export function SettingsPage() {
       <div>
         <h2 className="font-semibold text-xl tracking-tight">Configurações</h2>
         <p className="text-muted-foreground text-sm">
-          Personalize o seu nome, o ícone, o tema, a tipografia e o arredondamento do painel, e configure os provedores de IA.
+          Personalize o seu nome, o ícone, o tema, a tipografia, o arredondamento e os gráficos do painel, e configure os provedores de IA.
         </p>
       </div>
       <ProfileCard />
@@ -394,6 +395,7 @@ export function SettingsPage() {
       </Card>
       <TypographyCard />
       <RadiusCard />
+      <ChartsCard />
       <AiProvidersCard />
       <LightspeedCard />
     </div>

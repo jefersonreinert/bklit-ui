@@ -3,6 +3,7 @@
 import type { Transition } from "motion/react";
 import { motion } from "motion/react";
 import { useMemo } from "react";
+import { useBarFillPaint } from "./bar-fill-paint";
 import { chartCssVars, useChart } from "./chart-context";
 import { useChartLegendHover } from "./chart-legend-hover";
 import { transitionWithDelay } from "./motion-utils";
@@ -86,6 +87,8 @@ export interface SeriesBarProps {
   fill?: string;
   /** Tooltip dot color when fill is gradient/pattern. Default: fill */
   stroke?: string;
+  /** Follow the app-wide fill style (see `setChartFillStyle`). Default: true */
+  followFillStyle?: boolean;
   /** Corner radius for bar top corners. Default: 0 (square tops, similar to Bar lineCap="butt") */
   radius?: number;
   /** Animate grow from baseline. Default: true */
@@ -97,10 +100,18 @@ export interface SeriesBarProps {
 export function SeriesBar({
   dataKey,
   fill = chartCssVars.linePrimary,
+  stroke,
+  followFillStyle = true,
   radius = 0,
   animate = true,
   fadedOpacity = 0.3,
 }: SeriesBarProps) {
+  const { paint, defs: paintDefs } = useBarFillPaint(
+    dataKey,
+    fill,
+    stroke,
+    followFillStyle
+  );
   const {
     data,
     xScale,
@@ -190,6 +201,7 @@ export function SeriesBar({
 
   return (
     <g className="series-bar">
+      {paintDefs}
       {data.map((d, i) => {
         const value = d[dataKey];
         if (typeof value !== "number") {
@@ -229,7 +241,7 @@ export function SeriesBar({
               calculatedStaggerDelay={calculatedStaggerDelay}
               enterTransition={enterTransition}
               fadedOpacity={fadedOpacity}
-              fill={fill}
+              fill={paint}
               index={i}
               innerHeight={innerHeight}
               isFaded={isFaded}
@@ -245,7 +257,7 @@ export function SeriesBar({
         return (
           <motion.rect
             animate={{ opacity: isFaded ? fadedOpacity : 1 }}
-            fill={fill}
+            fill={paint}
             height={barHeight}
             key={`${dataKey}-${categoryLabel}`}
             rx={effectiveRadius}

@@ -1,3 +1,5 @@
+import type { ChartFillPrefs } from "./preferences-fonts";
+
 /** Profile and app look saved on the server (shared by every device). */
 export interface StoredSettings {
   name: string;
@@ -5,6 +7,8 @@ export interface StoredSettings {
   font: string;
   /** Corner roundness in px (0 = square, 12 = default); absent = default. */
   radius?: number;
+  /** Chart fill look; absent = each chart's own. */
+  chartFill?: ChartFillPrefs;
   /** App name in the sidebar; absent = the restaurant name. */
   appName?: string;
   /** Line under the app name; absent = "Gestão do restaurante". */
