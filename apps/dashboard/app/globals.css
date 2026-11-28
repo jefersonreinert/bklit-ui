@@ -65,19 +65,23 @@
   --color-draw-border: var(--draw-border);
   --color-draw-icon: var(--draw-icon);
   --color-draw-accent: var(--draw-accent);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  /* Proportional to --radius (Configurações → Arredondamento): at the
+     default 12px these are 2/8/10/12/16/20/24/28px; at 0 everything is square */
+  --radius-xs: calc(var(--radius) / 6);
+  --radius-sm: calc(var(--radius) * 2 / 3);
+  --radius-md: calc(var(--radius) * 5 / 6);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+  --radius-xl: calc(var(--radius) * 4 / 3);
+  --radius-2xl: calc(var(--radius) * 5 / 3);
+  --radius-3xl: calc(var(--radius) * 2);
+  --radius-4xl: calc(var(--radius) * 7 / 3);
   --font-heading: var(--app-font, var(--font-geist-sans));
 }
 
 /* Bklit-style monochrome: black charts on frosted dark acrylic */
 :root {
-  --radius: 0.75rem;
+  /* --app-radius is set from Configurações → Arredondamento */
+  --radius: var(--app-radius, 0.75rem);
 }
 
 .dark {
