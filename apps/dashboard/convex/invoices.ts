@@ -350,6 +350,8 @@ export const importAdmin = internalMutation({
     files: v.array(
       v.object({ id: v.id("_storage"), name: v.string(), type: v.string() })
     ),
+    /** Remark shown on the invoice (e.g. where it was delivered). */
+    note: v.optional(v.string()),
     contact: v.optional(
       v.object({
         email: v.optional(v.string()),
@@ -358,7 +360,7 @@ export const importAdmin = internalMutation({
       })
     ),
   },
-  handler: async (ctx, { company, data, files, contact }) => {
+  handler: async (ctx, { company, data, files, contact, note }) => {
     const group = await groupKey(ctx, company);
     const supplier = await findSupplier(
       ctx,
@@ -393,6 +395,9 @@ export const importAdmin = internalMutation({
       });
     }
     const { id } = await insertInvoice(ctx, company, data, files, "Importação");
+    if (note) {
+      await ctx.db.patch(id, { note: clean(note, 500) });
+    }
     await audit(
       ctx,
       null,
