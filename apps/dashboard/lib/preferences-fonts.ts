@@ -88,6 +88,8 @@ export interface Preferences {
   font: string;
   /** Corner roundness in px (0 = square, 12 = default). */
   radius?: number;
+  /** Fill style of chart areas and bars (Configurações → Gráficos). */
+  chartFill?: ChartFillPrefs;
   /** App name in the sidebar; empty = the restaurant name. */
   appName?: string;
   /** Line under the app name; empty = "Gestão do restaurante". */
@@ -103,6 +105,18 @@ export interface Preferences {
   /** Last change (ms); the newest of device and server wins. */
   updatedAt?: number;
 }
+
+/** Chart fill look; mirrors `ChartFillStyle` of @bklitui/ui/charts. */
+export interface ChartFillPrefs {
+  mode: "default" | "gradient" | "solid" | "pattern";
+  /** Pattern preset id (see PATTERN_PRESETS). */
+  pattern: string;
+  scale: number;
+  opacity: number;
+  tint: boolean;
+}
+
+export const CHART_FILL_MODES = ["default", "gradient", "solid", "pattern"] as const;
 
 /** Default corner roundness (px), the app's original look. */
 export const DEFAULT_RADIUS = 12;

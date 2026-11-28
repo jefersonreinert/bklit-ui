@@ -9,6 +9,7 @@ type CurveFactory = any;
 
 import { useCallback, useId, useMemo, useRef, useState } from "react";
 import { AreaGradientDefs } from "./area-gradient-defs";
+import { useChartFillStyle } from "./chart-fill-style";
 import { chartCssVars, useChartStable, useYScale } from "./chart-context";
 import type { ChartPhase, LoadingStyle } from "./chart-phase";
 import { type FadeEdges, resolveFadeSides } from "./fade-edges";
@@ -19,6 +20,7 @@ import {
 } from "./line-loading-pulse";
 import { LINE_LOADING_LOOP_PAUSE_MS } from "./line-loading-timing";
 import { LineLoadingSweep } from "./loading-sweep";
+import { renderPatternPreset } from "./pattern-preset";
 import {
   resolveDashTailBounds,
   usePathStrokeMetrics,
@@ -50,6 +52,11 @@ export interface AreaProps {
   showLine?: boolean;
   /** Whether to show highlight segment on hover. Default: true */
   showHighlight?: boolean;
+  /**
+   * Follow the app-wide fill style (gradient / solid / pattern, see
+   * `setChartFillStyle`) when `fill` is a plain colour. Default: true
+   */
+  followFillStyle?: boolean;
   /** Gradient opacity at bottom (0 = fully transparent). Default: 0 */
   gradientToOpacity?: number;
   /**
@@ -146,6 +153,7 @@ export function Area({
   showHighlight = true,
   gradientToOpacity = 0,
   gradientSpan = 1,
+  followFillStyle = true,
   fadeEdges = false,
   showMarkers = false,
   markers,
@@ -210,13 +218,33 @@ export function Area({
   const edgeMaskId = `area-edge-mask-${dataKey}-${uniqueId}`;
   const edgeGradientId = `${edgeMaskId}-gradient`;
 
-  const isPatternFill = fill.startsWith("url(");
-  const showAreaFill = isPatternFill || fillOpacity > 0;
+  // App-wide fill style (setChartFillStyle). A series with its own url()
+  // fill follows it too when it names its colour in `stroke`.
+  const fillStyle = useChartFillStyle();
+  const ownUrl = fill.startsWith("url(");
+  let seriesColor: string | null = null;
+  if (!ownUrl) {
+    seriesColor = fill;
+  } else if (stroke && !stroke.startsWith("url(")) {
+    seriesColor = stroke;
+  }
+  const styled =
+    followFillStyle && fillStyle.mode !== "default" && seriesColor !== null;
+  const stylePattern = styled && fillStyle.mode === "pattern";
+  const baseFill = styled ? (seriesColor as string) : fill;
+  // Own gradients usually pass fillOpacity={1}; a softer start for the wash
+  const baseOpacity = styled && ownUrl ? 0.35 : fillOpacity;
+  const effectiveGradientTo =
+    styled && fillStyle.mode === "solid" ? baseOpacity : gradientToOpacity;
+  const patternId = `area-pattern-${dataKey}-${uniqueId}`;
+
+  const isPatternFill = ownUrl && !styled;
+  const showAreaFill = isPatternFill || baseOpacity > 0;
   const areaFill = isPatternFill ? fill : `url(#${gradientId})`;
 
   // Resolved stroke color (defaults to fill; pattern URLs need a real color)
   const resolvedStroke =
-    stroke || (isPatternFill ? chartCssVars.linePrimary : fill);
+    stroke || (isPatternFill ? chartCssVars.linePrimary : baseFill);
 
   const getY = useCallback(
     (d: Record<string, unknown>) => {
@@ -246,11 +274,22 @@ export function Area({
 
   const seriesLayers = (
     <>
-      {showSeriesContent && showAreaFill ? (
+      {showSeriesContent && showAreaFill && !(stylePattern && !fillStyle.tint) ? (
         <AreaClosed
           curve={curve}
           data={renderData}
           fill={areaFill}
+          opacity={stylePattern ? 0.6 : 1}
+          x={(d) => xScale(xAccessor(d)) ?? 0}
+          y={getY}
+          yScale={yScale}
+        />
+      ) : null}
+      {showSeriesContent && stylePattern ? (
+        <AreaClosed
+          curve={curve}
+          data={renderData}
+          fill={`url(#${patternId})`}
           x={(d) => xScale(xAccessor(d)) ?? 0}
           y={getY}
           yScale={yScale}
@@ -301,17 +340,24 @@ export function Area({
         edgeGradientId={edgeGradientId}
         edgeMaskId={edgeMaskId}
         fadeEdges={fadeEdges}
-        fill={fill}
-        fillOpacity={fillOpacity}
+        fill={baseFill}
+        fillOpacity={baseOpacity}
         gradientId={gradientId}
         gradientSpan={gradientSpan}
-        gradientToOpacity={gradientToOpacity}
+        gradientToOpacity={effectiveGradientTo}
         innerHeight={innerHeight}
         innerWidth={innerWidth}
         isPatternFill={isPatternFill}
         resolvedStroke={resolvedStroke}
         strokeGradientId={strokeGradientId}
       />
+      {stylePattern
+        ? renderPatternPreset(fillStyle.pattern, patternId, {
+            color: baseFill,
+            scale: fillStyle.scale,
+            opacity: fillStyle.opacity,
+          })
+        : null}
 
       <SeriesHoverDim
         dimOpacity={0.6}

@@ -5,6 +5,7 @@ import type { Transition } from "motion/react";
 import { motion } from "motion/react";
 import { memo, useId, useMemo } from "react";
 import { barDepthAndRise, barDepthMaxDepth } from "./bar-depth-geometry";
+import { useBarFillPaint } from "./bar-fill-paint";
 import {
   chartCssVars,
   useChart,
@@ -60,6 +61,11 @@ export interface BarProps {
   fill?: string;
   /** Color for tooltip dot. Use when fill is a gradient/pattern. Default: uses fill value */
   stroke?: string;
+  /**
+   * Follow the app-wide fill style (gradient / solid / pattern, see
+   * `setChartFillStyle`) when `fill` is a plain colour. Default: true
+   */
+  followFillStyle?: boolean;
   /** Line cap style for bar ends: "round", "butt", or a number for custom radius. Default: "round" */
   lineCap?: BarLineCap;
   /** Whether to animate the bars. Default: true */
@@ -180,6 +186,8 @@ const BarInner = memo(function BarInner({
   dataKey,
   yAxisId,
   fill = chartCssVars.linePrimary,
+  stroke,
+  followFillStyle = true,
   lineCap = "round",
   animate = true,
   animationType = "grow",
@@ -216,6 +224,14 @@ const BarInner = memo(function BarInner({
   const calculatedStaggerDelay =
     staggerDelay ?? (data.length > 1 ? staggerSpread / 1000 / data.length : 0);
   const uniqueId = useId();
+
+  // App-wide fill style (gradient / solid / pattern)
+  const { paint, defs: paintDefs } = useBarFillPaint(
+    dataKey,
+    fill,
+    stroke,
+    followFillStyle
+  );
 
   const isHorizontal = orientation === "horizontal";
 
@@ -268,6 +284,7 @@ const BarInner = memo(function BarInner({
 
   return (
     <g className={`bar-series-${uniqueId}`}>
+      {paintDefs}
       {data.map((d, i) => {
         const value = d[dataKey];
         if (typeof value !== "number") {
@@ -402,7 +419,7 @@ const BarInner = memo(function BarInner({
               animationType={animationType}
               enterTransition={enterTransition}
               fadedOpacity={fadedOpacity}
-              fill={fill}
+              fill={paint}
               height={barHeight}
               index={i}
               innerHeight={innerHeight}
@@ -423,7 +440,7 @@ const BarInner = memo(function BarInner({
         // Static bar after animation completes
         return (
           <rect
-            fill={fill}
+            fill={paint}
             height={barHeight}
             key={barKey}
             opacity={isFaded ? fadedOpacity : 1}

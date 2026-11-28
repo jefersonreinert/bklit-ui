@@ -361,14 +361,31 @@ export {
 } from "./markers";
 export { PatternArea, type PatternAreaProps } from "./pattern-area";
 export {
+  type ChartFillMode,
+  type ChartFillStyle,
+  DEFAULT_CHART_FILL_STYLE,
+  getChartFillStyle,
+  setChartFillStyle,
+  useChartFillStyle,
+} from "./chart-fill-style";
+export {
   isCirclePattern,
   isCirclesPattern,
+  type LegacyPatternPresetId,
   PATTERN_PRESET_IDS,
+  PATTERN_PRESETS,
+  type PatternPresetFamily,
   type PatternPresetId,
+  type PatternPresetKey,
+  type PatternPresetMeta,
   type PatternPresetOptions,
+  PatternPreset,
+  type PatternPresetProps,
   patternPresetTileSize,
   renderPatternPreset,
+  resolvePatternPresetId,
 } from "./pattern-preset";
+export { PatternTile, type PatternTileProps } from "./pattern-tile";
 // Pie chart components
 export { PieCenter, type PieCenterProps } from "./pie-center";
 export {
