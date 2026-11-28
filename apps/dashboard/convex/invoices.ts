@@ -1,4 +1,4 @@
-import { ConvexError, v } from "convex/values";
+import { ConvexError, type Infer, v } from "convex/values";
 import {
   AUTO_SCORE,
   bestByName,
@@ -8,6 +8,7 @@ import {
 } from "../lib/inventory/match";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
+  internalMutation,
   type MutationCtx,
   mutation,
   type QueryCtx,
@@ -34,7 +35,8 @@ const clean = (s: unknown, max = 160) =>
 const numOrNull = (n: unknown) =>
   typeof n === "number" && Number.isFinite(n) ? n : null;
 const digits = (s: string) => s.replace(/[^0-9A-Za-z]/g, "").toUpperCase();
-const NOT_STOCK = /\b(delivery|transport|freight|shipping|deposit|frete|entrega|consegna|trasporto|service charge|surcharge|fuel)\b/i;
+const NOT_STOCK =
+  /\b(delivery|transport|freight|shipping|deposit|frete|entrega|consegna|trasporto|service charge|surcharge|fuel)\b/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_LINES = 200;
 
@@ -76,9 +78,15 @@ export const uploadUrl = mutation({
 
 /** What /api/inv/read returns (lib/invoices/types ExtractedInvoice). */
 const extracted = v.object({
-  supplier: v.object({ name: v.string(), taxId: v.string(), address: v.string() }),
+  supplier: v.object({
+    name: v.string(),
+    taxId: v.string(),
+    address: v.string(),
+  }),
   // The AI also returns these; kept optional so its full answer is accepted
-  buyer: v.optional(v.object({ name: v.string(), taxId: v.string(), address: v.string() })),
+  buyer: v.optional(
+    v.object({ name: v.string(), taxId: v.string(), address: v.string() })
+  ),
   number: v.string(),
   date: v.string(),
   dueDate: v.string(),
@@ -176,7 +184,9 @@ async function linkLine(
   if (line.code) {
     const known = await ctx.db
       .query("invSupplierItems")
-      .withIndex("by_code", (q) => q.eq("supplierId", supplierId).eq("code", line.code))
+      .withIndex("by_code", (q) =>
+        q.eq("supplierId", supplierId).eq("code", line.code)
+      )
       .first();
     const item = known ? byId(known.itemId) : undefined;
     if (known && item) {
@@ -187,7 +197,9 @@ async function linkLine(
   if (alias) {
     const known = await ctx.db
       .query("invSupplierItems")
-      .withIndex("by_alias", (q) => q.eq("supplierId", supplierId).eq("alias", alias))
+      .withIndex("by_alias", (q) =>
+        q.eq("supplierId", supplierId).eq("alias", alias)
+      )
       .first();
     const item = known ? byId(known.itemId) : undefined;
     if (known && item) {
@@ -218,77 +230,177 @@ async function groupItems(ctx: QueryCtx, group: string) {
  * Saves an invoice read by AI, every line linked as well as possible,
  * for review. A second copy of the same supplier invoice is refused.
  */
+/** Reads an extracted invoice into a review invoice (shared by create and the admin import). */
+async function insertInvoice(
+  ctx: MutationCtx,
+  company: string,
+  data: Infer<typeof extracted>,
+  files: { id: Id<"_storage">; name: string; type: string }[],
+  by: string
+) {
+  const group = await groupKey(ctx, company);
+  const supplier = await findSupplier(
+    ctx,
+    group,
+    data.supplier.name,
+    data.supplier.taxId
+  );
+  const number = clean(data.number, 40);
+  const items = await groupItems(ctx, group);
+  const lines: Line[] = [];
+  for (const [i, l] of data.lines.slice(0, MAX_LINES).entries()) {
+    const quantity = numOrNull(l.quantity) ?? 1;
+    const base: Line = {
+      id: `l${i + 1}`,
+      description: clean(l.description, 200),
+      code: clean(l.code, 40),
+      ean: digits(l.ean).slice(0, 20),
+      quantity,
+      unit: clean(l.unit, 20),
+      packSize: numOrNull(l.packSize),
+      packUnit: clean(l.packUnit, 10),
+      unitPrice: numOrNull(l.unitPrice),
+      vatRate: numOrNull(l.vatRate),
+      net: lineNet({
+        quantity,
+        unitPrice: numOrNull(l.unitPrice),
+        lineTotal: numOrNull(l.lineTotal),
+        vatRate: numOrNull(l.vatRate),
+      }),
+      itemId: null,
+      perUnit: 0,
+      match: "none",
+      score: 0,
+      skip: false,
+    };
+    if (!base.description) {
+      continue;
+    }
+    const linked = await linkLine(ctx, group, supplier._id, items, base);
+    lines.push({
+      ...linked,
+      skip: linked.itemId === null && NOT_STOCK.test(base.description),
+    });
+  }
+  const subtotal =
+    numOrNull(data.subtotal) ?? r2(lines.reduce((s, l) => s + l.net, 0));
+  const vat = numOrNull(data.vatTotal) ?? 0;
+  const total = numOrNull(data.total) ?? r2(subtotal + vat);
+  const id = await ctx.db.insert("invInvoices", {
+    company,
+    supplierId: supplier._id,
+    supplierName: supplier.name,
+    number,
+    date: DATE.test(data.date)
+      ? data.date
+      : new Date().toISOString().slice(0, 10),
+    dueDate: DATE.test(data.dueDate) ? data.dueDate : undefined,
+    currency: clean(data.currency, 3).toUpperCase() || "EUR",
+    subtotal: r2(subtotal),
+    vat: r2(vat),
+    total: r2(total),
+    credit: total < 0,
+    status: "review",
+    files: files.slice(0, 12),
+    lines,
+    createdAt: Date.now(),
+    createdBy: by,
+  });
+  return { id, supplier, number };
+}
+
 export const create = mutation({
   args: {
     session: v.optional(v.string()),
     company: v.string(),
     data: extracted,
-    files: v.array(v.object({ id: v.id("_storage"), name: v.string(), type: v.string() })),
+    files: v.array(
+      v.object({ id: v.id("_storage"), name: v.string(), type: v.string() })
+    ),
   },
   handler: async (ctx, { session, company, data, files }) => {
     const user = await requireStaff(ctx, session, "stock", company);
+    const { id, supplier, number } = await insertInvoice(
+      ctx,
+      company,
+      data,
+      files,
+      user.name
+    );
+    await audit(
+      ctx,
+      user,
+      "Invoice lido",
+      `${supplier.name} ${number}`,
+      company
+    );
+    return id;
+  },
+});
+
+/**
+ * Bulk import from the admin CLI (paper invoices transcribed elsewhere):
+ * same reading as `create`, plus the supplier's contacts; skips an invoice
+ * already entered (same supplier and number, not cancelled).
+ */
+export const importAdmin = internalMutation({
+  args: {
+    company: v.string(),
+    data: extracted,
+    files: v.array(
+      v.object({ id: v.id("_storage"), name: v.string(), type: v.string() })
+    ),
+    contact: v.optional(
+      v.object({
+        email: v.optional(v.string()),
+        phone: v.optional(v.string()),
+        note: v.optional(v.string()),
+      })
+    ),
+  },
+  handler: async (ctx, { company, data, files, contact }) => {
     const group = await groupKey(ctx, company);
-    const supplier = await findSupplier(ctx, group, data.supplier.name, data.supplier.taxId);
+    const supplier = await findSupplier(
+      ctx,
+      group,
+      data.supplier.name,
+      data.supplier.taxId
+    );
     const number = clean(data.number, 40);
-    const items = await groupItems(ctx, group);
-    const lines: Line[] = [];
-    for (const [i, l] of data.lines.slice(0, MAX_LINES).entries()) {
-      const quantity = numOrNull(l.quantity) ?? 1;
-      const base: Line = {
-        id: `l${i + 1}`,
-        description: clean(l.description, 200),
-        code: clean(l.code, 40),
-        ean: digits(l.ean).slice(0, 20),
-        quantity,
-        unit: clean(l.unit, 20),
-        packSize: numOrNull(l.packSize),
-        packUnit: clean(l.packUnit, 10),
-        unitPrice: numOrNull(l.unitPrice),
-        vatRate: numOrNull(l.vatRate),
-        net: lineNet({
-          quantity,
-          unitPrice: numOrNull(l.unitPrice),
-          lineTotal: numOrNull(l.lineTotal),
-          vatRate: numOrNull(l.vatRate),
-        }),
-        itemId: null,
-        perUnit: 0,
-        match: "none",
-        score: 0,
-        skip: false,
-      };
-      if (!base.description) {
-        continue;
+    const same = await ctx.db
+      .query("invInvoices")
+      .withIndex("by_supplier_number", (q) =>
+        q.eq("supplierId", supplier._id).eq("number", number)
+      )
+      .collect();
+    if (number && same.some((i) => i.status !== "void")) {
+      for (const f of files) {
+        await ctx.storage.delete(f.id);
       }
-      const linked = await linkLine(ctx, group, supplier._id, items, base);
-      lines.push({
-        ...linked,
-        skip: linked.itemId === null && NOT_STOCK.test(base.description),
+      return { skipped: true, supplier: supplier.name, id: null };
+    }
+    if (contact) {
+      await ctx.db.patch(supplier._id, {
+        ...(contact.email && !supplier.email
+          ? { email: clean(contact.email, 120) }
+          : {}),
+        ...(contact.phone && !supplier.phone
+          ? { phone: clean(contact.phone, 60) }
+          : {}),
+        ...(contact.note && !supplier.note
+          ? { note: clean(contact.note, 300) }
+          : {}),
       });
     }
-    const subtotal = numOrNull(data.subtotal) ?? r2(lines.reduce((s, l) => s + l.net, 0));
-    const vat = numOrNull(data.vatTotal) ?? 0;
-    const total = numOrNull(data.total) ?? r2(subtotal + vat);
-    const id = await ctx.db.insert("invInvoices", {
-      company,
-      supplierId: supplier._id,
-      supplierName: supplier.name,
-      number,
-      date: DATE.test(data.date) ? data.date : new Date().toISOString().slice(0, 10),
-      dueDate: DATE.test(data.dueDate) ? data.dueDate : undefined,
-      currency: clean(data.currency, 3).toUpperCase() || "EUR",
-      subtotal: r2(subtotal),
-      vat: r2(vat),
-      total: r2(total),
-      credit: total < 0,
-      status: "review",
-      files: files.slice(0, 12),
-      lines,
-      createdAt: Date.now(),
-      createdBy: user.name,
-    });
-    await audit(ctx, user, "Invoice lido", `${supplier.name} ${number}`, company);
-    return id;
+    const { id } = await insertInvoice(ctx, company, data, files, "Importação");
+    await audit(
+      ctx,
+      null,
+      "Invoice importado",
+      `${supplier.name} ${number}`,
+      company
+    );
+    return { skipped: false, supplier: supplier.name, id };
   },
 });
 
@@ -338,7 +450,10 @@ export const detail = query({
     }
     await requireStaff(ctx, session, ["stock", "reports"], inv.company);
     const files = await Promise.all(
-      inv.files.map(async (f) => ({ ...f, url: await ctx.storage.getUrl(f.id) }))
+      inv.files.map(async (f) => ({
+        ...f,
+        url: await ctx.storage.getUrl(f.id),
+      }))
     );
     // Current average cost per base unit of each linked item, to show rises
     const costs: Record<string, number> = {};
@@ -346,7 +461,11 @@ export const detail = query({
       if (l.itemId && costs[l.itemId] === undefined) {
         const row = await ctx.db
           .query("invStock")
-          .withIndex("by_item", (q) => q.eq("itemId", l.itemId as Id<"invItems">).eq("company", inv.company))
+          .withIndex("by_item", (q) =>
+            q
+              .eq("itemId", l.itemId as Id<"invItems">)
+              .eq("company", inv.company)
+          )
           .unique();
         costs[l.itemId] = row?.avgCost ?? 0;
       }
@@ -361,7 +480,16 @@ export const detail = query({
     const sup = await ctx.db.get(inv.supplierId);
     const m = await meta(ctx, inv.company);
     const r = (m?.receipt ?? {}) as Partial<
-      Record<"businessName" | "legalName" | "taxId" | "address" | "phone" | "email" | "logo", string>
+      Record<
+        | "businessName"
+        | "legalName"
+        | "taxId"
+        | "address"
+        | "phone"
+        | "email"
+        | "logo",
+        string
+      >
     >;
     const p = (m?.profile ?? {}) as { name?: string; color?: string };
     return {
@@ -386,15 +514,23 @@ export const detail = query({
           color: p.color || "#c96442",
         },
       },
-      duplicate: dup ? { id: dup._id, status: dup.status, date: dup.date } : null,
-      suppliers: suppliers.filter((s) => s.active).map((s) => ({ id: s._id, name: s.name })),
+      duplicate: dup
+        ? { id: dup._id, status: dup.status, date: dup.date }
+        : null,
+      suppliers: suppliers
+        .filter((s) => s.active)
+        .map((s) => ({ id: s._id, name: s.name })),
     };
   },
 });
 
 /* ------------------------------- review --------------------------------- */
 
-async function editable(ctx: QueryCtx, session: string | undefined, id: Id<"invInvoices">) {
+async function editable(
+  ctx: QueryCtx,
+  session: string | undefined,
+  id: Id<"invInvoices">
+) {
   const inv = await invoiceFor(ctx, id);
   const user = await requireStaff(ctx, session, "stock", inv.company);
   if (inv.status !== "review") {
@@ -428,7 +564,10 @@ export const updateHeader = mutation({
       if (supplier?.group !== group) {
         throw new ConvexError("Fornecedor não encontrado.");
       }
-    } else if (clean(a.supplierName) && clean(a.supplierName) !== inv.supplierName) {
+    } else if (
+      clean(a.supplierName) &&
+      clean(a.supplierName) !== inv.supplierName
+    ) {
       supplier = await findSupplier(ctx, group, clean(a.supplierName), "");
     }
     if (!DATE.test(a.date)) {
@@ -443,7 +582,9 @@ export const updateHeader = mutation({
       vat: r2(a.vat),
       total: r2(a.total),
       note: clean(a.note, 300) || undefined,
-      ...(supplier ? { supplierId: supplier._id, supplierName: supplier.name } : {}),
+      ...(supplier
+        ? { supplierId: supplier._id, supplierName: supplier.name }
+        : {}),
     });
   },
 });
@@ -518,9 +659,13 @@ export function approvalProblems(lines: Line[]) {
       continue;
     }
     if (!l.itemId) {
-      problems.push(`“${l.description}”: escolha o item de estoque ou marque como “não é estoque”.`);
+      problems.push(
+        `“${l.description}”: escolha o item de estoque ou marque como “não é estoque”.`
+      );
     } else if (!(l.perUnit > 0)) {
-      problems.push(`“${l.description}”: diga quanto vem em cada unidade da nota.`);
+      problems.push(
+        `“${l.description}”: diga quanto vem em cada unidade da nota.`
+      );
     } else if (l.match === "similar" && l.score < AUTO_SCORE) {
       problems.push(`“${l.description}”: confirme o item sugerido.`);
     } else if (!(l.quantity > 0)) {
@@ -541,7 +686,9 @@ export const approve = mutation({
     const { inv, user } = await editable(ctx, session, id);
     const dup = await duplicateOf(ctx, inv);
     if (dup) {
-      throw new ConvexError(`Este invoice já foi lançado (${inv.supplierName} ${inv.number}).`);
+      throw new ConvexError(
+        `Este invoice já foi lançado (${inv.supplierName} ${inv.number}).`
+      );
     }
     const problems = approvalProblems(inv.lines);
     if (problems.length) {
@@ -572,20 +719,36 @@ export const approve = mutation({
       }
       await learn(ctx, inv.supplierId, l, unitCost, now);
     }
-    await ctx.db.patch(id, { status: "approved", approvedAt: now, approvedBy: user.name });
+    await ctx.db.patch(id, {
+      status: "approved",
+      approvedAt: now,
+      approvedBy: user.name,
+    });
     // The supplier's open order in this bar is now received (by this invoice)
     const open = (
       await ctx.db
         .query("invOrders")
-        .withIndex("by_supplier", (q) => q.eq("supplierId", inv.supplierId).eq("status", "sent"))
+        .withIndex("by_supplier", (q) =>
+          q.eq("supplierId", inv.supplierId).eq("status", "sent")
+        )
         .take(20)
     )
       .filter((o) => o.company === inv.company)
       .sort((a, b) => (b.sentAt ?? 0) - (a.sentAt ?? 0))[0];
     if (open && !inv.credit) {
-      await ctx.db.patch(open._id, { status: "received", receivedAt: now, invoiceId: id });
+      await ctx.db.patch(open._id, {
+        status: "received",
+        receivedAt: now,
+        invoiceId: id,
+      });
     }
-    await audit(ctx, user, "Invoice aprovado", `${inv.supplierName} ${inv.number}: ${posted} linhas`, inv.company);
+    await audit(
+      ctx,
+      user,
+      "Invoice aprovado",
+      `${inv.supplierName} ${inv.number}: ${posted} linhas`,
+      inv.company
+    );
     return posted;
   },
 });
@@ -604,11 +767,15 @@ async function learn(
   const known = l.code
     ? await ctx.db
         .query("invSupplierItems")
-        .withIndex("by_code", (q) => q.eq("supplierId", supplierId).eq("code", l.code))
+        .withIndex("by_code", (q) =>
+          q.eq("supplierId", supplierId).eq("code", l.code)
+        )
         .first()
     : await ctx.db
         .query("invSupplierItems")
-        .withIndex("by_alias", (q) => q.eq("supplierId", supplierId).eq("alias", alias))
+        .withIndex("by_alias", (q) =>
+          q.eq("supplierId", supplierId).eq("alias", alias)
+        )
         .first();
   const doc = {
     supplierId,
@@ -630,10 +797,16 @@ async function learn(
     if (item && !item.barcodes.includes(l.ean)) {
       const taken = await ctx.db
         .query("invBarcodes")
-        .withIndex("by_code", (q) => q.eq("group", item.group).eq("code", l.ean))
+        .withIndex("by_code", (q) =>
+          q.eq("group", item.group).eq("code", l.ean)
+        )
         .first();
       if (!taken) {
-        await ctx.db.insert("invBarcodes", { group: item.group, code: l.ean, itemId: item._id });
+        await ctx.db.insert("invBarcodes", {
+          group: item.group,
+          code: l.ean,
+          itemId: item._id,
+        });
         await ctx.db.patch(item._id, { barcodes: [...item.barcodes, l.ean] });
       }
     }
@@ -645,7 +818,11 @@ async function learn(
  * reversed in the ledger (its purchases taken back out).
  */
 export const cancel = mutation({
-  args: { session: v.optional(v.string()), id: v.id("invInvoices"), reason: v.string() },
+  args: {
+    session: v.optional(v.string()),
+    id: v.id("invInvoices"),
+    reason: v.string(),
+  },
   handler: async (ctx, { session, id, reason }) => {
     const inv = await invoiceFor(ctx, id);
     const user = await requireStaff(ctx, session, "stock", inv.company);
@@ -682,12 +859,22 @@ export const cancel = mutation({
       voidedBy: user.name,
       note: clean(reason, 300),
     });
-    await audit(ctx, user, "Invoice cancelado", `${inv.supplierName} ${inv.number}: ${clean(reason, 100)}`, inv.company);
+    await audit(
+      ctx,
+      user,
+      "Invoice cancelado",
+      `${inv.supplierName} ${inv.number}: ${clean(reason, 100)}`,
+      inv.company
+    );
   },
 });
 
 export const setPaid = mutation({
-  args: { session: v.optional(v.string()), id: v.id("invInvoices"), paid: v.boolean() },
+  args: {
+    session: v.optional(v.string()),
+    id: v.id("invInvoices"),
+    paid: v.boolean(),
+  },
   handler: async (ctx, { session, id, paid }) => {
     const inv = await invoiceFor(ctx, id);
     await requireStaff(ctx, session, "stock", inv.company);
@@ -717,7 +904,9 @@ export const agentContext = query({
         .take(2000),
       ctx.db
         .query("invInvoices")
-        .withIndex("by_supplier_number", (q) => q.eq("supplierId", inv.supplierId))
+        .withIndex("by_supplier_number", (q) =>
+          q.eq("supplierId", inv.supplierId)
+        )
         .take(200),
     ]);
     const cost = new Map(stock.map((s) => [s.itemId as string, s.avgCost]));
@@ -728,9 +917,16 @@ export const agentContext = query({
       .filter(
         (h) =>
           (inv.number && h.number === inv.number) ||
-          (Math.abs(h.total - inv.total) < 0.01 && Math.abs(day(h.date) - day(inv.date)) <= 10)
+          (Math.abs(h.total - inv.total) < 0.01 &&
+            Math.abs(day(h.date) - day(inv.date)) <= 10)
       )
-      .map((h) => ({ id: h._id, number: h.number, date: h.date, total: h.total, status: h.status }));
+      .map((h) => ({
+        id: h._id,
+        number: h.number,
+        date: h.date,
+        total: h.total,
+        status: h.status,
+      }));
     const past = others
       .filter((h) => h.status === "approved")
       .sort((a, b) => b.date.localeCompare(a.date))
@@ -750,7 +946,10 @@ export const agentContext = query({
               itemId: l.itemId,
               unit: l.unit,
               perUnit: l.perUnit,
-              costPerBase: qty > 0 ? Math.round((Math.abs(l.net) / qty) * 1e6) / 1e6 : null,
+              costPerBase:
+                qty > 0
+                  ? Math.round((Math.abs(l.net) / qty) * 1e6) / 1e6
+                  : null,
             };
           }),
       }));
@@ -759,7 +958,9 @@ export const agentContext = query({
         (["sent", "draft"] as const).map((status) =>
           ctx.db
             .query("invOrders")
-            .withIndex("by_supplier", (q) => q.eq("supplierId", inv.supplierId).eq("status", status))
+            .withIndex("by_supplier", (q) =>
+              q.eq("supplierId", inv.supplierId).eq("status", status)
+            )
             .take(10)
         )
       )
@@ -795,7 +996,11 @@ export const agentContext = query({
         .withIndex("by_group", (q) => q.eq("group", group))
         .take(2000),
     ]);
-    const recipeOf = new Map(links.filter((l) => l.productId).map((l) => [l.productId as string, l.recipeId as string]));
+    const recipeOf = new Map(
+      links
+        .filter((l) => l.productId)
+        .map((l) => [l.productId as string, l.recipeId as string])
+    );
     const recipeById = new Map(recipes.map((r) => [r._id as string, r]));
     const menu = products
       .filter((p) => p.available)
@@ -809,7 +1014,10 @@ export const agentContext = query({
           uses: r
             ? r.lines
                 .filter((l) => l.itemId)
-                .map((l) => ({ item: name.get(l.itemId as string) ?? "", qty: l.qty }))
+                .map((l) => ({
+                  item: name.get(l.itemId as string) ?? "",
+                  qty: l.qty,
+                }))
             : [],
         };
       });
@@ -830,7 +1038,12 @@ export const agentContext = query({
         status: inv.status,
         lines: inv.lines,
       },
-      files: await Promise.all(inv.files.map(async (f) => ({ type: f.type, url: await ctx.storage.getUrl(f.id) }))),
+      files: await Promise.all(
+        inv.files.map(async (f) => ({
+          type: f.type,
+          url: await ctx.storage.getUrl(f.id),
+        }))
+      ),
       items: items.map((i) => ({
         id: i._id,
         name: i.name,
@@ -849,7 +1062,11 @@ export const agentContext = query({
 
 /** Saves the agent's conclusion on the invoice (shown to the reviewer). */
 export const saveReview = mutation({
-  args: { session: v.optional(v.string()), id: v.id("invInvoices"), review: invInvoiceReview },
+  args: {
+    session: v.optional(v.string()),
+    id: v.id("invInvoices"),
+    review: invInvoiceReview,
+  },
   handler: async (ctx, { session, id, review }) => {
     const inv = await invoiceFor(ctx, id);
     const user = await requireStaff(ctx, session, "stock", inv.company);
@@ -858,9 +1075,17 @@ export const saveReview = mutation({
         ...review,
         by: user.name,
         summary: review.summary.slice(0, 2000),
-        findings: review.findings.slice(0, 60).map((f) => ({ ...f, text: f.text.slice(0, 500) })),
+        findings: review.findings
+          .slice(0, 60)
+          .map((f) => ({ ...f, text: f.text.slice(0, 500) })),
       },
     });
-    await audit(ctx, user, "Invoice conferido pelo agente", `${inv.supplierName} ${inv.number}`, inv.company);
+    await audit(
+      ctx,
+      user,
+      "Invoice conferido pelo agente",
+      `${inv.supplierName} ${inv.number}`,
+      inv.company
+    );
   },
 });
