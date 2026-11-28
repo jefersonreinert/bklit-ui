@@ -3,7 +3,9 @@
 import { useEffect, useSyncExternalStore } from "react";
 import {
   DEFAULT_PREFERENCES,
+  DEFAULT_RADIUS,
   FONTS,
+  MAX_RADIUS,
   type FontOption,
   type Preferences,
 } from "./preferences-fonts";
@@ -51,6 +53,7 @@ function apply(next: Preferences) {
     // storage unavailable — applies for this visit only
   }
   applyFont(current.font);
+  applyRadius(current.radius);
   for (const l of listeners) {
     l();
   }
@@ -87,6 +90,7 @@ function adopt(server: StoredSettings) {
     name: server.name,
     role: server.role,
     font: server.font,
+    radius: server.radius,
     appName: server.appName,
     tagline: server.tagline,
     icon: server.icon,
@@ -124,14 +128,14 @@ async function send(
 /** Saves on this device right away, then on the server. */
 export async function savePreferences(
   patch: Partial<
-    Pick<Preferences, "name" | "role" | "font" | "appName" | "tagline">
+    Pick<Preferences, "name" | "role" | "font" | "radius" | "appName" | "tagline">
   >
 ): Promise<SaveResult> {
   setPreferences({ ...patch, updatedAt: Date.now() });
-  const { name, role, font, appName, tagline } = read();
+  const { name, role, font, radius, appName, tagline } = read();
   const { result, settings } = await send(API, {
     method: "POST",
-    body: JSON.stringify({ name, role, font, appName, tagline }),
+    body: JSON.stringify({ name, role, font, radius, appName, tagline }),
   });
   if (settings) {
     adopt(settings);
@@ -251,11 +255,25 @@ export function applyFont(fontId: string) {
   }
 }
 
+/**
+ * Corner roundness of every component (buttons, cards, inputs…): sets
+ * `--app-radius`, which drives `--radius` and the whole radius scale.
+ */
+export function applyRadius(px: number | undefined) {
+  const root = document.documentElement.style;
+  if (px === undefined || px === DEFAULT_RADIUS || !Number.isFinite(px)) {
+    root.removeProperty("--app-radius");
+    return;
+  }
+  root.setProperty("--app-radius", `${Math.min(MAX_RADIUS, Math.max(0, px))}px`);
+}
+
 /** Applies the saved typeface on first load (mounted once in the layout). */
 export function PreferencesBoot() {
   const { icon } = usePreferences();
   useEffect(() => {
     applyFont(read().font);
+    applyRadius(read().radius);
     pull();
   }, []);
   // "Adicionar à Tela de Início" reads this link: point it at the newest icon

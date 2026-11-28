@@ -86,6 +86,8 @@ export interface Preferences {
   name: string;
   role: string;
   font: string;
+  /** Corner roundness in px (0 = square, 12 = default). */
+  radius?: number;
   /** App name in the sidebar; empty = the restaurant name. */
   appName?: string;
   /** Line under the app name; empty = "Gestão do restaurante". */
@@ -101,6 +103,11 @@ export interface Preferences {
   /** Last change (ms); the newest of device and server wins. */
   updatedAt?: number;
 }
+
+/** Default corner roundness (px), the app's original look. */
+export const DEFAULT_RADIUS = 12;
+/** Range offered in Configurações → Arredondamento. */
+export const MAX_RADIUS = 28;
 
 export const DEFAULT_PREFERENCES: Preferences = {
   name: "Gabriela",

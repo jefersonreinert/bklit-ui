@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,9 +18,15 @@ import {
   loadFonts,
   type SaveResult,
   savePreferences,
+  setPreferences,
   usePreferences,
 } from "@/lib/preferences";
-import { DEFAULT_PREFERENCES, FONTS } from "@/lib/preferences-fonts";
+import {
+  DEFAULT_PREFERENCES,
+  DEFAULT_RADIUS,
+  FONTS,
+  MAX_RADIUS,
+} from "@/lib/preferences-fonts";
 import { cn } from "@/lib/utils";
 import { AiProvidersCard } from "./settings-ai-providers";
 import { LightspeedCard } from "./settings-lightspeed";
@@ -255,13 +261,123 @@ function TypographyCard() {
   );
 }
 
+const RADIUS_PRESETS = [
+  { label: "Quadrado", px: 0 },
+  { label: "Suave", px: 6 },
+  { label: "Padrão", px: DEFAULT_RADIUS },
+  { label: "Arredondado", px: 18 },
+  { label: "Bem redondo", px: MAX_RADIUS },
+];
+
+/**
+ * How round the corners of every component are (buttons, cards, inputs,
+ * menus…). Applies live while choosing; saved like the typeface.
+ */
+function RadiusCard() {
+  const prefs = usePreferences();
+  const radius = prefs.radius ?? DEFAULT_RADIUS;
+  const [status, setStatus] = useState<SaveResult | "saving" | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const change = (px: number, now = false) => {
+    setPreferences({ radius: px });
+    if (timer.current) {
+      clearTimeout(timer.current);
+    }
+    const save = async () => {
+      setStatus("saving");
+      setStatus(await savePreferences({ radius: px }));
+    };
+    if (now) {
+      void save();
+    } else {
+      timer.current = setTimeout(save, 600);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Icon className="size-4" name="IconShapesPlusXSquareCircle" />
+          Arredondamento
+        </CardTitle>
+        <CardDescription>
+          Quão redondos são os cantos de botões, cards, campos e menus em todo o app. A mudança é
+          imediata e fica salva.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <SaveStatus status={status} />
+        <div className="flex flex-wrap gap-2">
+          {RADIUS_PRESETS.map((p) => {
+            const active = radius === p.px;
+            return (
+              <button
+                aria-pressed={active}
+                className={cn(
+                  "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors hover:bg-muted/50",
+                  active && "border-foreground bg-muted/40 ring-1 ring-foreground"
+                )}
+                key={p.label}
+                onClick={() => change(p.px, true)}
+                type="button"
+              >
+                <span
+                  aria-hidden="true"
+                  className="size-5 border-2 border-current border-r-0 border-b-0"
+                  style={{ borderTopLeftRadius: `${Math.round(p.px * 0.9)}px` }}
+                />
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+        <label className="flex flex-col gap-2">
+          <span className="flex items-center justify-between text-sm">
+            <span className="text-muted-foreground">Raio</span>
+            <span className="font-medium tabular-nums">{radius} px</span>
+          </span>
+          <input
+            aria-label="Raio dos cantos"
+            className="w-full accent-foreground"
+            max={MAX_RADIUS}
+            min={0}
+            onChange={(e) => change(Number(e.target.value))}
+            step={1}
+            type="range"
+            value={radius}
+          />
+        </label>
+        {/* Live sample: the same classes the app uses */}
+        <div className="grid gap-3 rounded-2xl border bg-muted/30 p-4 sm:grid-cols-[1fr_auto]">
+          <div className="flex flex-col gap-3">
+            <Input placeholder="Campo de texto" readOnly />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button">Botão</Button>
+              <Button type="button" variant="outline">
+                Secundário
+              </Button>
+              <span className="rounded-md bg-muted px-2 py-1 text-xs">Etiqueta</span>
+            </div>
+          </div>
+          <div className="flex w-full flex-col justify-between gap-2 rounded-xl border bg-card p-3 sm:w-44">
+            <span className="text-muted-foreground text-xs">Card</span>
+            <span className="font-semibold text-lg tabular-nums">€ 1.607,80</span>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function SettingsPage() {
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 md:gap-6">
       <div>
         <h2 className="font-semibold text-xl tracking-tight">Configurações</h2>
         <p className="text-muted-foreground text-sm">
-          Personalize o seu nome, o ícone, o tema e a tipografia do painel, e configure os provedores de IA.
+          Personalize o seu nome, o ícone, o tema, a tipografia e o arredondamento do painel, e configure os provedores de IA.
         </p>
       </div>
       <ProfileCard />
@@ -277,6 +393,7 @@ export function SettingsPage() {
         </CardContent>
       </Card>
       <TypographyCard />
+      <RadiusCard />
       <AiProvidersCard />
       <LightspeedCard />
     </div>

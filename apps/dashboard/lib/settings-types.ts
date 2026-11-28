@@ -3,6 +3,8 @@ export interface StoredSettings {
   name: string;
   role: string;
   font: string;
+  /** Corner roundness in px (0 = square, 12 = default); absent = default. */
+  radius?: number;
   /** App name in the sidebar; absent = the restaurant name. */
   appName?: string;
   /** Line under the app name; absent = "Gestão do restaurante". */

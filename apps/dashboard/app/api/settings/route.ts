@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { FONTS } from "@/lib/preferences-fonts";
+import { FONTS, MAX_RADIUS } from "@/lib/preferences-fonts";
 import { isCrossSite } from "@/lib/server/same-site";
 import {
   readSettings,
@@ -30,7 +30,7 @@ export async function GET() {
 const text = (v: unknown, max: number) =>
   typeof v === "string" ? v.trim().slice(0, max) : "";
 
-/** Saves name, role, font and app name; keeps the uploaded images. */
+/** Saves name, role, font, roundness and app name; keeps the uploaded images. */
 export async function POST(request: NextRequest) {
   if (isCrossSite(request)) {
     return Response.json({ error: "forbidden" }, { status: 403 });
@@ -56,6 +56,10 @@ export async function POST(request: NextRequest) {
       name,
       role: text(body.role, 60),
       font,
+      radius:
+        typeof body.radius === "number" && Number.isFinite(body.radius)
+          ? Math.min(MAX_RADIUS, Math.max(0, Math.round(body.radius)))
+          : current?.radius,
       appName: text(body.appName, 40) || undefined,
       tagline: text(body.tagline, 60) || undefined,
       updatedAt: Date.now(),
