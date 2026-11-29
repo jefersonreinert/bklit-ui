@@ -322,6 +322,7 @@ http.route({
         location: b.location ?? undefined,
         days: Array.isArray(b.days) ? b.days : [],
         reports: Array.isArray(b.reports) ? (b.reports as never[]) : [],
+        productDays: Array.isArray(b.productDays) ? b.productDays : [],
       });
       return json({ ok: true, ...result });
     } catch (err) {

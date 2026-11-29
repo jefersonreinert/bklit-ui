@@ -18,7 +18,12 @@ async function setup() {
   const { token } = await t
     .withIdentity(panel)
     .mutation(api.staff.setup, { name: "Admin", pin: "1234", device: "t" });
-  await t.mutation(api.inv.saveGroup, { session: token, key: "grupo", name: "Grupo", companies: ["bar", "pub"] });
+  await t.mutation(api.inv.saveGroup, {
+    session: token,
+    key: "grupo",
+    name: "Grupo",
+    companies: ["bar", "pub"],
+  });
   const item = (name: string, size: number) =>
     t.mutation(api.inv.saveItem, {
       session: token,
@@ -33,21 +38,55 @@ async function setup() {
   const gin = await item("Gin", 700);
   const campari = await item("Campari", 1000);
   const wine = await item("Marsovin 1919 White", 750);
-  for (const [id, qty] of [[gin, 7000], [campari, 5000], [wine, 7500]] as const) {
-    await t.mutation(api.inv.addMove, { session: token, company: "bar", itemId: id, kind: "opening", qty, unitCost: 0.04 });
+  for (const [id, qty] of [
+    [gin, 7000],
+    [campari, 5000],
+    [wine, 7500],
+  ] as const) {
+    await t.mutation(api.inv.addMove, {
+      session: token,
+      company: "bar",
+      itemId: id,
+      kind: "opening",
+      qty,
+      unitCost: 0.04,
+    });
   }
   await t.mutation(internal.pos.importMenu, {
     company: "bar",
     currency: "EUR",
     profile: { name: "Bar", color: "#000" },
     products: [
-      { id: "negroni", name: "Negroni", category: "Classic Cocktails", price: 11.8, color: "#000", available: true, sku: "N1" },
-      { id: "water", name: "Water", category: "Soft", price: 2, color: "#000", available: true },
+      {
+        id: "negroni",
+        name: "Negroni",
+        category: "Classic Cocktails",
+        price: 11.8,
+        color: "#000",
+        available: true,
+        sku: "N1",
+      },
+      {
+        id: "water",
+        name: "Water",
+        category: "Soft",
+        price: 2,
+        color: "#000",
+        available: true,
+      },
     ],
   });
-  await t.mutation(api.recipes.fromMenu, { session: token, company: "bar", productIds: ["negroni"] });
-  const list = await t.query(api.recipes.list, { session: token, company: "bar" });
-  const negroni = list.recipes.find((r) => r.name === "Negroni")?._id as Id<"invRecipes">;
+  await t.mutation(api.recipes.fromMenu, {
+    session: token,
+    company: "bar",
+    productIds: ["negroni"],
+  });
+  const list = await t.query(api.recipes.list, {
+    session: token,
+    company: "bar",
+  });
+  const negroni = list.recipes.find((r) => r.name === "Negroni")
+    ?._id as Id<"invRecipes">;
   await t.mutation(api.recipes.save, {
     session: token,
     company: "bar",
@@ -75,7 +114,13 @@ const qtyOf = async (t: T, token: string, id: Id<"invItems">) => {
   return o.items.find((i) => i._id === id)?.qty;
 };
 
-const order = (t: T, cid: string, qty: number, at: number, status: "paid" | "void" = "paid") =>
+const order = (
+  t: T,
+  cid: string,
+  qty: number,
+  at: number,
+  status: "paid" | "void" = "paid"
+) =>
   t.run(async (ctx) =>
     ctx.db.insert("posOrders", {
       cid,
@@ -83,8 +128,22 @@ const order = (t: T, cid: string, qty: number, at: number, status: "paid" | "voi
       tableId: null,
       name: cid,
       items: [
-        { id: "i1", productId: "negroni", name: "Negroni", price: 11.8, qty, sent: true },
-        { id: "i2", productId: "water", name: "Water", price: 2, qty: 1, sent: true },
+        {
+          id: "i1",
+          productId: "negroni",
+          name: "Negroni",
+          price: 11.8,
+          qty,
+          sent: true,
+        },
+        {
+          id: "i2",
+          productId: "water",
+          name: "Water",
+          price: 2,
+          qty: 1,
+          sent: true,
+        },
       ],
       taxRate: 0,
       status,
@@ -109,12 +168,18 @@ describe("sales → stock", () => {
     vi.setSystemTime(T0 + 120_000);
     await t.mutation(internal.sales.run, { company: "bar" });
     await t.mutation(internal.sales.run, { company: "bar" });
-    expect([await qtyOf(t, token, gin), await qtyOf(t, token, campari)]).toEqual([6940, 4940]);
+    expect([
+      await qtyOf(t, token, gin),
+      await qtyOf(t, token, campari),
+    ]).toEqual([6940, 4940]);
     await t.run(async (ctx) => ctx.db.patch(id, { status: "void" }));
     await t.mutation(internal.sales.run, { company: "bar" });
     expect(await qtyOf(t, token, gin)).toBe(7000);
     // Water has no sheet: listed as sold without one
-    const st = await t.query(api.sales.status, { session: token, company: "bar" });
+    const st = await t.query(api.sales.status, {
+      session: token,
+      company: "bar",
+    });
     expect(st.missing.map((m) => m.name)).toEqual([]);
   });
 
@@ -122,8 +187,13 @@ describe("sales → stock", () => {
     const { t, token } = await setup();
     await order(t, "o2", 1, T0 + 60_000);
     vi.setSystemTime(T0 + 120_000);
-    const st = await t.query(api.sales.status, { session: token, company: "bar" });
-    expect(st.missing).toEqual([{ source: "pos", key: "water", name: "Water", qty: 1 }]);
+    const st = await t.query(api.sales.status, {
+      session: token,
+      company: "bar",
+    });
+    expect(st.missing).toEqual([
+      { source: "pos", key: "water", name: "Water", qty: 1 },
+    ]);
   });
 
   it("takes Lightspeed receipts by SKU and gives cancelled ones back", async () => {
@@ -152,9 +222,13 @@ describe("sales → stock", () => {
       tax: 0,
       tips: 0,
       payments: [],
-      lines: [{ sku: "N1", name: "NEGRONI", qty: 2, total: 23.6, group: "Cocktails" }],
+      lines: [
+        { sku: "N1", name: "NEGRONI", qty: 2, total: 23.6, group: "Cocktails" },
+      ],
     });
-    const rid = await t.run(async (ctx) => ctx.db.insert("lskSales", receipt("r1", false)));
+    const rid = await t.run(async (ctx) =>
+      ctx.db.insert("lskSales", receipt("r1", false))
+    );
     vi.setSystemTime(T0 + 120_000);
     await t.mutation(internal.sales.run, { company: "bar" });
     expect(await qtyOf(t, token, gin)).toBe(6940);
@@ -216,8 +290,14 @@ describe("sales → stock", () => {
       name: "Negroni Sbagliato",
       recipeId: negroni,
     });
-    const imports = await t.query(api.sales.imports, { session: token, company: "bar" });
-    const again = await t.mutation(api.sales.postImport, { session: token, id: imports[0]?._id as never });
+    const imports = await t.query(api.sales.imports, {
+      session: token,
+      company: "bar",
+    });
+    const again = await t.mutation(api.sales.postImport, {
+      session: token,
+      id: imports[0]?._id as never,
+    });
     expect(again).toEqual({ posted: 2, missing: [] });
     expect(await qtyOf(t, token, gin)).toBe(6640);
   });
@@ -226,8 +306,18 @@ describe("sales → stock", () => {
     const { t, token, gin } = await setup();
     const count = async (ml: number, at: number) => {
       vi.setSystemTime(at);
-      const id = await t.mutation(api.inv.startCount, { session: token, company: "bar" });
-      await t.mutation(api.inv.saveCountLine, { session: token, countId: id, itemId: gin, full: 0, weights: [], loose: ml });
+      const id = await t.mutation(api.inv.startCount, {
+        session: token,
+        company: "bar",
+      });
+      await t.mutation(api.inv.saveCountLine, {
+        session: token,
+        countId: id,
+        itemId: gin,
+        full: 0,
+        weights: [],
+        loose: ml,
+      });
       await t.mutation(api.inv.closeCount, { session: token, countId: id });
       return id;
     };
@@ -237,9 +327,101 @@ describe("sales → stock", () => {
     await t.mutation(internal.sales.run, { company: "bar" });
     // Sheets say 300 ml of gin went; the bottles say 400 ml
     const closing = await count(6600, T0 + 200_000);
-    const v = await t.query(api.sales.variance, { session: token, company: "bar", countId: closing });
+    const v = await t.query(api.sales.variance, {
+      session: token,
+      company: "bar",
+      countId: closing,
+    });
     const row = v.rows.find((r) => r.itemId === gin);
     expect([row?.usage, row?.variance, row?.pct]).toEqual([300, -100, -1 / 3]);
     expect(row?.varianceValue).toBe(-4);
+  });
+});
+
+describe("Lightspeed Backoffice → stock", () => {
+  const day = (
+    d: string,
+    closed: boolean,
+    products: Record<string, unknown>[]
+  ) => ({
+    company: "bar",
+    day: d,
+    closed,
+    products,
+    takenAt: T0,
+  });
+
+  it("takes closed days once, waits for open ones, matches names and links", async () => {
+    const { t, token, gin, campari, wine } = await setup();
+    await t.run(async (ctx) => {
+      // Before the first run (cursor = T0, 10/11): never counted
+      await ctx.db.insert(
+        "lsbProductDays",
+        day("2026-11-09", true, [{ id: "L1", name: "Negroni", qty: 5 }])
+      );
+      await ctx.db.insert(
+        "lsbProductDays",
+        day("2026-11-11", true, [
+          { id: "L1", name: "Negroni - Dine-In", qty: 2 },
+          { id: "L9", name: "1919 White glass", qty: 3 },
+        ])
+      );
+      await ctx.db.insert(
+        "lsbProductDays",
+        day("2026-11-12", false, [{ id: "L1", name: "Negroni", qty: 4 }])
+      );
+    });
+    vi.setSystemTime(T0 + 3 * 86_400_000);
+    await t.mutation(internal.sales.run, { company: "bar" });
+    await t.mutation(internal.sales.run, { company: "bar" });
+    // 11/11 only: 2 Negroni (open 12/11 waits, 9/11 is before the start)
+    expect([
+      await qtyOf(t, token, gin),
+      await qtyOf(t, token, campari),
+    ]).toEqual([6940, 4940]);
+    const st = await t.query(api.sales.status, {
+      session: token,
+      company: "bar",
+    });
+    expect(
+      st.missing.filter((m) => m.source === "lsb").map((m) => m.key)
+    ).toEqual(["L9"]);
+
+    // Link the glass of wine by its Lightspeed id and read the day again
+    await t.mutation(api.sales.link, {
+      session: token,
+      company: "bar",
+      source: "lsb",
+      key: "L9",
+      name: "1919 White glass",
+      itemId: wine,
+    });
+    await t.run(async (ctx) => {
+      const row = await ctx.db
+        .query("invSalesCursors")
+        .withIndex("by_key", (q) => q.eq("company", "bar").eq("source", "lsb"))
+        .unique();
+      if (row) {
+        await ctx.db.patch(row._id, { at: Date.parse("2026-11-10T12:00:00Z") });
+      }
+    });
+    await t.mutation(internal.sales.run, { company: "bar" });
+    expect(await qtyOf(t, token, gin)).toBe(6940); // not counted twice
+    expect(await qtyOf(t, token, wine)).toBe(7497); // 3 units of the item (linked as is)
+
+    // 12/11 closes: counted now
+    await t.run(async (ctx) => {
+      const row = await ctx.db
+        .query("lsbProductDays")
+        .withIndex("by_company_day", (q) =>
+          q.eq("company", "bar").eq("day", "2026-11-12")
+        )
+        .unique();
+      if (row) {
+        await ctx.db.patch(row._id, { closed: true });
+      }
+    });
+    await t.mutation(internal.sales.run, { company: "bar" });
+    expect(await qtyOf(t, token, gin)).toBe(6820);
   });
 });

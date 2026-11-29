@@ -24,6 +24,7 @@ import { api } from "@/convex/_generated/api";
 import { useCompany, usePosQuery } from "@/lib/pos/store";
 import { firstName, usePreferences } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
+import { ProductSales } from "./overview-products";
 import { dayGreeting } from "./overview-sections";
 
 /**
@@ -260,7 +261,7 @@ export function OverviewPage() {
           </CardContent>
         </Card>
       ) : (
-        <Body data={data} money={money} period={period} />
+        <Body company={company} data={data} money={money} period={period} />
       )}
     </div>
   );
@@ -337,10 +338,12 @@ function chartSeries(data: Overview, period: Period): Point[] {
 }
 
 function Body({
+  company,
   data,
   money,
   period,
 }: {
+  company: string;
   data: Overview;
   money: Money;
   period: Period;
@@ -643,6 +646,13 @@ function Body({
           />
         </ChartCard>
       </section>
+
+      <ChartCard
+        description="Quantidade e valores de cada produto, como no Products report da Lightspeed"
+        title="Vendas por produto"
+      >
+        <ProductSales company={company} fmt={money.fmt} period={period} />
+      </ChartCard>
 
       <section className="grid gap-4 xl:grid-cols-3">
         <ChartCard
