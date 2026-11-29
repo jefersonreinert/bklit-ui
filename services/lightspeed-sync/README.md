@@ -24,11 +24,11 @@ sync posts `needsLogin`; run `login.sh` again.
 
 ## More bars
 
-Each bar is one entry in  (app company key, Lightspeed
-business id  and location id , seen in the Backoffice URLs).
+Each bar is one entry in `LSB_ACCOUNTS` (app company key, Lightspeed
+business id `bid` and location id `blid`, seen in the Backoffice URLs).
 A bar with its own Lightspeed login gets its own profile, e.g.
-; log in once with
-. The Dashboard then shows
+`/var/lib/lightspeed-sync/the-brew`; log in once with
+`sudo login.sh /var/lib/lightspeed-sync/the-brew`. The Dashboard then shows
 a bar picker and "Todos os bares" (side-by-side comparison).
 
 ## What is read
@@ -44,6 +44,8 @@ a bar picker and "Todos os bares" (side-by-side comparison).
 | `sales/shifts/detailed` | sales by shift |
 | `items_by_day` | best sellers |
 | `day_of_week_multi_location`, `time_of_day_multi_location` | by weekday / hour |
+| `sales/shifts/detailed` + `server_group_ids`, `server_details` | sales per employee (Staff performance) |
+| `/api/tempo/v1/metrics/overview` (today, yesterday) | table turn time, time between guests, delays, emptiest tables |
 
 Periods: today (every run), week and month (15 min), year (30 min),
 yesterday (1 h), daily history since last year and configuration (6 h).
