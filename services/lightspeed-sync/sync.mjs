@@ -99,7 +99,15 @@ function addDays(day, n) {
   return d.toISOString().slice(0, 10);
 }
 function weekStart(day, startOfWeek = "MONDAY") {
-  const names = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+  const names = [
+    "SUNDAY",
+    "MONDAY",
+    "TUESDAY",
+    "WEDNESDAY",
+    "THURSDAY",
+    "FRIDAY",
+    "SATURDAY",
+  ];
   const first = Math.max(0, names.indexOf(startOfWeek));
   const wd = new Date(`${day}T00:00:00Z`).getUTCDay();
   return addDays(day, -((wd - first + 7) % 7));
@@ -188,7 +196,10 @@ function getter(page) {
 }
 
 async function ensureLoggedIn(page, get) {
-  await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 90_000 });
+  await page.goto(`${BASE}/`, {
+    waitUntil: "domcontentloaded",
+    timeout: 90_000,
+  });
   // The app may bounce through Lightspeed ID to refresh its session
   for (let i = 0; i < 20 && !page.url().startsWith(BASE); i++) {
     await page.waitForTimeout(1000);
@@ -209,11 +220,17 @@ async function syncBar(acc, get, t0) {
   const BID = String(acc.bid);
   const BLID = String(acc.blid);
   const key = (k) => `${company}:${k}`;
-  const due = (k) => FORCE || !state[key(k)] || t0 - state[key(k)] >= EVERY[k] - 30_000;
+  const due = (k) =>
+    FORCE || !state[key(k)] || t0 - state[key(k)] >= EVERY[k] - 30_000;
 
   const ins = (endpoint, params) => {
     const q = new URLSearchParams({ country_code: "MT", ...params });
-    return get(`/api/insights-service/${endpoint}?${q}`.replace(/location_ids=/g, "location_ids%5B%5D="));
+    return get(
+      `/api/insights-service/${endpoint}?${q}`.replace(
+        /location_ids=/g,
+        "location_ids%5B%5D="
+      )
+    );
   };
   const totals = (j) => j.data?.[BLID]?.totals ?? null;
 
@@ -225,6 +242,7 @@ async function syncBar(acc, get, t0) {
     location: null,
     days: [],
     reports: [],
+    productDays: [],
   };
   const done = [];
 
@@ -251,15 +269,22 @@ async function syncBar(acc, get, t0) {
   };
 
   async function days(from, to) {
-    const j = await ins("sales_summary", { location_ids: BLID, range_start: from, range_end: to, interval: "day" });
+    const j = await ins("sales_summary", {
+      location_ids: BLID,
+      range_start: from,
+      range_end: to,
+      interval: "day",
+    });
     // Days without any movement (e.g. before opening) are not sent
     return (j.data?.[BLID] ?? [])
       .map(dayRow)
-      .filter((d) => d.gross || d.orders || d.covers || d.voids || d.comps || d.paid);
+      .filter(
+        (d) => d.gross || d.orders || d.covers || d.voids || d.comps || d.paid
+      );
   }
 
   // Daily history: last 40 days each run, since last year every 6 h
-  if (due("history")) {
+  if (due("history") || !state[key("productsBackfill")]) {
     snap.days = await days(`${Number(today.slice(0, 4)) - 1}-01-01`, today);
     done.push("history");
   } else {
@@ -269,14 +294,47 @@ async function syncBar(acc, get, t0) {
   // Staff groups are needed for the per-employee report
   let staffGroups = state[key("staffGroups")] ?? [];
   if (due("config") || !staffGroups.length) {
-    const c = (kind, data) => snap.reports.push({ period: "config", kind, from: today, to: today, data });
-    c("paymentMethods", (await ins("configuration/locations/payment_methods", { location_ids: BLID })).data?.[BLID] ?? []);
-    c("taxes", await get(`/api/insights-service/configuration/business/taxes?business_id=${BID}`));
-    c("groups", await get(`/api/insights-service/configuration/business/accounting_groups?business_id=${BID}`));
-    c("profiles", await get(`/api/insights-service/configuration/business/account_profiles?business_id=${BID}`));
-    const groups = await get(`/api/insights-service/configuration/business/staff_groups?business_id=${BID}`);
+    const c = (kind, data) =>
+      snap.reports.push({
+        period: "config",
+        kind,
+        from: today,
+        to: today,
+        data,
+      });
+    c(
+      "paymentMethods",
+      (
+        await ins("configuration/locations/payment_methods", {
+          location_ids: BLID,
+        })
+      ).data?.[BLID] ?? []
+    );
+    c(
+      "taxes",
+      await get(
+        `/api/insights-service/configuration/business/taxes?business_id=${BID}`
+      )
+    );
+    c(
+      "groups",
+      await get(
+        `/api/insights-service/configuration/business/accounting_groups?business_id=${BID}`
+      )
+    );
+    c(
+      "profiles",
+      await get(
+        `/api/insights-service/configuration/business/account_profiles?business_id=${BID}`
+      )
+    );
+    const groups = await get(
+      `/api/insights-service/configuration/business/staff_groups?business_id=${BID}`
+    );
     c("staffGroups", groups);
-    const servers = await get(`/api/insights-service/server_details?country_code=MT&location_id=${BLID}`);
+    const servers = await get(
+      `/api/insights-service/server_details?country_code=MT&location_id=${BLID}`
+    );
     c(
       "staff",
       (servers.data ?? []).map((s) => ({
@@ -285,9 +343,68 @@ async function syncBar(acc, get, t0) {
         job: s.job_title ?? "",
       }))
     );
-    staffGroups = (Array.isArray(groups) ? groups : []).map((g) => String(g.id));
+    staffGroups = (Array.isArray(groups) ? groups : []).map((g) =>
+      String(g.id)
+    );
     state[key("staffGroups")] = staffGroups;
     done.push("config");
+  }
+
+  /** Every product sold on one business day (paged, 100 at a time). */
+  async function productDay(day) {
+    const include = [
+      "totalQuantity",
+      "totalAmountInCents",
+      "taxAmountInCents",
+      "netAmountInCents",
+      "discountedQuantity",
+      "discountedAmountInCents",
+      "offeredQuantity",
+      "offeredAmountInCents",
+      "lossQuantity",
+      "lossAmountInCents",
+      "returnedQuantity",
+      "returnedAmountInCents",
+      "costAmountInCents",
+    ].join(",");
+    const out = [];
+    for (let offset = 0; offset < 3000; offset += 100) {
+      const q = new URLSearchParams({
+        businessLocations: BLID,
+        offset: String(offset),
+        limit: "100",
+        startDate: day,
+        endDate: day,
+        include,
+      });
+      const j = await get(`/api/reporting/v1/${BID}/product/products?${q}`);
+      const rows = j.data?.products ?? [];
+      for (const r of rows) {
+        out.push({
+          id: String(r.id ?? r.name),
+          name: String(r.name ?? ""),
+          group: r.accountingGroup ?? "",
+          type: r.type ?? "ITEM",
+          qty: num(r.totalQuantity),
+          gross: num(r.totalAmountInCents),
+          net: num(r.netAmountInCents),
+          tax: num(r.taxAmountInCents),
+          discQty: num(r.discountedQuantity),
+          disc: num(r.discountedAmountInCents),
+          offQty: num(r.offeredQuantity),
+          off: num(r.offeredAmountInCents),
+          lossQty: num(r.lossQuantity),
+          loss: num(r.lossAmountInCents),
+          retQty: num(r.returnedQuantity),
+          ret: num(r.returnedAmountInCents),
+          cost: num(r.costAmountInCents),
+        });
+      }
+      if (rows.length < 100) {
+        break;
+      }
+    }
+    return out;
   }
 
   async function periodReports(period, from, to) {
@@ -311,13 +428,36 @@ async function syncBar(acc, get, t0) {
       );
       push("tempo", await tempo(from));
     }
-    push("payments", totals(await ins("sales/payment_methods", { ...loc, interval: "month" })));
-    push("reductions", totals(await ins("sales/reductions", { ...loc, interval: "month" })));
-    push("groups", totals(await ins("products/product_groups", { ...loc, interval: "month" })));
-    push("profiles", totals(await ins("sales/account_profiles", { ...loc, interval: "month" })));
-    push("taxes", totals(await ins("sales/tax_types", { ...loc, interval: "month" })));
-    const shifts = await ins("sales/shifts/detailed", { ...loc, interval: span > 31 ? "month" : "day" });
-    push("shifts", { items: shifts.data?.[BLID]?.items ?? [], totals: totals(shifts) });
+    push(
+      "payments",
+      totals(await ins("sales/payment_methods", { ...loc, interval: "month" }))
+    );
+    push(
+      "reductions",
+      totals(await ins("sales/reductions", { ...loc, interval: "month" }))
+    );
+    push(
+      "groups",
+      totals(
+        await ins("products/product_groups", { ...loc, interval: "month" })
+      )
+    );
+    push(
+      "profiles",
+      totals(await ins("sales/account_profiles", { ...loc, interval: "month" }))
+    );
+    push(
+      "taxes",
+      totals(await ins("sales/tax_types", { ...loc, interval: "month" }))
+    );
+    const shifts = await ins("sales/shifts/detailed", {
+      ...loc,
+      interval: span > 31 ? "month" : "day",
+    });
+    push("shifts", {
+      items: shifts.data?.[BLID]?.items ?? [],
+      totals: totals(shifts),
+    });
     push("staff", await staff(from, to));
     const items = await get(
       `/api/insights-service/items_by_day?${new URLSearchParams({ location_id: BLID, ...r })}`
@@ -328,8 +468,14 @@ async function syncBar(acc, get, t0) {
         .sort((a, b) => num(b.total_gross_sales) - num(a.total_gross_sales))
         .slice(0, 150)
     );
-    push("dow", (await ins("day_of_week_multi_location", loc)).data?.[BLID] ?? []);
-    push("tod", (await ins("time_of_day_multi_location", loc)).data?.[BLID] ?? []);
+    push(
+      "dow",
+      (await ins("day_of_week_multi_location", loc)).data?.[BLID] ?? []
+    );
+    push(
+      "tod",
+      (await ins("time_of_day_multi_location", loc)).data?.[BLID] ?? []
+    );
     return out;
   }
 
@@ -352,7 +498,20 @@ async function syncBar(acc, get, t0) {
     const per = j.data?.[BLID]?.individual_servers ?? {};
     return Object.entries(per)
       .map(([id, rows]) => {
-        const t = { id, gross: 0, net: 0, orders: 0, covers: 0, comps: 0, discounts: 0, voids: 0, minutes: 0, paid: 0, tips: 0, title: "" };
+        const t = {
+          id,
+          gross: 0,
+          net: 0,
+          orders: 0,
+          covers: 0,
+          comps: 0,
+          discounts: 0,
+          voids: 0,
+          minutes: 0,
+          paid: 0,
+          tips: 0,
+          title: "",
+        };
         for (const s of rows ?? []) {
           t.gross += num(s.gross_sales);
           t.net += num(s.net_sales);
@@ -379,7 +538,9 @@ async function syncBar(acc, get, t0) {
         1
       );
       const tables = Object.fromEntries((j.tables ?? []).map((t) => [t.id, t]));
-      const plans = Object.fromEntries((j.floorPlans ?? []).map((f) => [f.id, f.name]));
+      const plans = Object.fromEntries(
+        (j.floorPlans ?? []).map((f) => [f.id, f.name])
+      );
       const orders = (j.orders ?? []).map((o) => {
         const start = Date.parse(o.startTimestamp);
         const end = Date.parse(o.endTimestamp);
@@ -389,7 +550,9 @@ async function syncBar(acc, get, t0) {
           area: plans[t?.floorPlanId] ?? "",
           covers: num(o.covers),
           amount: num(o.totalAmount),
-          minutes: Number.isFinite(end - start) ? Math.round((end - start) / 60_000) : null,
+          minutes: Number.isFinite(end - start)
+            ? Math.round((end - start) / 60_000)
+            : null,
           start: o.startTimestamp,
         };
       });
@@ -407,7 +570,9 @@ async function syncBar(acc, get, t0) {
           stage: d.stage,
           seconds: num(d.actualDurationSeconds),
           expected: num(d.thresholdSeconds),
-          table: tables[(j.orders ?? []).find((o) => o.id === d.orderId)?.tableId]?.name ?? "",
+          table:
+            tables[(j.orders ?? []).find((o) => o.id === d.orderId)?.tableId]
+              ?.name ?? "",
           at: d.fromEventTimestamp,
         })),
         orders,
@@ -427,6 +592,33 @@ async function syncBar(acc, get, t0) {
     const [from, to] = ranges[period];
     snap.reports.push(...(await periodReports(period, from, to)));
     done.push(period);
+  }
+
+  // Sales per product per business day (Product mix / Products report):
+  // today and yesterday every run, the last week every 6 h, and every day
+  // with sales once (backfill). Feeds the stock through the sheets.
+  const closedOf = new Map(snap.days.map((d) => [d.day, d.closed]));
+  const want = new Set([today, addDays(today, -1)]);
+  if (due("history")) {
+    for (let i = 2; i <= 7; i++) {
+      want.add(addDays(today, -i));
+    }
+  }
+  const backfill = !state[key("productsBackfill")];
+  if (backfill) {
+    for (const d of snap.days) {
+      want.add(d.day);
+    }
+  }
+  for (const day of [...want].sort()) {
+    snap.productDays.push({
+      day,
+      closed: day < today && closedOf.get(day) !== false,
+      products: await productDay(day),
+    });
+  }
+  if (backfill) {
+    done.push("productsBackfill");
   }
   return { snap, done: done.map(key) };
 }
@@ -456,17 +648,33 @@ for (const [profile, accs] of byProfile) {
     let snap;
     let done = [];
     if (loginErr) {
-      snap = { company: acc.company, takenAt: t0, ok: false, needsLogin: Boolean(loginErr.login), error: String(loginErr.message).slice(0, 400), days: [], reports: [] };
+      snap = {
+        company: acc.company,
+        takenAt: t0,
+        ok: false,
+        needsLogin: Boolean(loginErr.login),
+        error: String(loginErr.message).slice(0, 400),
+        days: [],
+        reports: [],
+      };
     } else {
       try {
         ({ snap, done } = await syncBar(acc, getter(browser.page), t0));
       } catch (err) {
-        snap = { company: acc.company, takenAt: t0, ok: false, needsLogin: Boolean(err.login), error: String(err.message || err).slice(0, 400), days: [], reports: [] };
+        snap = {
+          company: acc.company,
+          takenAt: t0,
+          ok: false,
+          needsLogin: Boolean(err.login),
+          error: String(err.message || err).slice(0, 400),
+          days: [],
+          reports: [],
+        };
       }
     }
     snap.ms = Date.now() - started;
     log(
-      `${acc.company}: ${snap.ok ? "ok" : `FAILED (${snap.error})`} ${snap.days.length} days, ${snap.reports.length} reports [${done.map((d) => d.split(":")[1]).join(",")}] in ${snap.ms} ms, blocked ${blocked.length} non-GET`
+      `${acc.company}: ${snap.ok ? "ok" : `FAILED (${snap.error})`} ${snap.days.length} days, ${snap.reports.length} reports, ${snap.productDays?.length ?? 0} product days [${done.map((d) => d.split(":")[1]).join(",")}] in ${snap.ms} ms, blocked ${blocked.length} non-GET`
     );
     results.push({ snap, done });
   }
@@ -474,7 +682,10 @@ for (const [profile, accs] of byProfile) {
 }
 
 if (DRY) {
-  fs.writeFileSync(process.env.LSB_OUT, JSON.stringify(results.map((r) => r.snap)));
+  fs.writeFileSync(
+    process.env.LSB_OUT,
+    JSON.stringify(results.map((r) => r.snap))
+  );
   log("dry run: wrote", process.env.LSB_OUT);
   process.exit(results.every((r) => r.snap.ok) ? 0 : 1);
 }
@@ -483,7 +694,10 @@ let allOk = true;
 for (const { snap, done } of results) {
   const res = await fetch(process.env.LSB_POST_URL, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-lsb-token": process.env.LSB_TOKEN || "" },
+    headers: {
+      "content-type": "application/json",
+      "x-lsb-token": process.env.LSB_TOKEN || "",
+    },
     body: JSON.stringify(snap),
   });
   const reply = await res.text();

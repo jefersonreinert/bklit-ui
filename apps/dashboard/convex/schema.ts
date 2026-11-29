@@ -2193,6 +2193,19 @@ export default defineSchema({
     eodUnpaidChecks: v.number(),
     staffMinutes: v.number(),
   }).index("by_company_day", ["company", "day"]),
+  /**
+   * Sales per product on one business day (Backoffice Product mix):
+   * products = [{ id, name, group, type, qty, gross, net, tax, discQty,
+   * disc, offQty, off, lossQty, loss, retQty, ret, cost }] (money in cents).
+   * Closed days take stock out (convex/sales.ts, source "lsb").
+   */
+  lsbProductDays: defineTable({
+    company: v.string(),
+    day: v.string(),
+    closed: v.boolean(),
+    products: v.array(v.any()),
+    takenAt: v.number(),
+  }).index("by_company_day", ["company", "day"]),
   /** Latest report of a kind for a period (today, week…) or "config". */
   lsbReports: defineTable({
     company: v.string(),
@@ -2527,7 +2540,8 @@ export default defineSchema({
       v.literal("pos"),
       v.literal("ls"),
       v.literal("wm"),
-      v.literal("csv")
+      v.literal("csv"),
+      v.literal("lsb")
     ),
     key: v.string(),
     name: v.string(),

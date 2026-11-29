@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation, type QueryCtx, query } from "./_generated/server";
 import { requireStaff } from "./access";
+import { lsbResolver } from "./sales";
 
 /**
  * Lightspeed K-Series Backoffice reports (read-only mirror).
@@ -61,6 +62,7 @@ export const ingest = internalMutation({
         data: v.any(),
       })
     ),
+    productDays: v.optional(v.array(v.any())),
   },
   handler: async (ctx, a) => {
     const { company } = a;
@@ -130,7 +132,37 @@ export const ingest = internalMutation({
         await ctx.db.insert("lsbReports", doc);
       }
     }
-    return { days: daysChanged, reports: a.reports.length };
+    let productDays = 0;
+    for (const raw of a.productDays ?? []) {
+      const d = raw as { day?: unknown; closed?: unknown; products?: unknown };
+      if (typeof d.day !== "string" || !Array.isArray(d.products)) {
+        continue;
+      }
+      const doc = {
+        company,
+        day: d.day,
+        closed: d.closed === true,
+        products: d.products,
+        takenAt: a.takenAt,
+      };
+      const old = await ctx.db
+        .query("lsbProductDays")
+        .withIndex("by_company_day", (q) =>
+          q.eq("company", company).eq("day", d.day as string)
+        )
+        .unique();
+      if (!old) {
+        await ctx.db.insert("lsbProductDays", doc);
+        productDays++;
+      } else if (
+        old.closed !== doc.closed ||
+        JSON.stringify(old.products) !== JSON.stringify(doc.products)
+      ) {
+        await ctx.db.replace(old._id, doc);
+        productDays++;
+      }
+    }
+    return { days: daysChanged, reports: a.reports.length, productDays };
   },
 });
 
@@ -311,3 +343,80 @@ function addDays(day: string, n: number) {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
+
+/* --------------------------- sales per product --------------------------- */
+
+const PRODUCT_SUMS = [
+  "qty",
+  "gross",
+  "net",
+  "tax",
+  "discQty",
+  "disc",
+  "offQty",
+  "off",
+  "lossQty",
+  "loss",
+  "retQty",
+  "ret",
+  "cost",
+] as const;
+
+/**
+ * Sales per product over a period (the Dashboard's periods), with whether
+ * each product already takes stock out (has a technical sheet).
+ */
+export const products = query({
+  args: {
+    session: v.optional(v.string()),
+    company: v.string(),
+    period: v.string(),
+  },
+  handler: async (ctx, { session, company, period }) => {
+    await requireStaff(ctx, session, [...PERMS], company);
+    const any = await ctx.db
+      .query("lsbReports")
+      .withIndex("by_key", (q) => q.eq("company", company).eq("period", period))
+      .first();
+    if (!any) {
+      return null;
+    }
+    const days = await ctx.db
+      .query("lsbProductDays")
+      .withIndex("by_company_day", (q) =>
+        q.eq("company", company).gte("day", any.from).lte("day", any.to)
+      )
+      .collect();
+    const resolve = await lsbResolver(ctx, company);
+    const map = new Map<string, Record<string, unknown> & { days: number }>();
+    for (const d of days) {
+      for (const raw of d.products as Record<string, unknown>[]) {
+        const id = String(raw.id);
+        const row =
+          map.get(id) ??
+          ({
+            id,
+            name: String(raw.name ?? ""),
+            group: String(raw.group ?? ""),
+            days: 0,
+            ...Object.fromEntries(PRODUCT_SUMS.map((k) => [k, 0])),
+          } as Record<string, unknown> & { days: number });
+        for (const k of PRODUCT_SUMS) {
+          row[k] = (Number(row[k]) || 0) + (Number(raw[k]) || 0);
+        }
+        row.days += 1;
+        map.set(id, row);
+      }
+    }
+    const rows = [...map.values()].map((r) => ({
+      ...r,
+      stock: resolve(String(r.id), String(r.name)),
+    }));
+    return {
+      range: { from: any.from, to: any.to },
+      closedDays: days.filter((d) => d.closed).length,
+      openDays: days.filter((d) => !d.closed).length,
+      products: rows,
+    };
+  },
+});

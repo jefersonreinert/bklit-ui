@@ -22,6 +22,9 @@ import { groupOf, post } from "./inv";
  * - Lightspeed: each receipt line → its SKU → the product with that SKU
  *   (imported from Lightspeed) → its sheet;
  * - Wine Monitor: each pour → the dispenser wine → its bottle, in ml;
+ * - Lightspeed Backoffice (services/lightspeed-sync): the quantity of each
+ *   product sold on a business day, once that day is closed in Lightspeed
+ *   → the product with that name (or a link) → its sheet;
  * - a CSV export (when Lightspeed is not connected): name or SKU → sheet.
  * Each sale line has its own ledger reference, so reading a sale again
  * (late syncs, a reprocess after linking a sheet) never counts it twice;
@@ -33,7 +36,7 @@ const READ: Perm[] = ["stock", "reports"];
 const BATCH = 150;
 /** Sales arrive late (sync lag, checks closed later): look back a little. */
 const OVERLAP = 6 * 3600_000;
-const SOURCES = ["pos", "ls", "wm"] as const;
+const SOURCES = ["pos", "ls", "wm", "lsb"] as const;
 type Source = (typeof SOURCES)[number] | "csv";
 
 const groupKey = async (ctx: QueryCtx, company: string) =>
@@ -67,21 +70,33 @@ async function mapper(ctx: QueryCtx, company: string) {
       .take(3000),
   ]);
   const costRecipes = new Map<string, CostRecipe>(
-    recipes.map((r) => [r._id, { id: r._id, yieldQty: r.yieldQty, lines: r.lines }])
+    recipes.map((r) => [
+      r._id,
+      { id: r._id, yieldQty: r.yieldQty, lines: r.lines },
+    ])
   );
   const recipeName = new Map(recipes.map((r) => [r._id as string, r.name]));
   const byProduct = new Map(
-    prices.filter((p) => p.productId).map((p) => [p.productId as string, p.recipeId])
+    prices
+      .filter((p) => p.productId)
+      .map((p) => [p.productId as string, p.recipeId])
   );
   const linkOf = new Map(links.map((l) => [`${l.source}:${l.key}`, l]));
-  const bySku = new Map(products.filter((p) => p.sku).map((p) => [p.sku as string, p.cid]));
+  const bySku = new Map(
+    products.filter((p) => p.sku).map((p) => [p.sku as string, p.cid])
+  );
   const byName = new Map(products.map((p) => [normalizeName(p.name), p.cid]));
 
   const fromRecipe = (id: Id<"invRecipes"> | undefined): Target | null =>
-    id && recipeName.has(id) ? { recipeId: id, name: recipeName.get(id) ?? "" } : null;
+    id && recipeName.has(id)
+      ? { recipeId: id, name: recipeName.get(id) ?? "" }
+      : null;
 
   /** The sheet (or item) a sold line takes from stock, or null. */
-  const resolve = (source: Source, s: { productId?: string | null; sku?: string; name?: string }) => {
+  const resolve = (
+    source: Source,
+    s: { productId?: string | null; sku?: string; name?: string }
+  ) => {
     const key = s.productId || s.sku || normalizeName(s.name ?? "");
     const link = key ? linkOf.get(`${source}:${key}`) : undefined;
     if (link?.recipeId) {
@@ -100,13 +115,34 @@ async function mapper(ctx: QueryCtx, company: string) {
   /** Stock items and base units taken by `qty` of a target. */
   const usage = (t: Target, qty: number) =>
     "recipeId" in t
-      ? expandRecipe(costRecipes.get(t.recipeId) as CostRecipe, qty, costRecipes)
+      ? expandRecipe(
+          costRecipes.get(t.recipeId) as CostRecipe,
+          qty,
+          costRecipes
+        )
       : new Map([[t.itemId as string, qty]]);
 
   return { resolve, usage };
 }
 
 type Mapper = Awaited<ReturnType<typeof mapper>>;
+
+/** Lightspeed menu names carry the order profile: "Wine - Dine-In". */
+const lsbName = (name: string) =>
+  name
+    .replace(/\s*[-–(]\s*(dine[ -]?in|dine[ -]?out|take[ -]?away)\)?\s*$/i, "")
+    .trim();
+
+/** A product of the Backoffice reports → its sheet (link by id, or name). */
+const lsbTarget = (m: Mapper, id: string, name: string) =>
+  m.resolve("lsb", { sku: id, name: lsbName(name) }) ??
+  m.resolve("lsb", { sku: id, name });
+
+/** For screens: the sheet/item name a Backoffice product takes stock from. */
+export async function lsbResolver(ctx: QueryCtx, company: string) {
+  const m = await mapper(ctx, company);
+  return (id: string, name: string) => lsbTarget(m, id, name)?.name ?? null;
+}
 
 /**
  * Writes (or, with `back`, gives back) the stock a sold line took. The
@@ -175,7 +211,12 @@ async function cursorOf(ctx: QueryCtx, company: string, source: string) {
     .unique();
 }
 
-async function setCursor(ctx: MutationCtx, company: string, source: string, at: number) {
+async function setCursor(
+  ctx: MutationCtx,
+  company: string,
+  source: string,
+  at: number
+) {
   const row = await cursorOf(ctx, company, source);
   const doc = { at, runAt: Date.now() };
   if (row) {
@@ -207,7 +248,10 @@ function nextCursor(cursor: number, batches: number[][]) {
   if (behind.length) {
     const at = Math.min(...behind.map((b) => (b.at(-1) ?? cursor) - 1));
     // A whole batch at one instant: step over it rather than loop
-    return { at: at > cursor ? at : Math.min(...behind.map((b) => b.at(-1) ?? cursor)), more: true };
+    return {
+      at: at > cursor ? at : Math.min(...behind.map((b) => b.at(-1) ?? cursor)),
+      more: true,
+    };
   }
   return { at: Math.max(cursor, ...batches.flat()), more: false };
 }
@@ -224,7 +268,11 @@ async function runPos(ctx: MutationCtx, m: Mapper, company: string) {
     const recent = await ctx.db
       .query("posOrders")
       .withIndex("by_company_status_closed", (q) =>
-        q.eq("company", company).eq("status", status).gt("closedAt", cursor - OVERLAP).lte("closedAt", cursor)
+        q
+          .eq("company", company)
+          .eq("status", status)
+          .gt("closedAt", cursor - OVERLAP)
+          .lte("closedAt", cursor)
       )
       .take(BATCH);
     const fresh = await ctx.db
@@ -235,9 +283,21 @@ async function runPos(ctx: MutationCtx, m: Mapper, company: string) {
       .take(BATCH);
     for (const o of [...recent, ...fresh]) {
       for (const item of o.items) {
-        const t = m.resolve("pos", { productId: item.productId, name: item.name });
+        const t = m.resolve("pos", {
+          productId: item.productId,
+          name: item.name,
+        });
         if (t) {
-          await consume(ctx, m, company, `sale:pos:${o.cid}:${item.id}`, t, item.qty, o.closedAt, status === "void");
+          await consume(
+            ctx,
+            m,
+            company,
+            `sale:pos:${o.cid}:${item.id}`,
+            t,
+            item.qty,
+            o.closedAt,
+            status === "void"
+          );
         }
       }
     }
@@ -261,18 +321,32 @@ async function runLightspeed(ctx: MutationCtx, m: Mapper, company: string) {
     const recent = await ctx.db
       .query("lskSales")
       .withIndex("by_location_closed", (q) =>
-        q.eq("locationId", loc.locationId).gt("closedAt", cursor - OVERLAP).lte("closedAt", cursor)
+        q
+          .eq("locationId", loc.locationId)
+          .gt("closedAt", cursor - OVERLAP)
+          .lte("closedAt", cursor)
       )
       .take(BATCH);
     const fresh = await ctx.db
       .query("lskSales")
-      .withIndex("by_location_closed", (q) => q.eq("locationId", loc.locationId).gt("closedAt", cursor))
+      .withIndex("by_location_closed", (q) =>
+        q.eq("locationId", loc.locationId).gt("closedAt", cursor)
+      )
       .take(BATCH);
     for (const s of [...recent, ...fresh]) {
       for (const [i, line] of s.lines.entries()) {
         const t = m.resolve("ls", { sku: line.sku, name: line.name });
         if (t && line.qty > 0) {
-          await consume(ctx, m, company, `sale:ls:${loc.locationId}:${s.receiptId}:${i}`, t, line.qty, s.closedAt, s.cancelled);
+          await consume(
+            ctx,
+            m,
+            company,
+            `sale:ls:${loc.locationId}:${s.receiptId}:${i}`,
+            t,
+            line.qty,
+            s.closedAt,
+            s.cancelled
+          );
         }
       }
     }
@@ -283,6 +357,59 @@ async function runLightspeed(ctx: MutationCtx, m: Mapper, company: string) {
   return next.more;
 }
 
+/** A business day's moves are dated at its noon (UTC). */
+const dayAt = (day: string) => Date.parse(`${day}T12:00:00Z`);
+const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
+
+/**
+ * Lightspeed Backoffice: closed business days, product by product. A day
+ * is counted once it is closed (its totals no longer move), in day order;
+ * an open day stops the run until it closes. Skipped when
+ * the official Lightspeed API is connected for the bar (no double count).
+ */
+async function runBackoffice(ctx: MutationCtx, m: Mapper, company: string) {
+  const api = (
+    await ctx.db
+      .query("lskLocations")
+      .withIndex("by_company", (q) => q.eq("company", company))
+      .take(10)
+  ).some((l) => l.enabled);
+  if (api) {
+    return false;
+  }
+  const cursor = await since(ctx, company, "lsb");
+  // Days after the last one counted (a reprocess moves the cursor back)
+  const fromDay = dayOf(cursor);
+  const days = await ctx.db
+    .query("lsbProductDays")
+    .withIndex("by_company_day", (q) =>
+      q.eq("company", company).gt("day", fromDay)
+    )
+    .take(20);
+  let last = cursor;
+  for (const d of days) {
+    if (!d.closed) {
+      break;
+    }
+    const at = dayAt(d.day);
+    for (const p of d.products as {
+      id?: string;
+      name?: string;
+      qty?: number;
+    }[]) {
+      const qty = Number(p.qty) || 0;
+      const t =
+        qty > 0 ? lsbTarget(m, String(p.id), String(p.name ?? "")) : null;
+      if (t) {
+        await consume(ctx, m, company, `sale:lsb:${d.day}:${p.id}`, t, qty, at);
+      }
+    }
+    last = Math.max(last, at);
+  }
+  await setCursor(ctx, company, "lsb", last);
+  return days.length === 20 && days.every((d) => d.closed);
+}
+
 /** Pours come from the dispensers' portal in syncs, some a little late. */
 const WM_OVERLAP = 2 * 3600_000;
 
@@ -290,11 +417,18 @@ async function runWineMonitor(ctx: MutationCtx, m: Mapper, company: string) {
   const cursor = await since(ctx, company, "wm");
   const recent = await ctx.db
     .query("wmSales")
-    .withIndex("by_company_at", (q) => q.eq("company", company).gt("at", cursor - WM_OVERLAP).lte("at", cursor))
+    .withIndex("by_company_at", (q) =>
+      q
+        .eq("company", company)
+        .gt("at", cursor - WM_OVERLAP)
+        .lte("at", cursor)
+    )
     .take(BATCH * 3);
   const fresh = await ctx.db
     .query("wmSales")
-    .withIndex("by_company_at", (q) => q.eq("company", company).gt("at", cursor))
+    .withIndex("by_company_at", (q) =>
+      q.eq("company", company).gt("at", cursor)
+    )
     .take(BATCH);
   for (const p of [...recent, ...fresh]) {
     const t = m.resolve("wm", { sku: wmKey(p.sku, p.wine) });
@@ -316,6 +450,7 @@ export const run = internalMutation({
       await runPos(ctx, m, company),
       await runLightspeed(ctx, m, company),
       await runWineMonitor(ctx, m, company),
+      await runBackoffice(ctx, m, company),
     ].some(Boolean);
     if (behind) {
       await ctx.scheduler.runAfter(0, internal.sales.run, { company });
@@ -339,7 +474,11 @@ export const runAll = internalMutation({
  * already counted is skipped, what now has a sheet is counted.
  */
 export const reprocess = mutation({
-  args: { session: v.optional(v.string()), company: v.string(), days: v.number() },
+  args: {
+    session: v.optional(v.string()),
+    company: v.string(),
+    days: v.number(),
+  },
   handler: async (ctx, { session, company, days }) => {
     const user = await requireStaff(ctx, session, "stock", company);
     const d = Math.min(62, Math.max(1, Math.round(days)));
@@ -356,17 +495,26 @@ export const reprocess = mutation({
 
 /** Sources, how far they are, and what sold without a sheet lately. */
 export const status = query({
-  args: { session: v.optional(v.string()), company: v.string(), days: v.optional(v.number()) },
+  args: {
+    session: v.optional(v.string()),
+    company: v.string(),
+    days: v.optional(v.number()),
+  },
   handler: async (ctx, { session, company, days }) => {
     await requireStaff(ctx, session, READ, company);
     const from = Date.now() - Math.min(31, days ?? 7) * 86_400_000;
     const m = await mapper(ctx, company);
-    const cursors = await Promise.all(SOURCES.map((s) => cursorOf(ctx, company, s)));
+    const cursors = await Promise.all(
+      SOURCES.map((s) => cursorOf(ctx, company, s))
+    );
     const locations = await ctx.db
       .query("lskLocations")
       .withIndex("by_company", (q) => q.eq("company", company))
       .take(10);
-    const missing = new Map<string, { source: Source; key: string; name: string; qty: number }>();
+    const missing = new Map<
+      string,
+      { source: Source; key: string; name: string; qty: number }
+    >();
     const miss = (source: Source, key: string, name: string, qty: number) => {
       const k = `${source}:${key}`;
       const row = missing.get(k) ?? { source, key, name, qty: 0 };
@@ -389,7 +537,9 @@ export const status = query({
     for (const loc of locations) {
       const sales = await ctx.db
         .query("lskSales")
-        .withIndex("by_location_closed", (q) => q.eq("locationId", loc.locationId).gt("closedAt", from))
+        .withIndex("by_location_closed", (q) =>
+          q.eq("locationId", loc.locationId).gt("closedAt", from)
+        )
         .take(3000);
       for (const s of sales) {
         if (s.cancelled) {
@@ -402,9 +552,29 @@ export const status = query({
         }
       }
     }
+    const boDays = await ctx.db
+      .query("lsbProductDays")
+      .withIndex("by_company_day", (q) =>
+        q.eq("company", company).gt("day", dayOf(from))
+      )
+      .take(40);
+    for (const d of boDays) {
+      for (const p of d.products as {
+        id?: string;
+        name?: string;
+        qty?: number;
+      }[]) {
+        const qty = Number(p.qty) || 0;
+        if (qty > 0 && !lsbTarget(m, String(p.id), String(p.name ?? ""))) {
+          miss("lsb", String(p.id), String(p.name ?? ""), qty);
+        }
+      }
+    }
     const pours = await ctx.db
       .query("wmSales")
-      .withIndex("by_company_at", (q) => q.eq("company", company).gt("at", from))
+      .withIndex("by_company_at", (q) =>
+        q.eq("company", company).gt("at", from)
+      )
       .take(6000);
     for (const p of pours) {
       const key = wmKey(p.sku, p.wine);
@@ -418,10 +588,16 @@ export const status = query({
         at: cursors[i]?.at ?? null,
         runAt: cursors[i]?.runAt ?? null,
       })),
-      lightspeed: locations.map((l) => ({ name: l.name, enabled: l.enabled, salesAt: l.salesAt ?? null })),
+      lightspeed: locations.map((l) => ({
+        name: l.name,
+        enabled: l.enabled,
+        salesAt: l.salesAt ?? null,
+      })),
       orders: orders.length,
       pours: pours.length,
-      missing: [...missing.values()].sort((a, b) => b.qty - a.qty).slice(0, 300),
+      missing: [...missing.values()]
+        .sort((a, b) => b.qty - a.qty)
+        .slice(0, 300),
     };
   },
 });
@@ -431,7 +607,13 @@ export const link = mutation({
   args: {
     session: v.optional(v.string()),
     company: v.string(),
-    source: v.union(v.literal("pos"), v.literal("ls"), v.literal("wm"), v.literal("csv")),
+    source: v.union(
+      v.literal("pos"),
+      v.literal("ls"),
+      v.literal("wm"),
+      v.literal("csv"),
+      v.literal("lsb")
+    ),
     key: v.string(),
     name: v.string(),
     recipeId: v.optional(v.id("invRecipes")),
@@ -443,20 +625,36 @@ export const link = mutation({
     if (Boolean(a.recipeId) === Boolean(a.itemId)) {
       throw new ConvexError("Escolha uma ficha ou um item.");
     }
-    const target = a.recipeId ? await ctx.db.get(a.recipeId) : a.itemId ? await ctx.db.get(a.itemId) : null;
+    const target = a.recipeId
+      ? await ctx.db.get(a.recipeId)
+      : a.itemId
+        ? await ctx.db.get(a.itemId)
+        : null;
     if (target?.group !== group) {
       throw new ConvexError("Ficha ou item não encontrado.");
     }
     const key = a.key.trim().slice(0, 120);
     const row = await ctx.db
       .query("invSaleLinks")
-      .withIndex("by_key", (q) => q.eq("company", a.company).eq("source", a.source).eq("key", key))
+      .withIndex("by_key", (q) =>
+        q.eq("company", a.company).eq("source", a.source).eq("key", key)
+      )
       .unique();
-    const doc = { name: a.name.slice(0, 120), recipeId: a.recipeId, itemId: a.itemId, updatedAt: Date.now() };
+    const doc = {
+      name: a.name.slice(0, 120),
+      recipeId: a.recipeId,
+      itemId: a.itemId,
+      updatedAt: Date.now(),
+    };
     if (row) {
       await ctx.db.patch(row._id, doc);
     } else {
-      await ctx.db.insert("invSaleLinks", { company: a.company, source: a.source, key, ...doc });
+      await ctx.db.insert("invSaleLinks", {
+        company: a.company,
+        source: a.source,
+        key,
+        ...doc,
+      });
     }
   },
 });
@@ -474,7 +672,9 @@ export const importCsv = mutation({
     company: v.string(),
     date: v.string(),
     fileName: v.string(),
-    lines: v.array(v.object({ sku: v.string(), name: v.string(), qty: v.number() })),
+    lines: v.array(
+      v.object({ sku: v.string(), name: v.string(), qty: v.number() })
+    ),
   },
   handler: async (ctx, a) => {
     const user = await requireStaff(ctx, a.session, "stock", a.company);
@@ -495,7 +695,13 @@ export const importCsv = mutation({
       createdBy: user.name,
     });
     const result = await postImportLines(ctx, a.company, id);
-    await audit(ctx, user, "Vendas importadas", `${a.fileName} ${a.date}: ${result.posted} linhas`, a.company);
+    await audit(
+      ctx,
+      user,
+      "Vendas importadas",
+      `${a.fileName} ${a.date}: ${result.posted} linhas`,
+      a.company
+    );
     return result;
   },
 });
@@ -512,7 +718,11 @@ export const postImport = mutation({
   },
 });
 
-async function postImportLines(ctx: MutationCtx, company: string, id: Id<"invSalesImports">) {
+async function postImportLines(
+  ctx: MutationCtx,
+  company: string,
+  id: Id<"invSalesImports">
+) {
   const imp = (await ctx.db.get(id)) as Doc<"invSalesImports">;
   const m = await mapper(ctx, company);
   // Sales of that date count at the end of the day
@@ -525,7 +735,9 @@ async function postImportLines(ctx: MutationCtx, company: string, id: Id<"invSal
       posted++;
       continue;
     }
-    const t = m.resolve("csv", { sku: l.sku, name: l.name }) ?? m.resolve("ls", { sku: l.sku, name: l.name });
+    const t =
+      m.resolve("csv", { sku: l.sku, name: l.name }) ??
+      m.resolve("ls", { sku: l.sku, name: l.name });
     if (!t || l.qty <= 0) {
       missing.push(l.name || l.sku);
       continue;
@@ -553,7 +765,9 @@ export const imports = query({
       fileName: r.fileName,
       createdBy: r.createdBy,
       lines: r.lines.length,
-      open: r.lines.filter((l) => !l.posted).map((l) => ({ sku: l.sku, name: l.name, qty: l.qty })),
+      open: r.lines
+        .filter((l) => !l.posted)
+        .map((l) => ({ sku: l.sku, name: l.name, qty: l.qty })),
     }));
   },
 });
@@ -583,21 +797,47 @@ export const variance = query({
     ).filter((c) => c.status === "closed" && c.closedAt);
     const end = countId ? counts.find((c) => c._id === countId) : counts[0];
     if (!end?.closedAt) {
-      return { counts: counts.map((c) => ({ id: c._id, name: c.name, closedAt: c.closedAt ?? 0 })), period: null, rows: [] };
+      return {
+        counts: counts.map((c) => ({
+          id: c._id,
+          name: c.name,
+          closedAt: c.closedAt ?? 0,
+        })),
+        period: null,
+        rows: [],
+      };
     }
     const prev = counts.find((c) => (c.closedAt ?? 0) < (end.closedAt ?? 0));
     const from = prev?.closedAt ?? 0;
     const to = end.closedAt;
     const moves = await ctx.db
       .query("invMoves")
-      .withIndex("by_company_at", (q) => q.eq("company", company).gt("at", from).lte("at", to))
+      .withIndex("by_company_at", (q) =>
+        q.eq("company", company).gt("at", from).lte("at", to)
+      )
       .take(30_000);
-    type Row = { usage: number; purchases: number; waste: number; transfers: number; variance: number; usageValue: number; varianceValue: number; adjust: number };
+    type Row = {
+      usage: number;
+      purchases: number;
+      waste: number;
+      transfers: number;
+      variance: number;
+      usageValue: number;
+      varianceValue: number;
+      adjust: number;
+    };
     const byItem = new Map<string, Row>();
     for (const mv of moves) {
-      const r =
-        byItem.get(mv.itemId) ??
-        { usage: 0, purchases: 0, waste: 0, transfers: 0, variance: 0, usageValue: 0, varianceValue: 0, adjust: 0 };
+      const r = byItem.get(mv.itemId) ?? {
+        usage: 0,
+        purchases: 0,
+        waste: 0,
+        transfers: 0,
+        variance: 0,
+        usageValue: 0,
+        varianceValue: 0,
+        adjust: 0,
+      };
       if (mv.kind === "sale") {
         r.usage -= mv.qty;
         r.usageValue -= mv.qty * mv.unitCost;
@@ -615,7 +855,9 @@ export const variance = query({
       }
       byItem.set(mv.itemId, r);
     }
-    const seeCosts = ["users", "stock", "reports"].some((p) => user.perms.includes(p));
+    const seeCosts = ["users", "stock", "reports"].some((p) =>
+      user.perms.includes(p)
+    );
     const rows = [];
     for (const [itemId, r] of byItem) {
       const item = await ctx.db.get(itemId as Id<"invItems">);
@@ -631,14 +873,30 @@ export const variance = query({
         category: item.category,
         ...r,
         usageValue: seeCosts ? Math.round(r.usageValue * 100) / 100 : null,
-        varianceValue: seeCosts ? Math.round(r.varianceValue * 100) / 100 : null,
+        varianceValue: seeCosts
+          ? Math.round(r.varianceValue * 100) / 100
+          : null,
         pct: r.usage > 0 ? r.variance / r.usage : null,
       });
     }
-    rows.sort((a, b) => Math.abs(b.varianceValue ?? b.variance) - Math.abs(a.varianceValue ?? a.variance));
+    rows.sort(
+      (a, b) =>
+        Math.abs(b.varianceValue ?? b.variance) -
+        Math.abs(a.varianceValue ?? a.variance)
+    );
     return {
-      counts: counts.map((c) => ({ id: c._id, name: c.name, closedAt: c.closedAt ?? 0 })),
-      period: { from, to, start: prev?.name ?? null, end: end.name, complete: moves.length < 30_000 },
+      counts: counts.map((c) => ({
+        id: c._id,
+        name: c.name,
+        closedAt: c.closedAt ?? 0,
+      })),
+      period: {
+        from,
+        to,
+        start: prev?.name ?? null,
+        end: end.name,
+        complete: moves.length < 30_000,
+      },
       rows,
     };
   },
