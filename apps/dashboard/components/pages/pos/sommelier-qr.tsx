@@ -141,9 +141,9 @@ export function cardSvg(o: {
 <rect x="50" y="50" width="${W - 100}" height="${H - 100}" rx="20" fill="none" stroke="${s.accent}" stroke-opacity="0.35" stroke-width="1.5"/>
 ${logo}
 <line x1="${W / 2 - 60}" y1="312" x2="${W / 2 + 60}" y2="312" stroke="${s.accent}" stroke-width="3"/>
-<text x="${W / 2}" y="402" text-anchor="middle" font-family="${serif}" font-size="76" fill="${s.ink}">Sommelier IA</text>
-<text x="${W / 2}" y="462" text-anchor="middle" font-family="${sans}" font-size="30" fill="${s.muted}">Pergunte ao nosso sommelier · Ask our sommelier</text>
-<text x="${W / 2}" y="506" text-anchor="middle" font-family="${sans}" font-size="26" fill="${s.muted}">Vinhos, harmonizações e histórias · Wines, pairings &amp; stories</text>
+<text x="${W / 2}" y="402" text-anchor="middle" font-family="${serif}" font-size="76" fill="${s.ink}">AI Sommelier</text>
+<text x="${W / 2}" y="462" text-anchor="middle" font-family="${sans}" font-size="30" fill="${s.muted}">Ask our sommelier anything</text>
+<text x="${W / 2}" y="506" text-anchor="middle" font-family="${sans}" font-size="28" fill="${s.muted}">Wines, food pairings &amp; stories</text>
 <rect x="${qx - 56}" y="${qy - 56}" width="${q + 112}" height="${q + 112}" rx="44" fill="${s.tile}"/>
 ${qrMarkup(o.value, qx, qy, q, s.qr, s.accent, s.tile)}
 <text x="${W / 2}" y="${qy + q + 120}" text-anchor="middle" font-family="${sans}" font-size="34" font-weight="600" fill="${s.ink}">Scan with your phone camera</text>
@@ -343,7 +343,7 @@ export function SommelierQrCard({
       return;
     }
     w.document.write(
-      `<!doctype html><html><head><meta charset="utf-8"><title>Sommelier IA · ${esc(name)}</title><style>@page{size:105mm 148mm;margin:0}html,body{margin:0;padding:0}img{display:block;width:105mm;height:148mm}</style></head><body><img src="${svgUrl(card)}" alt=""></body></html>`
+      `<!doctype html><html><head><meta charset="utf-8"><title>AI Sommelier · ${esc(name)}</title><style>@page{size:105mm 148mm;margin:0}html,body{margin:0;padding:0}img{display:block;width:105mm;height:148mm}</style></head><body><img src="${svgUrl(card)}" alt=""></body></html>`
     );
     w.document.close();
     w.onload = () => {
@@ -356,18 +356,18 @@ export function SommelierQrCard({
     run("share", async () => {
       const blob = await cardPng();
       const png = new File([blob], `${file}.png`, { type: "image/png" });
-      const text = `Sommelier IA · ${name}: ${link}`;
+      const text = `AI Sommelier · ${name}: ${link}`;
       if (navigator.canShare?.({ files: [png] })) {
         await navigator.share({
           files: [png],
-          title: `Sommelier IA · ${name}`,
+          title: `AI Sommelier · ${name}`,
           text,
         });
         return;
       }
       if (navigator.share) {
         await navigator.share({
-          title: `Sommelier IA · ${name}`,
+          title: `AI Sommelier · ${name}`,
           text,
           url: link,
         });
