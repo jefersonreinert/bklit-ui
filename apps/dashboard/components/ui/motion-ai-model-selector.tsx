@@ -191,7 +191,7 @@ export function AiModelSelector({
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="start"
-            className="w-80 max-w-[calc(100vw-2rem)] p-1.5"
+            className="w-80 max-w-[calc(100vw-2rem)] bg-popover/95 p-1.5"
             side="top"
             sideOffset={8}
           >
