@@ -8,6 +8,7 @@ import { ES } from "./es";
 import { IT } from "./it";
 import { SOURCE, shownLocale } from "./locale";
 import { MT } from "./mt";
+import { TemplateIndex } from "./templates";
 
 /**
  * App language. The interface is written in Portuguese; the Portuguese text
@@ -301,13 +302,56 @@ export function lookup(text: string, code = shownLocale()): string | undefined {
   );
 }
 
+let templates: TemplateIndex | null = null;
+let templatesFor = "";
+
+/** Templates ("{0} pedidos") of a language, rebuilt when texts arrive. */
+function templateIndex(code: string) {
+  const sig = `${code}:${version}`;
+  if (!templates || templatesFor !== sig) {
+    const keys = new Set<string>(Object.keys(BUILTIN[code] ?? {}));
+    if (code === locale) {
+      for (const k of remote.keys()) {
+        keys.add(k);
+      }
+    }
+    if (code !== "en") {
+      for (const k of Object.keys(EN)) {
+        keys.add(k);
+      }
+    }
+    templates = new TemplateIndex(keys);
+    templatesFor = sig;
+  }
+  return templates;
+}
+
+/**
+ * The translation of a text as it appears on screen: an interface text,
+ * or one built from a template with values ("15 pedidos" → "15 orders").
+ */
+export function lookupText(
+  text: string,
+  code = shownLocale()
+): string | undefined {
+  if (code === SOURCE) {
+    return undefined;
+  }
+  const key = text.replace(/\s+/g, " ").trim();
+  return (
+    lookup(key, code) ??
+    templateIndex(code).match(key, (k) => lookup(k, code)) ??
+    undefined
+  );
+}
+
 /** Translates a Portuguese text to a language (default: on screen). */
 export function translate(
   text: string,
   vars?: Record<string, string | number>,
   code = getLocale()
 ) {
-  return fill(lookup(text, code) ?? text, vars);
+  return fill(lookupText(text, code) ?? text, vars);
 }
 
 /**
