@@ -1,5 +1,6 @@
 "use client";
 
+import { appLocale } from "@/lib/i18n/locale";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
@@ -39,7 +40,7 @@ const STATE: Record<string, { label: string; tone: string }> = {
 
 const when = (ts: number | null) =>
   ts
-    ? new Date(ts).toLocaleString("pt-PT", {
+    ? new Date(ts).toLocaleString(appLocale(), {
         dateStyle: "short",
         timeStyle: "short",
       })

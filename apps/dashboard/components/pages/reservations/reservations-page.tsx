@@ -1,5 +1,6 @@
 "use client";
 
+import { appLocale } from "@/lib/i18n/locale";
 import { useMutation, useQuery } from "convex/react";
 import { type FormEvent, useMemo, useState } from "react";
 import { PanelUnlock } from "@/components/dashboard/panel-unlock";
@@ -698,7 +699,7 @@ function BookingCard({
             .reverse()
             .map((l) => (
               <li key={l.at}>
-                {new Date(l.at).toLocaleString("pt-PT", {
+                {new Date(l.at).toLocaleString(appLocale(), {
                   dateStyle: "short",
                   timeStyle: "short",
                 })}{" "}

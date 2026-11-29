@@ -1,5 +1,6 @@
 "use client";
 
+import { appLocale } from "@/lib/i18n/locale";
 import { useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
@@ -44,7 +45,7 @@ type Sort = "qty" | "gross" | "name";
 const qtyText = (n: number) =>
   Number.isInteger(n)
     ? String(n)
-    : n.toLocaleString("pt-PT", { maximumFractionDigits: 2 });
+    : n.toLocaleString(appLocale(), { maximumFractionDigits: 2 });
 
 export function ProductSales({
   company,

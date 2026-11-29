@@ -21,7 +21,26 @@ export function chunkOf(key: string) {
   return (h >>> 0) % CHUNKS;
 }
 
-/** Every translation of a language as [Portuguese text, translation]. */
+/**
+ * Every translation of a language, one list of [Portuguese text,
+ * translation] per chunk: a flat list would pass Convex's 8,192-item
+ * limit for a returned array once a language has more texts than that.
+ */
+export const dictChunks = query({
+  args: { locale: v.string() },
+  handler: async (ctx, { locale }) => {
+    const chunks = await ctx.db
+      .query("i18nChunks")
+      .withIndex("by_locale_chunk", (q) => q.eq("locale", locale))
+      .take(CHUNKS);
+    return chunks.map((c) => c.pairs);
+  },
+});
+
+/**
+ * Older clients: the flat list, capped under the 8,192-item limit (the
+ * full set comes from dictChunks).
+ */
 export const dict = query({
   args: { locale: v.string() },
   handler: async (ctx, { locale }) => {
@@ -29,7 +48,7 @@ export const dict = query({
       .query("i18nChunks")
       .withIndex("by_locale_chunk", (q) => q.eq("locale", locale))
       .take(CHUNKS);
-    return chunks.flatMap((c) => c.pairs);
+    return chunks.flatMap((c) => c.pairs).slice(0, 8000);
   },
 });
 

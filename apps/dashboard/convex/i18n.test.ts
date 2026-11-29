@@ -31,6 +31,19 @@ describe("shared interface translations", () => {
     expect(await t.query(api.i18n.dict, { locale: "fr" })).toEqual([]);
   });
 
+  it("delivers more texts than Convex's 8,192-item array limit, in chunks", async () => {
+    const t = convexTest(schema, modules);
+    const pairs = Array.from({ length: 9000 }, (_, i) => [`Texto ${i}`, `Text ${i}`]);
+    for (let i = 0; i < pairs.length; i += 1500) {
+      await t.withIdentity(panel).mutation(api.i18n.save, { locale: "en", pairs: pairs.slice(i, i + 1500) });
+    }
+    const chunks = await t.query(api.i18n.dictChunks, { locale: "en" });
+    expect(chunks.length).toBeLessThanOrEqual(CHUNKS);
+    expect(chunks.flat()).toHaveLength(9000);
+    // The old flat query stays under the limit instead of failing
+    expect((await t.query(api.i18n.dict, { locale: "en" })).length).toBe(8000);
+  });
+
   it("only lets the panel server write", async () => {
     const t = convexTest(schema, modules);
     await expect(

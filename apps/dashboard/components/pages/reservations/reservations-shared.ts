@@ -1,3 +1,4 @@
+import { appLocale } from "@/lib/i18n/locale";
 import type { Source, Status } from "@/lib/reservations/engine";
 
 /** Labels and colours shared by the reservation screens. */
@@ -61,7 +62,7 @@ export function shiftDay(day: string, n: number) {
 }
 
 export function prettyDay(day: string) {
-  return new Date(`${day}T12:00:00`).toLocaleDateString("pt-PT", {
+  return new Date(`${day}T12:00:00`).toLocaleDateString(appLocale(), {
     weekday: "long",
     day: "numeric",
     month: "long",

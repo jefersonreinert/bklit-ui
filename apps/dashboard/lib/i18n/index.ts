@@ -204,12 +204,12 @@ function load(code: string) {
   }
   const client = convexClient();
   if (client) {
-    const watch = client.watchQuery(api.i18n.dict, { locale: code });
+    const watch = client.watchQuery(api.i18n.dictChunks, { locale: code });
     let first = true;
     const push = () => {
       let pairs: string[][] | undefined;
       try {
-        pairs = watch.localQueryResult();
+        pairs = watch.localQueryResult()?.flat();
       } catch {
         pairs = undefined;
       }
