@@ -191,7 +191,7 @@ for (const f of files) {
           /\p{L}{2,}/u.test(statics) &&
           looksText(statics) &&
           !/^(https?:|\/|#|\?|&|data:)/.test(key.trim()) &&
-          !/[<>{};=]|\b(px|rem|vh|vw|ms|deg)\b|--/.test(statics) &&
+          !/[<>{};]|=>|==|\b(px|rem|vh|vw|ms|deg)\b|--/.test(statics) &&
           !/^\{0\}[-_./]/.test(key)
         )
           add(key);
