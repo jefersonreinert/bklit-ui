@@ -2206,6 +2206,16 @@ export default defineSchema({
     products: v.array(v.any()),
     takenAt: v.number(),
   }).index("by_company_day", ["company", "day"]),
+  /**
+   * One report breakdown of one business day (payments, reductions, taxes,
+   * profiles, staff), so any date range can be summed.
+   */
+  lsbDayReports: defineTable({
+    company: v.string(),
+    day: v.string(),
+    kind: v.string(),
+    data: v.any(),
+  }).index("by_company_day", ["company", "day", "kind"]),
   /** Latest report of a kind for a period (today, week…) or "config". */
   lsbReports: defineTable({
     company: v.string(),

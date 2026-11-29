@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
  * whether it takes stock out (has a technical sheet). Money in cents.
  */
 
-type Product = {
+export type Product = {
   id: string;
   name: string;
   group: string;
@@ -48,14 +48,16 @@ const qtyText = (n: number) =>
 
 export function ProductSales({
   company,
-  period,
+  from,
+  to,
   fmt,
 }: {
   company: string;
-  period: string;
+  from: string;
+  to: string;
   fmt: (cents: number) => string;
 }) {
-  const data = usePosQuery(api.lsbackoffice.products, { company, period }) as
+  const data = usePosQuery(api.lsbackoffice.products, { company, from, to }) as
     | Data
     | null
     | undefined;

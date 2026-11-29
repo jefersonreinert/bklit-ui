@@ -7,10 +7,11 @@ import {
   ChartTooltip,
   Grid,
 } from "@bklitui/ui/charts";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChartCard } from "@/components/dashboard/chart-card";
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Select,
@@ -19,8 +20,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/convex/_generated/api";
+import { Icon } from "@/lib/icons";
+import {
+  businessToday,
+  type DayRange,
+  daysIn,
+  fixedPeriod,
+  PRESETS,
+  type Preset,
+  rangeLabel,
+  rangeOf,
+  stepRange,
+} from "@/lib/lightspeed/ranges";
 import { useCompany, usePosQuery } from "@/lib/pos/store";
 import { firstName, usePreferences } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
@@ -43,6 +55,7 @@ const PERIODS = [
 type Period = (typeof PERIODS)[number]["id"];
 
 const ALL = "__all__";
+const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 const WEEKDAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 const MONTHS = [
@@ -100,6 +113,8 @@ type Overview = {
     location: { name?: string; currency?: string; city?: string } | null;
   };
   range: { from: string; to: string } | null;
+  firstDay?: string | null;
+  coverage?: { days: number; withReports: number };
   days: Day[];
   prevDays: Day[];
   reports: Record<string, { data: unknown; takenAt: number }>;
@@ -175,7 +190,9 @@ const rangeText = ({ from, to }: { from: string; to: string }) =>
 
 export function OverviewPage() {
   const profile = usePreferences();
-  const [period, setPeriod] = useState<Period>("today");
+  const [preset, setPreset] = useState<Preset>("today");
+  const [custom, setCustom] = useState<DayRange | null>(null);
+  const today = businessToday();
   const appCompany = useCompany();
   const companies = usePosQuery(api.lsbackoffice.companies, {}) as
     | { company: string; name: string }[]
@@ -188,13 +205,23 @@ export function OverviewPage() {
     companies?.find((c) => c.company === appCompany)?.company ??
     companies?.[0]?.company ??
     appCompany;
-  const data = usePosQuery(api.lsbackoffice.overview, { company, period }) as
-    | Overview
-    | null
-    | undefined;
+  const [firstDay, setFirstDay] = useState<string | null>(null);
+  const range = rangeOf(preset, today, firstDay, custom ?? undefined);
+  const period = fixedPeriod(preset);
+  const data = usePosQuery(api.lsbackoffice.range, {
+    company,
+    from: range.from,
+    to: range.to,
+    ...(period ? { period } : {}),
+  }) as Overview | null | undefined;
+  useEffect(() => {
+    if (data?.firstDay && data.firstDay !== firstDay) {
+      setFirstDay(data.firstDay);
+    }
+  }, [data?.firstDay, firstDay]);
   const bars = usePosQuery(
     api.lsbackoffice.overviewAll,
-    all ? { period } : { period: "none" }
+    all ? { from: range.from, to: range.to } : { period: "none" }
   ) as AllBar[] | null | undefined;
   const money = useMoney(data?.sync.location?.currency ?? "EUR");
   const barItems = [
@@ -203,6 +230,23 @@ export function OverviewPage() {
       ? [{ value: ALL, label: "Todos os bares" }]
       : []),
   ];
+  // How the period behaves for the cards (hourly chart, trend, Tempo…)
+  const mode: Period =
+    range.from === range.to
+      ? range.from === today
+        ? "today"
+        : "yesterday"
+      : daysIn(range) > 62
+        ? "year"
+        : "month";
+  const step = (dir: 1 | -1) => {
+    setCustom(stepRange(range, dir, today));
+    setPreset("custom");
+  };
+  const report = () => {
+    const q = new URLSearchParams({ company, from: range.from, to: range.to });
+    window.open(`${BASE}/relatorio/?${q}`, "_blank", "noopener");
+  };
 
   return (
     <div className="flex flex-col gap-4 md:gap-6">
@@ -212,8 +256,7 @@ export function OverviewPage() {
             {dayGreeting()}, {firstName(profile.name)} 👋
           </h2>
           <p className="text-muted-foreground text-sm">
-            Números da Lightspeed
-            {!all && data?.range ? ` · ${rangeText(data.range)}` : ""}
+            Números da Lightspeed · {rangeLabel(range)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -236,33 +279,135 @@ export function OverviewPage() {
               </SelectContent>
             </Select>
           ) : null}
-          <Tabs onValueChange={(v) => setPeriod(v as Period)} value={period}>
-            <TabsList>
-              {PERIODS.map((p) => (
-                <TabsTrigger key={p.id} value={p.id}>
-                  {p.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+          <Button disabled={all} onClick={report} size="sm" variant="outline">
+            <Icon className="size-4" name="IconFileDownload" />
+            Gerar relatório
+          </Button>
         </div>
       </div>
 
+      <RangeBar
+        onCustom={(r) => {
+          setCustom(r);
+          setPreset("custom");
+        }}
+        onPreset={(p) => {
+          if (p === "custom") {
+            setCustom(range);
+          }
+          setPreset(p);
+        }}
+        onStep={step}
+        preset={preset}
+        range={range}
+        today={today}
+      />
+      {!all &&
+      data?.coverage &&
+      data.coverage.withReports < data.coverage.days ? (
+        <p className="text-muted-foreground text-xs">
+          Carregando o histórico dos relatórios da Lightspeed:{" "}
+          {data.coverage.withReports} de {data.coverage.days} dias deste
+          período. Pagamentos, equipe, IVA e reduções ficam completos em alguns
+          minutos.
+        </p>
+      ) : null}
+
       {all ? (
-        <AllBars bars={bars} money={money} period={period} />
+        <AllBars bars={bars} money={money} period={mode} />
       ) : data === undefined ? (
         <p className="text-muted-foreground text-sm">Carregando…</p>
-      ) : data === null || !data.range ? (
+      ) : data === null ? (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground text-sm">
-            {data === null
-              ? "Ainda não há dados da Lightspeed para este bar, ou você não tem acesso aos relatórios."
-              : "Os relatórios deste período ainda estão sendo lidos da Lightspeed. Volte em alguns minutos."}
+            Ainda não há dados da Lightspeed para este bar, ou você não tem
+            acesso aos relatórios.
           </CardContent>
         </Card>
       ) : (
-        <Body company={company} data={data} money={money} period={period} />
+        <Body company={company} data={data} money={money} period={mode} />
       )}
+    </div>
+  );
+}
+
+/** Period presets, arrows to move a period back/forward, custom dates. */
+function RangeBar({
+  preset,
+  range,
+  today,
+  onPreset,
+  onStep,
+  onCustom,
+}: {
+  preset: Preset;
+  range: DayRange;
+  today: string;
+  onPreset: (p: Preset) => void;
+  onStep: (dir: 1 | -1) => void;
+  onCustom: (r: DayRange) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Select
+        items={PRESETS.map((p) => ({ value: p.id, label: p.label }))}
+        onValueChange={(v) => onPreset(v as Preset)}
+        value={preset}
+      >
+        <SelectTrigger className="min-w-40" size="sm">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {PRESETS.map((p) => (
+            <SelectItem key={p.id} value={p.id}>
+              {p.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <div className="flex items-center gap-1">
+        <Button
+          aria-label="Período anterior"
+          onClick={() => onStep(-1)}
+          size="icon-sm"
+          variant="outline"
+        >
+          ‹
+        </Button>
+        <Button
+          aria-label="Próximo período"
+          disabled={range.to >= today}
+          onClick={() => onStep(1)}
+          size="icon-sm"
+          variant="outline"
+        >
+          ›
+        </Button>
+      </div>
+      <div className="flex items-center gap-1.5 text-sm">
+        <input
+          aria-label="De"
+          className="h-8 rounded-md border bg-background px-2 text-sm"
+          max={range.to}
+          onChange={(e) =>
+            e.target.value && onCustom({ from: e.target.value, to: range.to })
+          }
+          type="date"
+          value={range.from}
+        />
+        <span className="text-muted-foreground">até</span>
+        <input
+          aria-label="Até"
+          className="h-8 rounded-md border bg-background px-2 text-sm"
+          max={today}
+          min={range.from}
+          onChange={(e) =>
+            e.target.value && onCustom({ from: range.from, to: e.target.value })
+          }
+          type="date"
+          value={range.to}
+        />
+      </div>
     </div>
   );
 }
@@ -651,7 +796,12 @@ function Body({
         description="Quantidade e valores de cada produto, como no Products report da Lightspeed"
         title="Vendas por produto"
       >
-        <ProductSales company={company} fmt={money.fmt} period={period} />
+        <ProductSales
+          company={company}
+          fmt={money.fmt}
+          from={data.range?.from ?? ""}
+          to={data.range?.to ?? ""}
+        />
       </ChartCard>
 
       <section className="grid gap-4 xl:grid-cols-3">
