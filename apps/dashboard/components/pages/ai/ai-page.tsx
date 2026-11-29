@@ -22,17 +22,14 @@ import {
 } from "@/components/pages/voice/voice-engine";
 import { Button } from "@/components/ui/button";
 import {
+  AiModelSelector,
+  type ModelOption,
+} from "@/components/ui/motion-ai-model-selector";
+import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { demoAnswer } from "@/lib/ai-demo";
@@ -303,6 +300,33 @@ function Spark({
   );
 }
 
+const LOGO = (f: string) =>
+  `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/logos/ai/${f}.svg`;
+
+/** Logo, capabilities and tag of each chat model, for the selector. */
+const MODEL_OPTIONS: ModelOption[] = CHAT_MODELS.map((m) => {
+  const groq = m.provider === "groq";
+  const qwen = m.id.startsWith("qwen/");
+  const caps: Record<string, ModelOption["capabilities"]> = {
+    "claude-opus-5-5": ["thinking", "code", "vision", "tools"],
+    "claude-sonnet-5-5": ["thinking", "code", "vision", "tools"],
+    "claude-haiku-4-5": ["fast", "vision", "tools"],
+    "openai/gpt-oss-120b": ["thinking", "code", "tools"],
+    "openai/gpt-oss-20b": ["fast", "code"],
+    "qwen/qwen3.8-27b": ["thinking", "multilingual", "code"],
+  };
+  return {
+    value: m.id,
+    name: m.name.replace(/\s*\(Groq\)$/, ""),
+    short: m.name.replace(CLAUDE_PREFIX, "").replace(/\s*\(Groq\)$/, ""),
+    image: LOGO(groq ? (qwen ? "qwen" : "openai") : "anthropic"),
+    darkInvertImage: groq && !qwen,
+    description: m.description,
+    capabilities: caps[m.id] ?? ["thinking"],
+    tag: groq ? "Groq · grátis" : undefined,
+  };
+});
+
 function ModelSelect({
   value,
   onChange,
@@ -310,40 +334,17 @@ function ModelSelect({
   value: ChatModelId;
   onChange: (m: ChatModelId) => void;
 }) {
-  // Short names in the pill ("Opus 5.5"), like Claude's app
-  const items = CHAT_MODELS.map((m) => ({
-    value: m.id,
-    label: m.name.replace(CLAUDE_PREFIX, ""),
-  }));
   return (
-    <Select
-      items={items}
+    <AiModelSelector
+      models={MODEL_OPTIONS}
       onValueChange={(v) => onChange(v as ChatModelId)}
+      suffix={(o) =>
+        o.value.startsWith("claude-") && o.value !== "claude-haiku-4-5"
+          ? "Médio"
+          : null
+      }
       value={value}
-    >
-      <SelectTrigger
-        aria-label="Modelo"
-        className="h-10 w-auto min-w-0 shrink gap-1.5 truncate rounded-full border-0 bg-muted/70 px-3.5 text-[15px] text-foreground shadow-none hover:bg-muted"
-        size="sm"
-      >
-        <SelectValue />
-        {value.startsWith("claude-") && value !== "claude-haiku-4-5" ? (
-          <span className="text-muted-foreground">Médio</span>
-        ) : null}
-      </SelectTrigger>
-      <SelectContent>
-        {CHAT_MODELS.map((m) => (
-          <SelectItem key={m.id} value={m.id}>
-            <span className="flex flex-col">
-              <span>{m.name}</span>
-              <span className="text-muted-foreground text-xs">
-                {m.description}
-              </span>
-            </span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    />
   );
 }
 
