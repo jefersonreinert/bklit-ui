@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
 import { appLocale } from "@/lib/i18n/locale";
+import { tx } from "@/lib/i18n";
 import { describeQty } from "@/lib/inventory/units";
 import { money, usePos, usePosQuery } from "@/lib/pos/store";
 import { cn } from "@/lib/utils";
@@ -16,7 +17,8 @@ export type InvItem = InvOverview["items"][number];
 export type InvArea = InvOverview["areas"][number];
 
 export const CARD = "rounded-2xl border bg-card p-4";
-export const SELECT = "h-10 w-full rounded-lg border bg-background px-2 text-sm";
+export const SELECT =
+  "h-10 w-full rounded-lg border bg-background px-2 text-sm";
 
 export function useOverview(company: string) {
   return usePosQuery(api.inv.overview, { company });
@@ -28,12 +30,52 @@ export function useMoney() {
 }
 
 export const num = (v: number, digits = 2) =>
-  new Intl.NumberFormat(appLocale(), { maximumFractionDigits: digits }).format(v);
+  new Intl.NumberFormat(appLocale(), { maximumFractionDigits: digits }).format(
+    v
+  );
 
-export const qtyText = (qty: number, item: InvItem) => describeQty(qty, item);
+/**
+ * Container names stored on items (Portuguese, singular and the plural
+ * describeQty() makes): listed here so the language picker translates them.
+ */
+const CONTAINER_WORDS = new Set([
+  "garrafa",
+  "garrafas",
+  "lata",
+  "latas",
+  "frasco",
+  "frascos",
+  "pacote",
+  "pacotes",
+  "caixa",
+  "caixas",
+  "barril",
+  "barrils",
+  "saco",
+  "sacos",
+  "pote",
+  "potes",
+  "galão",
+  "galãos",
+  "garrafão",
+  "garrafãos",
+  "balde",
+  "baldes",
+  "unidade",
+  "unidades",
+]);
+
+/** "2 garrafas + 350 ml" in the language on screen. */
+export const qtyText = (qty: number, item: InvItem) =>
+  describeQty(qty, item).replace(/\p{L}+/gu, (w) =>
+    CONTAINER_WORDS.has(w) ? tx(w) : w
+  );
 
 export const dateText = (t: number) =>
-  new Date(t).toLocaleString(appLocale(), { dateStyle: "short", timeStyle: "short" });
+  new Date(t).toLocaleString(appLocale(), {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
 
 /** Text input for a number; empty = undefined. Keeps what is being typed. */
 export function NumberInput({
@@ -88,7 +130,9 @@ export function Field({
     <label className="block space-y-1">
       <span className="font-medium text-sm">{label}</span>
       {children}
-      {hint ? <span className="block text-muted-foreground text-xs">{hint}</span> : null}
+      {hint ? (
+        <span className="block text-muted-foreground text-xs">{hint}</span>
+      ) : null}
     </label>
   );
 }
@@ -142,7 +186,9 @@ export function Pill({
       aria-pressed={active}
       className={cn(
         "shrink-0 rounded-full border px-3 py-1.5 text-sm",
-        active ? "border-foreground bg-foreground text-background" : "bg-card text-muted-foreground"
+        active
+          ? "border-foreground bg-foreground text-background"
+          : "bg-card text-muted-foreground"
       )}
       onClick={onClick}
       type="button"
@@ -153,7 +199,13 @@ export function Pill({
 }
 
 /** Small tag on an item row (no bottle profile, below minimum…). */
-export function Tag({ tone, children }: { tone?: "warn" | "muted"; children: ReactNode }) {
+export function Tag({
+  tone,
+  children,
+}: {
+  tone?: "warn" | "muted";
+  children: ReactNode;
+}) {
   return (
     <span
       className={cn(

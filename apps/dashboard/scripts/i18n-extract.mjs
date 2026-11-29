@@ -7,7 +7,9 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 
-const root = process.argv[2] ?? path.join(import.meta.dirname, "..");
+const root = path.resolve(
+  process.argv[2] ?? path.join(import.meta.dirname, "..")
+);
 const files = [];
 const walk = (d) => {
   for (const f of fs.readdirSync(d, { withFileTypes: true })) {
@@ -18,7 +20,8 @@ const walk = (d) => {
     } else if (
       /\.(tsx?|mts)$/.test(f.name) &&
       !/\.test\./.test(f.name) &&
-      !p.includes("/i18n/")
+      // the translations themselves (path inside the app, not the checkout)
+      !path.relative(root, p).split(path.sep).includes("i18n")
     )
       files.push(p);
   }
@@ -27,7 +30,8 @@ for (const d of ["app", "components", "lib"]) walk(path.join(root, d));
 // Server messages shown to people: new ConvexError("…") in convex/
 const serverFiles = [];
 for (const f of fs.readdirSync(path.join(root, "convex"))) {
-  if (/\.ts$/.test(f) && !/\.test\./.test(f)) serverFiles.push(path.join(root, "convex", f));
+  if (/\.ts$/.test(f) && !/\.test\./.test(f))
+    serverFiles.push(path.join(root, "convex", f));
 }
 const SKIP_PROPS = new Set([
   "className",
@@ -92,6 +96,14 @@ const looksText = (s) => {
   return true;
 };
 const out = new Map();
+/** A string inside `const SOMETHING_WORDS = …` (vocabulary lists). */
+const wordList = (n) => {
+  for (let p = n.parent; p; p = p.parent) {
+    if (ts.isVariableDeclaration(p)) return /_WORDS$/.test(p.name.getText());
+    if (ts.isFunctionLike(p) || ts.isSourceFile(p)) return false;
+  }
+  return false;
+};
 for (const f of files) {
   const src = fs.readFileSync(f, "utf8");
   const sf = ts.createSourceFile(
@@ -109,6 +121,13 @@ for (const f of files) {
   const visit = (n) => {
     if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) return;
     if (ts.isJsxText(n)) add(n.text);
+    else if (
+      (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) &&
+      wordList(n)
+    ) {
+      // const X_WORDS = [...]: interface words kept even when lowercase
+      out.set(n.text, (out.get(n.text) ?? new Set()).add(path.relative(root, f)));
+    }
     else if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) {
       const p = n.parent;
       if (ts.isJsxAttribute(p) && SKIP_PROPS.has(p.name.getText())) return;
@@ -183,19 +202,30 @@ for (const f of files) {
   visit(sf);
 }
 for (const f of serverFiles) {
-  const sf = ts.createSourceFile(f, fs.readFileSync(f, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const sf = ts.createSourceFile(
+    f,
+    fs.readFileSync(f, "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS
+  );
   const visit = (n) => {
     if (ts.isNewExpression(n) && n.expression.getText() === "ConvexError") {
       const a = n.arguments?.[0];
-      if (a && (ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a))) {
+      if (
+        a &&
+        (ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a))
+      ) {
         const t = a.text.replace(/\s+/g, " ").trim();
-        if (looksText(t)) out.set(t, (out.get(t) ?? new Set()).add(path.relative(root, f)));
+        if (looksText(t))
+          out.set(t, (out.get(t) ?? new Set()).add(path.relative(root, f)));
       } else if (a && ts.isTemplateExpression(a)) {
         let key = a.head.text;
         a.templateSpans.forEach((span, i) => {
           key += `{${i}}${span.literal.text}`;
         });
-        if (/\p{L}{2,}/u.test(key.replace(/\{\d+\}/g, " "))) out.set(key.trim(), new Set([path.relative(root, f)]));
+        if (/\p{L}{2,}/u.test(key.replace(/\{\d+\}/g, " ")))
+          out.set(key.trim(), new Set([path.relative(root, f)]));
       }
     }
     ts.forEachChild(n, visit);
