@@ -39,8 +39,9 @@ function AppFrame({ children }: { children: ReactNode }) {
   const path = normalizePath(usePathname());
   const embedded = useEmbedded();
 
-  // Public pages (contract signing, AI sommelier): no panel frame, no agent
-  if (path === "/assinar" || path === "/sommelier") {
+  // Public pages (contract signing, AI sommelier) and the printable
+  // report: no panel frame, no agent
+  if (path === "/assinar" || path === "/sommelier" || path === "/relatorio") {
     return <ClientOnly>{children}</ClientOnly>;
   }
   if (path === "/") {

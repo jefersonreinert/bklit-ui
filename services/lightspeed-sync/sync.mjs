@@ -67,6 +67,8 @@ const EVERY = {
   history: 6 * 60 * MIN,
 };
 const PERIODS = ["today", "week", "month", "year", "yesterday"];
+/** History days of report breakdowns read per run (5 GETs per day). */
+const DAY_REPORTS_PER_RUN = 15;
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
@@ -243,6 +245,7 @@ async function syncBar(acc, get, t0) {
     days: [],
     reports: [],
     productDays: [],
+    dayReports: [],
   };
   const done = [];
 
@@ -620,7 +623,46 @@ async function syncBar(acc, get, t0) {
   if (backfill) {
     done.push("productsBackfill");
   }
-  return { snap, done: done.map(key) };
+
+  // Report breakdowns per business day (payments, reductions, VAT, order
+  // profiles, staff), so the app can sum any date range. Today and
+  // yesterday every run, the last week every 6 h, and the history a few
+  // days per run (newest first) until every day with sales is there.
+  const have = new Set(state[key("dayReportsDone")] ?? []);
+  const dayWant = new Set([today, addDays(today, -1)]);
+  if (due("history")) {
+    for (let i = 2; i <= 7; i++) {
+      dayWant.add(addDays(today, -i));
+    }
+  }
+  const missing = snap.days
+    .map((d) => d.day)
+    .filter((d) => !(have.has(d) || dayWant.has(d)))
+    .sort()
+    .reverse()
+    .slice(0, DAY_REPORTS_PER_RUN);
+  for (const d of missing) {
+    dayWant.add(d);
+  }
+  const fetched = [];
+  for (const day of [...dayWant].sort()) {
+    const loc = {
+      location_ids: BLID,
+      range_start: day,
+      range_end: day,
+      interval: "month",
+    };
+    const push = (kind, data) => snap.dayReports.push({ day, kind, data });
+    push("payments", totals(await ins("sales/payment_methods", loc)));
+    push("reductions", totals(await ins("sales/reductions", loc)));
+    push("taxes", totals(await ins("sales/tax_types", loc)));
+    push("profiles", totals(await ins("sales/account_profiles", loc)));
+    push("staff", await staff(day, day));
+    if (day < today && closedOf.get(day) !== false) {
+      fetched.push(day);
+    }
+  }
+  return { snap, done: done.map(key), dayReportDays: fetched };
 }
 
 /* --------------------------------- run ----------------------------------- */
@@ -647,6 +689,7 @@ for (const [profile, accs] of byProfile) {
     const started = Date.now();
     let snap;
     let done = [];
+    let dayReportDays = [];
     if (loginErr) {
       snap = {
         company: acc.company,
@@ -659,7 +702,11 @@ for (const [profile, accs] of byProfile) {
       };
     } else {
       try {
-        ({ snap, done } = await syncBar(acc, getter(browser.page), t0));
+        ({ snap, done, dayReportDays } = await syncBar(
+          acc,
+          getter(browser.page),
+          t0
+        ));
       } catch (err) {
         snap = {
           company: acc.company,
@@ -674,9 +721,9 @@ for (const [profile, accs] of byProfile) {
     }
     snap.ms = Date.now() - started;
     log(
-      `${acc.company}: ${snap.ok ? "ok" : `FAILED (${snap.error})`} ${snap.days.length} days, ${snap.reports.length} reports, ${snap.productDays?.length ?? 0} product days [${done.map((d) => d.split(":")[1]).join(",")}] in ${snap.ms} ms, blocked ${blocked.length} non-GET`
+      `${acc.company}: ${snap.ok ? "ok" : `FAILED (${snap.error})`} ${snap.days.length} days, ${snap.reports.length} reports, ${snap.productDays?.length ?? 0} product days, ${new Set((snap.dayReports ?? []).map((r) => r.day)).size} report days [${done.map((d) => d.split(":")[1]).join(",")}] in ${snap.ms} ms, blocked ${blocked.length} non-GET`
     );
-    results.push({ snap, done });
+    results.push({ snap, done, dayReportDays });
   }
   await browser?.ctx.close().catch(() => {});
 }
@@ -691,7 +738,7 @@ if (DRY) {
 }
 
 let allOk = true;
-for (const { snap, done } of results) {
+for (const { snap, done, dayReportDays } of results) {
   const res = await fetch(process.env.LSB_POST_URL, {
     method: "POST",
     headers: {
@@ -706,6 +753,10 @@ for (const { snap, done } of results) {
     for (const k of done) {
       state[k] = t0;
     }
+    const dk = `${snap.company}:dayReportsDone`;
+    state[dk] = [
+      ...new Set([...(state[dk] ?? []), ...(dayReportDays ?? [])]),
+    ].sort();
   } else {
     allOk = false;
   }

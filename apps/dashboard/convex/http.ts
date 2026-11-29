@@ -323,6 +323,7 @@ http.route({
         days: Array.isArray(b.days) ? b.days : [],
         reports: Array.isArray(b.reports) ? (b.reports as never[]) : [],
         productDays: Array.isArray(b.productDays) ? b.productDays : [],
+        dayReports: Array.isArray(b.dayReports) ? b.dayReports : [],
       });
       return json({ ok: true, ...result });
     } catch (err) {

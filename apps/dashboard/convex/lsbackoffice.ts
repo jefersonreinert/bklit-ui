@@ -63,6 +63,7 @@ export const ingest = internalMutation({
       })
     ),
     productDays: v.optional(v.array(v.any())),
+    dayReports: v.optional(v.array(v.any())),
   },
   handler: async (ctx, a) => {
     const { company } = a;
@@ -162,7 +163,36 @@ export const ingest = internalMutation({
         productDays++;
       }
     }
-    return { days: daysChanged, reports: a.reports.length, productDays };
+    let dayReports = 0;
+    for (const raw of a.dayReports ?? []) {
+      const r = raw as { day?: unknown; kind?: unknown; data?: unknown };
+      if (!(typeof r.day === "string" && typeof r.kind === "string")) {
+        continue;
+      }
+      const old = await ctx.db
+        .query("lsbDayReports")
+        .withIndex("by_company_day", (q) =>
+          q
+            .eq("company", company)
+            .eq("day", r.day as string)
+            .eq("kind", r.kind as string)
+        )
+        .unique();
+      const doc = { company, day: r.day, kind: r.kind, data: r.data ?? null };
+      if (!old) {
+        await ctx.db.insert("lsbDayReports", doc);
+        dayReports++;
+      } else if (JSON.stringify(old.data) !== JSON.stringify(doc.data)) {
+        await ctx.db.replace(old._id, doc);
+        dayReports++;
+      }
+    }
+    return {
+      days: daysChanged,
+      reports: a.reports.length,
+      productDays,
+      dayReports,
+    };
   },
 });
 
@@ -203,20 +233,28 @@ async function canSee(
  * before) the user can see, for the comparison on the Dashboard.
  */
 export const overviewAll = query({
-  args: { session: v.optional(v.string()), period: v.string() },
-  handler: async (ctx, { session, period }) => {
+  args: {
+    session: v.optional(v.string()),
+    period: v.optional(v.string()),
+    from: v.optional(v.string()),
+    to: v.optional(v.string()),
+  },
+  handler: async (ctx, { session, period, from, to }) => {
     const syncs = await ctx.db.query("lsbSync").collect();
     const bars: unknown[] = [];
     for (const sync of syncs) {
       if (!(await canSee(ctx, session, sync.company))) {
         continue;
       }
-      const any = await ctx.db
-        .query("lsbReports")
-        .withIndex("by_key", (q) =>
-          q.eq("company", sync.company).eq("period", period)
-        )
-        .first();
+      const any =
+        from && to
+          ? { from, to }
+          : await ctx.db
+              .query("lsbReports")
+              .withIndex("by_key", (q) =>
+                q.eq("company", sync.company).eq("period", period ?? "today")
+              )
+              .first();
       if (!any) {
         continue;
       }
@@ -370,14 +408,21 @@ export const products = query({
   args: {
     session: v.optional(v.string()),
     company: v.string(),
-    period: v.string(),
+    period: v.optional(v.string()),
+    from: v.optional(v.string()),
+    to: v.optional(v.string()),
   },
-  handler: async (ctx, { session, company, period }) => {
+  handler: async (ctx, { session, company, period, from, to }) => {
     await requireStaff(ctx, session, [...PERMS], company);
-    const any = await ctx.db
-      .query("lsbReports")
-      .withIndex("by_key", (q) => q.eq("company", company).eq("period", period))
-      .first();
+    const any =
+      from && to
+        ? { from, to }
+        : await ctx.db
+            .query("lsbReports")
+            .withIndex("by_key", (q) =>
+              q.eq("company", company).eq("period", period ?? "today")
+            )
+            .first();
     if (!any) {
       return null;
     }
@@ -417,6 +462,249 @@ export const products = query({
       closedDays: days.filter((d) => d.closed).length,
       openDays: days.filter((d) => !d.closed).length,
       products: rows,
+    };
+  },
+});
+
+/* ------------------------------ date ranges ------------------------------ */
+
+type Row = Record<string, unknown>;
+const num = (x: unknown) => Number(x) || 0;
+
+/** Sums rows by `id`, adding the numeric `fields` and keeping the rest. */
+function sumBy(lists: unknown[], fields: string[], key = "id") {
+  const map = new Map<string, Row>();
+  for (const list of lists) {
+    for (const r of (Array.isArray(list) ? list : []) as Row[]) {
+      const k = String(r[key] ?? r.name ?? "");
+      const row = map.get(k) ?? {
+        ...r,
+        ...Object.fromEntries(fields.map((f) => [f, 0])),
+      };
+      for (const f of fields) {
+        row[f] = num(row[f]) + num(r[f]);
+      }
+      map.set(k, row);
+    }
+  }
+  return [...map.values()];
+}
+
+const REDUCTIONS = [
+  "comps",
+  "discounts",
+  "voids",
+  "refunds",
+  "losses",
+] as const;
+
+function sumReductions(list: unknown[]) {
+  const out: Record<string, { items: Row[]; total_reduction: number }> = {};
+  for (const k of REDUCTIONS) {
+    const items = new Map<string, Row>();
+    let total = 0;
+    for (const r of list as Row[]) {
+      const g = (r?.[k] ?? {}) as { items?: Row[]; total_reduction?: number };
+      total += num(g.total_reduction);
+      for (const i of g.items ?? []) {
+        const id = `${i.description}|${i.reference}`;
+        const row = items.get(id) ?? { ...i, total_reduction: 0 };
+        row.total_reduction = num(row.total_reduction) + num(i.total_reduction);
+        items.set(id, row);
+      }
+    }
+    out[k] = { items: [...items.values()], total_reduction: total };
+  }
+  return out;
+}
+
+/**
+ * Everything the Dashboard (and the report) shows for any date range,
+ * summed from the per-day tables. Hourly sales, Tempo and time of day come
+ * from the fixed-period reports when `period` matches the range.
+ */
+export const range = query({
+  args: {
+    session: v.optional(v.string()),
+    company: v.string(),
+    from: v.string(),
+    to: v.string(),
+    period: v.optional(v.string()),
+  },
+  handler: async (ctx, { session, company, from, to, period }) => {
+    await requireStaff(ctx, session, [...PERMS], company);
+    const sync = await ctx.db
+      .query("lsbSync")
+      .withIndex("by_company", (q) => q.eq("company", company))
+      .unique();
+    if (!sync) {
+      return null;
+    }
+    const len = dayDiff(from, to) + 1;
+    const prevTo = len === 1 ? addDays(from, -7) : addDays(from, -1);
+    const prevFrom = addDays(from, len === 1 ? -7 : -len);
+    const all = await ctx.db
+      .query("lsbDays")
+      .withIndex("by_company_day", (q) =>
+        q.eq("company", company).gte("day", prevFrom).lte("day", to)
+      )
+      .collect();
+    const strip = ({
+      _id,
+      _creationTime,
+      company: _c,
+      ...r
+    }: (typeof all)[number]) => r;
+    const days = all.filter((d) => d.day >= from).map(strip);
+    const prevDays = all
+      .filter((d) => d.day >= prevFrom && d.day <= prevTo)
+      .map(strip);
+
+    const dr = await ctx.db
+      .query("lsbDayReports")
+      .withIndex("by_company_day", (q) =>
+        q.eq("company", company).gte("day", from).lte("day", `${to}~`)
+      )
+      .collect();
+    const of = (kind: string) =>
+      dr.filter((r) => r.kind === kind).map((r) => r.data);
+    const reportDays = new Set(dr.map((r) => r.day));
+
+    const productDays = await ctx.db
+      .query("lsbProductDays")
+      .withIndex("by_company_day", (q) =>
+        q.eq("company", company).gte("day", from).lte("day", to)
+      )
+      .collect();
+    const products = productDays.flatMap((d) => d.products as Row[]);
+    const groups = sumBy(
+      products.map((p) => [
+        {
+          ...p,
+          product_group_name: p.group,
+          gross_sales: p.gross,
+          net_sales: p.net,
+        },
+      ]),
+      ["gross_sales", "net_sales"],
+      "product_group_name"
+    );
+    const items = sumBy(
+      products.map((p) => [
+        {
+          item_id: p.id,
+          item_name: p.name,
+          total_sold: p.qty,
+          total_gross_sales: p.gross,
+        },
+      ]),
+      ["total_sold", "total_gross_sales"],
+      "item_id"
+    );
+    // Weekday averages from the days (0 = Monday)
+    const dow = new Map<number, Row>();
+    for (const d of days) {
+      const wd = (new Date(`${d.day}T12:00:00Z`).getUTCDay() + 6) % 7;
+      const r = dow.get(wd) ?? {
+        day_of_week: wd,
+        total_gross_sales: 0,
+        total_transactions: 0,
+        trading_day_count: 0,
+      };
+      r.total_gross_sales = num(r.total_gross_sales) + d.gross;
+      r.total_transactions = num(r.total_transactions) + d.orders;
+      r.trading_day_count = num(r.trading_day_count) + 1;
+      dow.set(wd, r);
+    }
+    // One "shift" row per day (business day 05:30–05:30)
+    const shifts = {
+      items: days.map((d) => ({
+        business_day_from: d.day,
+        business_day_to: d.day,
+        totals: [
+          {
+            name: "",
+            guest_checks: d.orders,
+            gross_sales: d.gross,
+            gross_order_average: d.orders ? Math.round(d.gross / d.orders) : 0,
+          },
+        ],
+      })),
+    };
+
+    const reports: Record<string, { data: unknown }> = {
+      payments: { data: sumBy(of("payments"), ["total", "guest_checks"]) },
+      taxes: { data: sumBy(of("taxes"), ["total", "guest_checks"]) },
+      profiles: {
+        data: sumBy(of("profiles"), ["gross_sales", "guest_checks", "covers"]),
+      },
+      staff: {
+        data: sumBy(of("staff"), [
+          "gross",
+          "net",
+          "orders",
+          "covers",
+          "comps",
+          "discounts",
+          "voids",
+          "minutes",
+          "paid",
+          "tips",
+        ]),
+      },
+      reductions: { data: sumReductions(of("reductions")) },
+      groups: { data: groups },
+      items: { data: items },
+      dow: { data: [...dow.values()] },
+      shifts: { data: shifts },
+    };
+    // Fixed period that matches the range: hourly, Tempo, time of day
+    if (period) {
+      const fixed = await ctx.db
+        .query("lsbReports")
+        .withIndex("by_key", (q) =>
+          q.eq("company", company).eq("period", period)
+        )
+        .collect();
+      for (const r of fixed) {
+        if (
+          r.from === from &&
+          r.to === to &&
+          ["hours", "tempo", "tod"].includes(r.kind)
+        ) {
+          reports[r.kind] = { data: r.data };
+        }
+      }
+    }
+    const config = await ctx.db
+      .query("lsbReports")
+      .withIndex("by_key", (q) =>
+        q.eq("company", company).eq("period", "config")
+      )
+      .collect();
+    const first = await ctx.db
+      .query("lsbDays")
+      .withIndex("by_company_day", (q) => q.eq("company", company))
+      .first();
+    return {
+      sync: {
+        takenAt: sync.takenAt,
+        lastOk: sync.lastOk ?? null,
+        ok: sync.ok,
+        needsLogin: sync.needsLogin,
+        error: sync.error ?? null,
+        location: sync.location ?? null,
+      },
+      range: { from, to },
+      firstDay: first?.day ?? null,
+      coverage: {
+        days: days.length,
+        withReports: days.filter((d) => reportDays.has(d.day)).length,
+      },
+      days,
+      prevDays,
+      reports,
+      config: Object.fromEntries(config.map((r) => [r.kind, r.data])),
     };
   },
 });
