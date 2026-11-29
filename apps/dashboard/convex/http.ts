@@ -283,6 +283,56 @@ http.route({
   }),
 });
 
+/**
+ * POST /lightspeed-bo/sync (header x-lsb-token: $LSB_TOKEN)
+ * Lightspeed Backoffice report snapshot from services/lightspeed-sync.
+ */
+http.route({
+  path: "/lightspeed-bo/sync",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const expected = process.env.LSB_TOKEN ?? "";
+    const given = request.headers.get("x-lsb-token") ?? "";
+    if (!(expected && sameToken(given, expected))) {
+      return json({ ok: false, error: "unauthorized" }, 401);
+    }
+    const text = await request.text();
+    if (text.length > 6_000_000) {
+      return json({ ok: false, error: "too_large" }, 413);
+    }
+    let b: Record<string, unknown>;
+    try {
+      b = JSON.parse(text);
+    } catch {
+      return json({ ok: false, error: "bad_json" }, 400);
+    }
+    const company = typeof b.company === "string" ? b.company : "";
+    const takenAt = Number(b.takenAt);
+    if (!(company && Number.isFinite(takenAt))) {
+      return json({ ok: false, error: "bad_snapshot" }, 400);
+    }
+    try {
+      const result = await ctx.runMutation(internal.lsbackoffice.ingest, {
+        company,
+        takenAt,
+        ms: Number(b.ms) || 0,
+        ok: b.ok !== false,
+        needsLogin: b.needsLogin === true,
+        error: typeof b.error === "string" ? b.error.slice(0, 500) : undefined,
+        location: b.location ?? undefined,
+        days: Array.isArray(b.days) ? b.days : [],
+        reports: Array.isArray(b.reports) ? (b.reports as never[]) : [],
+      });
+      return json({ ok: true, ...result });
+    } catch (err) {
+      return json(
+        { ok: false, error: err instanceof Error ? err.message : "failed" },
+        400
+      );
+    }
+  }),
+});
+
 /* ------------------------------ POS read API ------------------------------ */
 // GET /api/v1/{orders,daily,products,me} with "Authorization: Bearer <key>"
 // (keys: POS → Configurações → API). Read-only; see convex/posapi.ts.

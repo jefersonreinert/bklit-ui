@@ -333,7 +333,11 @@ const posPayment = v.object({
   at: v.number(),
 });
 
-export const invUnit = v.union(v.literal("ml"), v.literal("g"), v.literal("un"));
+export const invUnit = v.union(
+  v.literal("ml"),
+  v.literal("g"),
+  v.literal("un")
+);
 
 export const invMoveKind = v.union(
   v.literal("opening"),
@@ -395,7 +399,13 @@ export const invInvoiceReview = v.object({
       text: v.string(),
       /** Menu products that use this line's item, and how much per sale. */
       uses: v.optional(
-        v.array(v.object({ productId: v.string(), product: v.string(), qty: v.number() }))
+        v.array(
+          v.object({
+            productId: v.string(),
+            product: v.string(),
+            qty: v.number(),
+          })
+        )
       ),
       /** A stock item the agent suggests creating for a line. */
       newItem: v.optional(
@@ -710,7 +720,12 @@ export default defineSchema({
     tax: v.number(),
     tips: v.number(),
     payments: v.array(
-      v.object({ code: v.string(), name: v.string(), amount: v.number(), tip: v.number() })
+      v.object({
+        code: v.string(),
+        name: v.string(),
+        amount: v.number(),
+        tip: v.number(),
+      })
     ),
     lines: v.array(
       v.object({
@@ -2020,7 +2035,11 @@ export default defineSchema({
     greeting: v.optional(v.string()),
     /** Owner's instructions for the AI ("push the Maltese wines"…). */
     notes: v.optional(v.string()),
-    voice: v.union(v.literal("browser"), v.literal("openai"), v.literal("live")),
+    voice: v.union(
+      v.literal("browser"),
+      v.literal("openai"),
+      v.literal("live")
+    ),
     openaiVoice: v.optional(v.string()),
     /** Live call voice per guest language ("pt" → "bossa"). */
     liveVoices: v.optional(v.record(v.string(), v.string())),
@@ -2134,6 +2153,56 @@ export default defineSchema({
   })
     .index("by_key", ["company", "key"])
     .index("by_company_at", ["company", "at"]),
+  /* ----------------- Lightspeed Backoffice reports (read-only) ----------------- */
+  // Mirror of the K-Series Backoffice reports (services/lightspeed-sync,
+  // convex/lsbackoffice.ts). Money in cents.
+  lsbSync: defineTable({
+    company: v.string(),
+    takenAt: v.number(),
+    ms: v.number(),
+    ok: v.boolean(),
+    needsLogin: v.boolean(),
+    error: v.optional(v.string()),
+    lastOk: v.optional(v.number()),
+    location: v.optional(v.any()),
+  }).index("by_company", ["company"]),
+  /** One Lightspeed business day (starts 05:30 Malta time). */
+  lsbDays: defineTable({
+    company: v.string(),
+    day: v.string(),
+    closed: v.boolean(),
+    gross: v.number(),
+    grossWithCovers: v.number(),
+    net: v.number(),
+    orders: v.number(),
+    covers: v.number(),
+    ordersNoCovers: v.number(),
+    comps: v.number(),
+    discounts: v.number(),
+    voids: v.number(),
+    refunds: v.number(),
+    losses: v.number(),
+    taxes: v.number(),
+    tips: v.number(),
+    surcharges: v.number(),
+    total: v.number(),
+    paid: v.number(),
+    sodUnpaid: v.number(),
+    eodUnpaid: v.number(),
+    sodUnpaidChecks: v.number(),
+    eodUnpaidChecks: v.number(),
+    staffMinutes: v.number(),
+  }).index("by_company_day", ["company", "day"]),
+  /** Latest report of a kind for a period (today, week…) or "config". */
+  lsbReports: defineTable({
+    company: v.string(),
+    period: v.string(),
+    kind: v.string(),
+    from: v.string(),
+    to: v.string(),
+    data: v.any(),
+    takenAt: v.number(),
+  }).index("by_key", ["company", "period", "kind"]),
   /* ------------------------------- inventory ------------------------------ */
   // Stock control of a group of businesses (the bars of one owner): one
   // catalog of stock items for the group, a balance per business, and a
@@ -2369,7 +2438,11 @@ export default defineSchema({
     total: v.number(),
     /** A credit note takes stock out (returns) and value back. */
     credit: v.boolean(),
-    status: v.union(v.literal("review"), v.literal("approved"), v.literal("void")),
+    status: v.union(
+      v.literal("review"),
+      v.literal("approved"),
+      v.literal("void")
+    ),
     files: v.array(
       v.object({ id: v.id("_storage"), name: v.string(), type: v.string() })
     ),
@@ -2450,7 +2523,12 @@ export default defineSchema({
    */
   invSaleLinks: defineTable({
     company: v.string(),
-    source: v.union(v.literal("pos"), v.literal("ls"), v.literal("wm"), v.literal("csv")),
+    source: v.union(
+      v.literal("pos"),
+      v.literal("ls"),
+      v.literal("wm"),
+      v.literal("csv")
+    ),
     key: v.string(),
     name: v.string(),
     recipeId: v.optional(v.id("invRecipes")),
@@ -2472,7 +2550,12 @@ export default defineSchema({
     date: v.string(),
     fileName: v.string(),
     lines: v.array(
-      v.object({ sku: v.string(), name: v.string(), qty: v.number(), posted: v.boolean() })
+      v.object({
+        sku: v.string(),
+        name: v.string(),
+        qty: v.number(),
+        posted: v.boolean(),
+      })
     ),
     createdAt: v.number(),
     createdBy: v.string(),
@@ -2542,9 +2625,3 @@ export default defineSchema({
     at: v.number(),
   }).index("by_sku", ["company", "sku"]),
 });
-
-
-
-
-
-
