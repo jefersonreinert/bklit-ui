@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/convex/_generated/api";
 import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
-import { sendPos, useCompany, usePosQuery } from "@/lib/pos/store";
+import { sendPos, useCompany, usePos, usePosQuery } from "@/lib/pos/store";
 import {
   DEFAULT_MODEL,
   LIVE_FEMALE,
@@ -20,7 +20,7 @@ import {
 } from "@/lib/sommelier/prompt";
 import { cn } from "@/lib/utils";
 import { useCan } from "./pos-auth";
-import { QrCode } from "./pos-qr";
+import { SommelierQrCard } from "./sommelier-qr";
 
 /**
  * POS → Sommelier IA (wine businesses): turns the guests' AI sommelier
@@ -29,6 +29,9 @@ import { QrCode } from "./pos-qr";
  */
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
+/** Bars with a logo in /public/brands (used when the receipt has none). */
+const BRAND_LOGOS = new Set(["vinomad", "the-brew", "ribs-house"]);
 
 const guestLink = (token: string) =>
   `${window.location.origin}${BASE}/sommelier/?t=${token}`;
@@ -45,6 +48,7 @@ export function SommelierView() {
   const company = useCompany();
   const can = useCan();
   const data = usePosQuery(api.sommelier.settings, { company });
+  const { receipt } = usePos();
   const canEdit = can(["settings"]);
 
   const [enabled, setEnabled] = useState(false);
@@ -170,9 +174,8 @@ export function SommelierView() {
       </section>
 
       {link && data.enabled ? (
-        <section className="flex flex-col items-center gap-3 rounded-2xl border bg-card p-4 sm:flex-row sm:items-start">
-          <QrCode label="QR code do sommelier" size={180} value={link} />
-          <div className="min-w-0 flex-1 space-y-2">
+        <section className="rounded-2xl border bg-card p-4">
+          <div className="min-w-0 space-y-2">
             <h3 className="font-semibold">Link dos clientes</h3>
             <p className="break-all rounded-lg bg-muted px-2 py-1.5 font-mono text-xs">
               {link}
@@ -195,10 +198,25 @@ export function SommelierView() {
               ) : null}
             </div>
             <p className="text-muted-foreground text-xs">
-              Imprima o QR code nas mesas e nas máquinas. Quem tiver o link pode
-              usar; o limite diário protege o custo.
+              Quem tiver o link pode usar; o limite diário protege o custo.
             </p>
           </div>
+        </section>
+      ) : null}
+
+      {link && data.enabled ? (
+        <section className="rounded-2xl border bg-card p-4">
+          <SommelierQrCard
+            company={company}
+            link={link}
+            logo={
+              receipt.logo ||
+              (BRAND_LOGOS.has(company)
+                ? `${BASE}/brands/${company}.png`
+                : null)
+            }
+            name={receipt.businessName || company}
+          />
         </section>
       ) : null}
 
