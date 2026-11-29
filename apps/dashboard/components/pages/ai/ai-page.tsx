@@ -336,6 +336,7 @@ function ModelSelect({
 }) {
   return (
     <AiModelSelector
+      showCapabilities={false}
       models={MODEL_OPTIONS}
       onValueChange={(v) => onChange(v as ChatModelId)}
       suffix={(o) =>
