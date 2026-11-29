@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { FullPage } from "@/components/dashboard/full-page";
 import { Input } from "@/components/ui/input";
+import { PocketPass, type PocketPassItem } from "@/components/ui/pocket-pass";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import { useT } from "@/lib/i18n";
@@ -411,13 +412,25 @@ function Machines() {
 
 /* --------------------------------- sales -------------------------------- */
 
-type Range = "today" | "yesterday" | "7d" | "30d";
+type Range = "today" | "yesterday" | "week" | "month" | "7d" | "30d";
 const RANGES: { id: Range; label: string }[] = [
   { id: "today", label: "Hoje" },
   { id: "yesterday", label: "Ontem" },
+  { id: "week", label: "Esta semana" },
+  { id: "month", label: "Este mês" },
   { id: "7d", label: "7 dias" },
   { id: "30d", label: "30 dias" },
 ];
+
+/** Monday 00:00 of this week. */
+const startOfWeek = () => startOfDay((new Date().getDay() + 6) % 7);
+/** 1st of this month, 00:00. */
+const startOfMonth = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(1);
+  return d.getTime();
+};
 
 function rangeOf(r: Range): { from: number; to?: number } {
   if (r === "today") {
@@ -425,6 +438,12 @@ function rangeOf(r: Range): { from: number; to?: number } {
   }
   if (r === "yesterday") {
     return { from: startOfDay(1), to: startOfDay() };
+  }
+  if (r === "week") {
+    return { from: startOfWeek() };
+  }
+  if (r === "month") {
+    return { from: startOfMonth() };
   }
   return { from: startOfDay(r === "7d" ? 6 : 29) };
 }
@@ -836,6 +855,58 @@ function matchesKind(c: Card, kind: CardFilter) {
   return c.kind === kind;
 }
 
+type CardPeriod = "today" | "week" | "month" | "all";
+const CARD_PERIODS: { id: CardPeriod; label: string }[] = [
+  { id: "today", label: "Hoje" },
+  { id: "week", label: "Esta semana" },
+  { id: "month", label: "Este mês" },
+  { id: "all", label: "Tudo" },
+];
+type CardSort = "sales" | "pours" | "balance" | "last";
+const CARD_SORTS: { id: CardSort; label: string }[] = [
+  { id: "sales", label: "Mais vendas" },
+  { id: "pours", label: "Mais doses" },
+  { id: "balance", label: "Saldo" },
+  { id: "last", label: "Uso mais recente" },
+];
+/** Wine-toned cards for the pocket. */
+const WINE_TONES = [
+  "#7b1e2b",
+  "#9b2c3a",
+  "#5c1622",
+  "#b4475a",
+  "#8a5a2b",
+  "#3f2a3a",
+  "#a8323e",
+  "#6b2f45",
+];
+
+const periodFrom = (p: CardPeriod) =>
+  p === "today"
+    ? startOfDay()
+    : p === "week"
+      ? startOfWeek()
+      : p === "month"
+        ? startOfMonth()
+        : 0;
+
+function VinomadMark({ className }: { className?: string }) {
+  return (
+    // biome-ignore lint/performance/noImgElement: small static brand mark
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      alt=""
+      className={cn(
+        "rounded-full bg-white/90 object-contain p-[6%]",
+        className
+      )}
+      height={40}
+      src={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/brands/vinomad.png`}
+      width={40}
+    />
+  );
+}
+
 function Cards({ onCard }: { onCard: (cardId: string) => void }) {
   const company = useCompany();
   const data = usePosQuery(api.winemonitor.cards, { company }) as
@@ -844,7 +915,33 @@ function Cards({ onCard }: { onCard: (cardId: string) => void }) {
     | undefined;
   const fmt = useMoney();
   const [q, setQ] = useState("");
-  const [kind, setKind] = useState<CardFilter>("balance");
+  const [kind, setKind] = useState<CardFilter>("all");
+  const [period, setPeriod] = useState<CardPeriod>("today");
+  const [sort, setSort] = useState<CardSort>("sales");
+  const [pulled, setPulled] = useState<string | null>(null);
+  const from = useMemo(() => periodFrom(period), [period]);
+  const rows = usePosQuery(api.winemonitor.sales, { company, from });
+
+  /** Sales of each card in the period. */
+  const usage = useMemo(() => {
+    const m = new Map<
+      string,
+      { total: number; pours: number; ml: number; last: number }
+    >();
+    for (const r of rows ?? []) {
+      if (!r.cardId) {
+        continue;
+      }
+      const e = m.get(r.cardId) ?? { total: 0, pours: 0, ml: 0, last: 0 };
+      e.total += r.price;
+      e.pours++;
+      e.ml += r.ml;
+      e.last = Math.max(e.last, r.at);
+      m.set(r.cardId, e);
+    }
+    return m;
+  }, [rows]);
+
   if (data === undefined) {
     return <Loading />;
   }
@@ -852,8 +949,10 @@ function Cards({ onCard }: { onCard: (cardId: string) => void }) {
     return <Empty text="Ainda não chegou nenhum dado do Wine Monitor." />;
   }
   const credit = data.cards.filter((c) => c.kind === "credit");
-  const debit = data.cards.filter((c) => c.kind === "debit");
   const prepaid = credit.reduce((s, c) => s + c.balance, 0);
+  const periodTotal = [...usage.values()].reduce((s, e) => s + e.total, 0);
+  const used = (c: Card) => usage.get(c.cardId);
+  const lastOf = (c: Card) => used(c)?.last ?? c.lastAt ?? 0;
   const s = q.trim().toLowerCase();
   const list = data.cards
     .filter((c) => matchesKind(c, kind))
@@ -866,39 +965,131 @@ function Cards({ onCard }: { onCard: (cardId: string) => void }) {
             .includes(s)
         : true
     )
-    .sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance));
+    .sort((a, b) => {
+      if (sort === "sales") {
+        return (
+          (used(b)?.total ?? 0) - (used(a)?.total ?? 0) ||
+          Math.abs(b.balance) - Math.abs(a.balance)
+        );
+      }
+      if (sort === "pours") {
+        return (used(b)?.pours ?? 0) - (used(a)?.pours ?? 0);
+      }
+      if (sort === "balance") {
+        return Math.abs(b.balance) - Math.abs(a.balance);
+      }
+      return lastOf(b) - lastOf(a);
+    });
+  const nameOf = (c: Card) =>
+    [c.firstName, c.surname].filter(Boolean).join(" ") ||
+    c.clientId ||
+    c.cardId;
+  const top = (
+    sort === "sales" || sort === "pours" ? list.filter((c) => used(c)) : list
+  ).slice(0, 7);
+  const pocket: PocketPassItem[] = top.map((c, i) => {
+    const u = used(c);
+    return {
+      id: c.cardId,
+      name: nameOf(c),
+      provider: [c.label, c.kind === "debit" ? "Débito" : "Pré-pago"]
+        .filter(Boolean)
+        .join(" · "),
+      color: WINE_TONES[i % WINE_TONES.length] as string,
+      icon: <VinomadMark />,
+      stats: [
+        {
+          label: CARD_PERIODS.find((p) => p.id === period)?.label ?? "",
+          value: fmt(u?.total ?? 0),
+        },
+        {
+          label: "Doses",
+          value: `${u?.pours ?? 0} · ${n((u?.ml ?? 0) / 1000)} L`,
+        },
+        {
+          label: c.kind === "debit" ? "Conta" : "Saldo",
+          value: fmt(c.balance),
+        },
+      ],
+      secret: c.cardId,
+    };
+  });
+  const pulledCard = data.cards.find((c) => c.cardId === pulled);
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile
-          hint={`${credit.filter((c) => c.balance > 0).length} com saldo`}
-          label="Cartões pré-pagos"
-          value={String(credit.length)}
-        />
-        <Tile
-          hint="dinheiro já recebido, ainda não consumido"
-          label="Saldo em cartões"
-          value={fmt(prepaid)}
-        />
-        <Tile
-          hint="conta aberta com limite"
-          label="Cartões de débito"
-          value={String(debit.length)}
-        />
-        <Tile
-          hint={dateText(data.updatedAt)}
-          label="Atualizado"
-          value={ago(data.updatedAt)}
-        />
+      <div className="flex flex-wrap items-center gap-2">
+        <Pills items={CARD_PERIODS} onChange={setPeriod} value={period} />
+        <Pills items={CARD_SORTS} onChange={setSort} value={sort} />
       </div>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,420px)_1fr] lg:items-start">
+        <div className="space-y-3">
+          {rows === undefined ? (
+            <Loading />
+          ) : pocket.length ? (
+            <PocketPass
+              items={pocket}
+              label="Vinomad"
+              labels={{ copy: "Copiar nº", copied: "Copiado ✓" }}
+              leather="oxblood"
+              mark={<VinomadMark className="pp-mark" />}
+              onSelectedChange={setPulled}
+              selected={
+                pulled && pocket.some((p) => p.id === pulled) ? pulled : null
+              }
+              watermark={false}
+            />
+          ) : (
+            <Empty text="Nenhum cartão usado neste período." />
+          )}
+          {pulledCard ? (
+            <button
+              className="w-full rounded-xl border bg-card px-4 py-2.5 font-medium text-sm hover:bg-muted/50"
+              onClick={() => onCard(pulledCard.cardId)}
+              type="button"
+            >
+              Ver tudo o que {nameOf(pulledCard)} consumiu →
+            </button>
+          ) : pocket.length ? (
+            <p className="text-center text-muted-foreground text-xs">
+              Puxe um cartão da carteira para ver o consumo · os {pocket.length}{" "}
+              primeiros da ordem escolhida
+            </p>
+          ) : null}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 self-start">
+          <Tile
+            hint={`${usage.size} cartões usados`}
+            label={`Vendas · ${CARD_PERIODS.find((p) => p.id === period)?.label.toLowerCase()}`}
+            value={fmt(periodTotal)}
+          />
+          <Tile
+            hint={`${[...usage.values()].reduce((s2, e) => s2 + e.pours, 0)} doses`}
+            label="Vinho servido"
+            value={`${n([...usage.values()].reduce((s2, e) => s2 + e.ml, 0) / 1000)} L`}
+          />
+          <Tile
+            hint="dinheiro já recebido, ainda não consumido"
+            label="Saldo em cartões"
+            value={fmt(prepaid)}
+          />
+          <Tile
+            hint={dateText(data.updatedAt)}
+            label="Atualizado"
+            value={ago(data.updatedAt)}
+          />
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
         <Pills
           items={[
+            { id: "all", label: "Todos" },
             { id: "balance", label: "Com saldo" },
             { id: "credit", label: "Pré-pagos" },
             { id: "debit", label: "Débito" },
-            { id: "all", label: "Todos" },
           ]}
           onChange={setKind}
           value={kind}
@@ -916,48 +1107,61 @@ function Cards({ onCard }: { onCard: (cardId: string) => void }) {
           <thead className="text-muted-foreground text-xs">
             <tr className="border-b text-left">
               <th className="px-4 py-2 font-medium">Cartão</th>
-              <th className="px-2 py-2 font-medium">Tipo</th>
               <th className="px-2 py-2 font-medium">Cliente</th>
+              <th className="px-2 py-2 text-right font-medium">Vendas</th>
+              <th className="px-2 py-2 text-right font-medium">Doses</th>
+              <th className="px-2 py-2 font-medium">Último uso</th>
               <th className="px-4 py-2 text-right font-medium">Saldo</th>
             </tr>
           </thead>
           <tbody>
-            {list.slice(0, 400).map((c) => (
-              <tr
-                className={cn(
-                  "cursor-pointer border-b last:border-0 hover:bg-muted/40",
-                  !c.valid && "opacity-50"
-                )}
-                key={c.cardId}
-                onClick={() => onCard(c.cardId)}
-              >
-                <td className="px-4 py-2 font-mono text-xs">
-                  {c.cardId}
-                  {c.label ? (
-                    <span className="ml-2 rounded-full border px-1.5 py-0.5 font-sans text-[10px] text-muted-foreground">
-                      {c.label}
+            {list.slice(0, 400).map((c) => {
+              const u = used(c);
+              return (
+                <tr
+                  className={cn(
+                    "cursor-pointer border-b last:border-0 hover:bg-muted/40",
+                    !c.valid && "opacity-50"
+                  )}
+                  key={c.cardId}
+                  onClick={() => onCard(c.cardId)}
+                >
+                  <td className="px-4 py-2 font-mono text-xs">
+                    {c.cardId}
+                    <span className="ml-2 font-sans text-[10px] text-muted-foreground">
+                      {c.kind === "debit" ? "Débito" : "Pré-pago"}
                     </span>
-                  ) : null}
-                </td>
-                <td className="px-2 py-2 text-muted-foreground">
-                  {c.kind === "debit" ? "Débito" : "Pré-pago"}
-                  {c.discount ? ` · ${c.discount}% desc.` : ""}
-                </td>
-                <td className="px-2 py-2">
-                  {[c.firstName, c.surname].filter(Boolean).join(" ") ||
-                    c.clientId ||
-                    "—"}
-                </td>
-                <td className="px-4 py-2 text-right tabular-nums">
-                  <span className="font-medium">{fmt(c.balance)}</span>
-                  {c.limit ? (
-                    <span className="block text-muted-foreground text-xs">
-                      limite {fmt(c.limit)}
-                    </span>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
+                  </td>
+                  <td className="px-2 py-2">
+                    {[c.firstName, c.surname].filter(Boolean).join(" ") ||
+                      c.clientId ||
+                      "—"}
+                    {c.label ? (
+                      <span className="ml-2 rounded-full border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                        {c.label}
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="px-2 py-2 text-right font-medium tabular-nums">
+                    {u ? fmt(u.total) : "—"}
+                  </td>
+                  <td className="px-2 py-2 text-right tabular-nums">
+                    {u ? u.pours : "—"}
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-2 text-muted-foreground">
+                    {lastOf(c) ? dateText(lastOf(c)) : "—"}
+                  </td>
+                  <td className="px-4 py-2 text-right tabular-nums">
+                    {fmt(c.balance)}
+                    {c.limit ? (
+                      <span className="block text-muted-foreground text-xs">
+                        limite {fmt(c.limit)}
+                      </span>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
         {list.length > 400 ? (
