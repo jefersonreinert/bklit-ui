@@ -24,6 +24,11 @@ const walk = (d) => {
   }
 };
 for (const d of ["app", "components", "lib"]) walk(path.join(root, d));
+// Server messages shown to people: new ConvexError("…") in convex/
+const serverFiles = [];
+for (const f of fs.readdirSync(path.join(root, "convex"))) {
+  if (/\.ts$/.test(f) && !/\.test\./.test(f)) serverFiles.push(path.join(root, "convex", f));
+}
 const SKIP_PROPS = new Set([
   "className",
   "href",
@@ -145,7 +150,53 @@ for (const f of files) {
       if (ts.isElementAccessExpression(p)) return;
       add(n.text);
     } else if (ts.isTemplateExpression(n)) {
-      // `Pedido ${n}` → "Pedido {0}" kept for reference only
+      // `${n} pedidos` → "{0} pedidos": a template the screen translator
+      // matches with the values in place (lib/i18n/templates.ts)
+      const p = n.parent;
+      const skip =
+        (ts.isJsxAttribute(p.parent ?? p) &&
+          SKIP_PROPS.has((p.parent ?? p).name?.getText?.() ?? "")) ||
+        (ts.isCallExpression(p) &&
+          /^(cn|clsx|fetch|querySelector|getElementById|setAttribute|startsWith|endsWith|includes|split|replace|match|test|log|warn|error|info|debug|toBlob|toDataURL|writeText|open|download|setItem|getItem|removeItem)$/.test(
+            p.expression.getText().split(".").pop() ?? ""
+          )) ||
+        ts.isTaggedTemplateExpression(p);
+      if (!skip) {
+        let key = n.head.text;
+        n.templateSpans.forEach((span, i) => {
+          key += `{${i}}${span.literal.text}`;
+        });
+        const statics = key.replace(/\{\d+\}/g, " ");
+        // Only texts: letters around the values, no URLs, classes or CSS
+        if (
+          /\p{L}{2,}/u.test(statics) &&
+          looksText(statics) &&
+          !/^(https?:|\/|#|\?|&|data:)/.test(key.trim()) &&
+          !/[<>{};=]|\b(px|rem|vh|vw|ms|deg)\b|--/.test(statics) &&
+          !/^\{0\}[-_./]/.test(key)
+        )
+          add(key);
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+}
+for (const f of serverFiles) {
+  const sf = ts.createSourceFile(f, fs.readFileSync(f, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const visit = (n) => {
+    if (ts.isNewExpression(n) && n.expression.getText() === "ConvexError") {
+      const a = n.arguments?.[0];
+      if (a && (ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a))) {
+        const t = a.text.replace(/\s+/g, " ").trim();
+        if (looksText(t)) out.set(t, (out.get(t) ?? new Set()).add(path.relative(root, f)));
+      } else if (a && ts.isTemplateExpression(a)) {
+        let key = a.head.text;
+        a.templateSpans.forEach((span, i) => {
+          key += `{${i}}${span.literal.text}`;
+        });
+        if (/\p{L}{2,}/u.test(key.replace(/\{\d+\}/g, " "))) out.set(key.trim(), new Set([path.relative(root, f)]));
+      }
     }
     ts.forEachChild(n, visit);
   };

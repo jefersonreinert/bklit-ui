@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, type ReactNode, useEffect, useState } from "react";
-import { subscribeI18n, useLocale } from ".";
+import { lookupText, subscribeI18n, useLocale } from ".";
 import { translateScreen } from "./dom";
 import { SOURCE, setShownLocale } from "./locale";
 
@@ -23,10 +23,35 @@ export function I18nRoot({ children }: { children: ReactNode }) {
     }
     const screen = translateScreen();
     const stop = subscribeI18n(screen.rescan);
+    const restore = translateDialogs();
     return () => {
       stop();
       screen.stop();
+      restore();
     };
   }, [active]);
   return <Fragment key={active}>{children}</Fragment>;
+}
+
+/**
+ * confirm(), alert() and prompt() messages are not on the page: translate
+ * them on the way out (same texts and templates as the screen).
+ */
+function translateDialogs() {
+  const native = {
+    confirm: window.confirm,
+    alert: window.alert,
+    prompt: window.prompt,
+  };
+  const tr = (m: unknown) =>
+    m === undefined || m === null ? m : (lookupText(String(m)) ?? String(m));
+  window.confirm = (m?: string) => native.confirm.call(window, tr(m) as string);
+  window.alert = (m?: unknown) => native.alert.call(window, tr(m));
+  window.prompt = (m?: string, d?: string) =>
+    native.prompt.call(window, tr(m) as string, d);
+  return () => {
+    window.confirm = native.confirm;
+    window.alert = native.alert;
+    window.prompt = native.prompt;
+  };
 }

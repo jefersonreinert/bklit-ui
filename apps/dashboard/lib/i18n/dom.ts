@@ -1,6 +1,6 @@
 "use client";
 
-import { lookup } from ".";
+import { lookupText } from ".";
 
 /**
  * Translates the interface on screen: every text node and label attribute
@@ -51,7 +51,7 @@ function convert(value: string) {
   if (key.length < 2) {
     return null;
   }
-  const out = lookup(key);
+  const out = lookupText(key);
   if (!out || out === key) {
     return null;
   }
