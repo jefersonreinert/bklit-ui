@@ -146,8 +146,8 @@ ${logo}
 <text x="${W / 2}" y="506" text-anchor="middle" font-family="${sans}" font-size="26" fill="${s.muted}">Vinhos, harmonizações e histórias · Wines, pairings &amp; stories</text>
 <rect x="${qx - 56}" y="${qy - 56}" width="${q + 112}" height="${q + 112}" rx="44" fill="${s.tile}"/>
 ${qrMarkup(o.value, qx, qy, q, s.qr, s.accent, s.tile)}
-<text x="${W / 2}" y="${qy + q + 120}" text-anchor="middle" font-family="${sans}" font-size="34" font-weight="600" fill="${s.ink}">Aponte a câmera do celular</text>
-<text x="${W / 2}" y="${qy + q + 164}" text-anchor="middle" font-family="${sans}" font-size="28" fill="${s.muted}">Point your phone camera · 8 idiomas / languages</text>
+<text x="${W / 2}" y="${qy + q + 120}" text-anchor="middle" font-family="${sans}" font-size="34" font-weight="600" fill="${s.ink}">Scan with your phone camera</text>
+<text x="${W / 2}" y="${qy + q + 164}" text-anchor="middle" font-family="${sans}" font-size="28" fill="${s.muted}">Available in 8 languages</text>
 <text x="${W / 2}" y="${H - 92}" text-anchor="middle" font-family="${serif}" font-size="26" letter-spacing="4" fill="${s.accent}">${esc(o.name.toUpperCase())}</text>
 </svg>`;
 }
