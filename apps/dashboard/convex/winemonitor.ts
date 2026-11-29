@@ -210,6 +210,39 @@ export const sales = query({
   },
 });
 
+/** One card's pours and top-ups since `from` (newest first). */
+export const cardHistory = query({
+  args: {
+    session: v.optional(v.string()),
+    company: v.string(),
+    cardId: v.string(),
+    from: v.optional(v.number()),
+  },
+  handler: async (ctx, { session, company, cardId, from = 0 }) => {
+    await requireStaff(ctx, session, [...PERMS], company);
+    const [pours, credits] = await Promise.all([
+      ctx.db
+        .query("wmSales")
+        .withIndex("by_card", (q) =>
+          q.eq("company", company).eq("cardId", cardId).gte("at", from)
+        )
+        .order("desc")
+        .take(3000),
+      ctx.db
+        .query("wmCredits")
+        .withIndex("by_card", (q) =>
+          q.eq("company", company).eq("cardId", cardId).gte("at", from)
+        )
+        .order("desc")
+        .take(500),
+    ]);
+    return {
+      pours: pours.map(({ _id, _creationTime, company: _c, ...r }) => r),
+      credits: credits.map(({ _id, _creationTime, company: _c, ...r }) => r),
+    };
+  },
+});
+
 /** Cards with their balances. */
 export const cards = query({
   args: { session: v.optional(v.string()), company: v.string() },
