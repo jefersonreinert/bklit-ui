@@ -22,6 +22,15 @@ never automated. A person logs in once with `login.sh`; the session
 When it ends, the Dashboard shows "Sessão da Lightspeed expirou" and the
 sync posts `needsLogin`; run `login.sh` again.
 
+## More bars
+
+Each bar is one entry in `LSB_ACCOUNTS` (app company key, Lightspeed
+business id `bid` and location id `blid`, seen in the Backoffice URLs).
+A bar with its own Lightspeed login gets its own profile, e.g.
+`/var/lib/lightspeed-sync/the-brew`; log in once with
+`sudo login.sh /var/lib/lightspeed-sync/the-brew`. The Dashboard then shows
+a bar picker and "Todos os bares" (side-by-side comparison).
+
 ## What is read
 
 | Backoffice endpoint (`/api/insights-service/…`) | App |
@@ -35,6 +44,8 @@ sync posts `needsLogin`; run `login.sh` again.
 | `sales/shifts/detailed` | sales by shift |
 | `items_by_day` | best sellers |
 | `day_of_week_multi_location`, `time_of_day_multi_location` | by weekday / hour |
+| `sales/shifts/detailed` + `server_group_ids`, `server_details` | sales per employee (Staff performance) |
+| `/api/tempo/v1/metrics/overview` (today, yesterday) | table turn time, time between guests, delays, emptiest tables |
 
 Periods: today (every run), week and month (15 min), year (30 min),
 yesterday (1 h), daily history since last year and configuration (6 h).
@@ -50,9 +61,8 @@ sudo ln -sfn /opt/wine-monitor-sync/node_modules /opt/lightspeed-sync/node_modul
 sudo tee /etc/lightspeed-sync.env >/dev/null <<'ENV'
 LSB_POST_URL=https://<convex-site>/lightspeed-bo/sync
 LSB_TOKEN=<secret, same as Convex env LSB_TOKEN>
-LSB_COMPANY=vinomad
-LSB_BID=112355
-LSB_BLID=1930252792102914
+# one entry per bar; bars on the same Lightspeed login share a profile
+LSB_ACCOUNTS=[{"company":"vinomad","bid":"112355","blid":"1930252792102914","profile":"/var/lib/lightspeed-sync/profile"}]
 ENV
 sudo chmod 600 /etc/lightspeed-sync.env
 sudo cp lightspeed-sync.service lightspeed-sync.timer /etc/systemd/system/

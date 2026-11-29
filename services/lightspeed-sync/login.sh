@@ -4,10 +4,13 @@
 # "Verify you are human" and log in. The session is saved in the sync's
 # browser profile; the sync then runs on its own until Lightspeed ends it.
 #
-#   sudo ./login.sh        start: prints a link and a one-time screen password
+#   sudo ./login.sh [profile]  start: prints a link and a one-time screen password
+#                          (profile: browser profile of the bar's Lightspeed
+#                          login, default /var/lib/lightspeed-sync/profile)
 #   sudo ./login.sh stop   close the browser, the screen and the link
 set -euo pipefail
 PROFILE=${LSB_PROFILE:-/var/lib/lightspeed-sync/profile}
+case "${1:-}" in /*) PROFILE=$1;; esac
 RUN=/run/lightspeed-login
 CHROME=${LSB_CHROME:-$(ls -d /root/.cache/ms-playwright/chromium-*/chrome-linux/chrome | tail -1)}
 mkdir -p "$RUN"

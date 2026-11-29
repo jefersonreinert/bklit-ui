@@ -12,6 +12,13 @@ import { ChartCard } from "@/components/dashboard/chart-card";
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/convex/_generated/api";
 import { useCompany, usePosQuery } from "@/lib/pos/store";
@@ -33,6 +40,8 @@ const PERIODS = [
   { id: "year", label: "Ano" },
 ] as const;
 type Period = (typeof PERIODS)[number]["id"];
+
+const ALL = "__all__";
 
 const WEEKDAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 const MONTHS = [
@@ -171,7 +180,10 @@ export function OverviewPage() {
     | { company: string; name: string }[]
     | null
     | undefined;
+  const [picked, setPicked] = useState<string | null>(null);
+  const all = picked === ALL && (companies?.length ?? 0) > 1;
   const company =
+    (picked && picked !== ALL ? picked : null) ??
     companies?.find((c) => c.company === appCompany)?.company ??
     companies?.[0]?.company ??
     appCompany;
@@ -179,7 +191,17 @@ export function OverviewPage() {
     | Overview
     | null
     | undefined;
+  const bars = usePosQuery(
+    api.lsbackoffice.overviewAll,
+    all ? { period } : { period: "none" }
+  ) as AllBar[] | null | undefined;
   const money = useMoney(data?.sync.location?.currency ?? "EUR");
+  const barItems = [
+    ...(companies ?? []).map((c) => ({ value: c.company, label: c.name })),
+    ...((companies?.length ?? 0) > 1
+      ? [{ value: ALL, label: "Todos os bares" }]
+      : []),
+  ];
 
   return (
     <div className="flex flex-col gap-4 md:gap-6">
@@ -189,13 +211,30 @@ export function OverviewPage() {
             {dayGreeting()}, {firstName(profile.name)} 👋
           </h2>
           <p className="text-muted-foreground text-sm">
-            {data?.sync.location?.name ? `${data.sync.location.name} · ` : ""}
             Números da Lightspeed
-            {data?.range ? ` · ${rangeText(data.range)}` : ""}
+            {!all && data?.range ? ` · ${rangeText(data.range)}` : ""}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {data ? <SyncBadge sync={data.sync} /> : null}
+          {data && !all ? <SyncBadge sync={data.sync} /> : null}
+          {barItems.length ? (
+            <Select
+              items={barItems}
+              onValueChange={(v) => setPicked(String(v))}
+              value={all ? ALL : company}
+            >
+              <SelectTrigger className="min-w-36" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {barItems.map((b) => (
+                  <SelectItem key={b.value} value={b.value}>
+                    {b.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
           <Tabs onValueChange={(v) => setPeriod(v as Period)} value={period}>
             <TabsList>
               {PERIODS.map((p) => (
@@ -208,7 +247,9 @@ export function OverviewPage() {
         </div>
       </div>
 
-      {data === undefined ? (
+      {all ? (
+        <AllBars bars={bars} money={money} period={period} />
+      ) : data === undefined ? (
         <p className="text-muted-foreground text-sm">Carregando…</p>
       ) : data === null || !data.range ? (
         <Card>
@@ -316,6 +357,17 @@ function Body({
   const avgCover = t.covers ? t.grossWithCovers / t.covers : 0;
   const pAvgOrder = p.orders ? p.gross / p.orders : 0;
   const pAvgCover = p.covers ? p.grossWithCovers / p.covers : 0;
+  const staffHours =
+    data.days.reduce((a, d) => a + (d.staffMinutes ?? 0), 0) / 60;
+  const pStaffHours =
+    data.prevDays.reduce((a, d) => a + (d.staffMinutes ?? 0), 0) / 60;
+  const perHour = staffHours ? t.gross / staffHours : 0;
+  const pPerHour = pStaffHours ? p.gross / pStaffHours : 0;
+  const openNow =
+    period === "today" && lastDay
+      ? Math.max(0, lastDay.total - lastDay.paid)
+      : 0;
+  const vs = period === "yesterday" ? "vs. mesmo dia da semana passada" : "";
 
   return (
     <>
@@ -376,15 +428,28 @@ function Body({
           value={money.fmt(avgCover)}
         />
         <MiniStat
-          hint="impostos nas vendas"
-          title="IVA"
-          value={money.fmt(t.taxes)}
+          hint={
+            staffHours
+              ? `${Math.round(staffHours)} h trabalhadas`
+              : "horas ainda não fechadas"
+          }
+          title="Vendas por hora de equipe"
+          trend={showTrend && staffHours ? pct(perHour, pPerHour) : undefined}
+          value={staffHours ? money.fmt(perHour) : "—"}
         />
-        <MiniStat
-          hint={`${lastDay?.eodUnpaidChecks ?? 0} pedidos em aberto`}
-          title="Não liquidadas"
-          value={money.fmt(lastDay?.eodUnpaid ?? 0)}
-        />
+        {period === "today" ? (
+          <MiniStat
+            hint="pedidos ainda não pagos"
+            title="Em aberto agora"
+            value={money.fmt(openNow)}
+          />
+        ) : (
+          <MiniStat
+            hint={`${lastDay?.eodUnpaidChecks ?? 0} pedidos no fim do período`}
+            title="Não liquidadas"
+            value={money.fmt(lastDay?.eodUnpaid ?? 0)}
+          />
+        )}
       </section>
 
       <section className="grid gap-4 xl:grid-cols-3">
@@ -578,6 +643,39 @@ function Body({
           />
         </ChartCard>
       </section>
+
+      <section className="grid gap-4 xl:grid-cols-3">
+        <ChartCard
+          className="xl:col-span-2"
+          description="Vendas, pedidos e horas por funcionário (Staff performance)"
+          title="Equipe"
+        >
+          <Staff
+            config={data.config.staff}
+            data={data.reports.staff?.data as Row[] | undefined}
+            money={money}
+          />
+        </ChartCard>
+        <ChartCard
+          description="Tempo das mesas, do Tempo da Lightspeed"
+          title="Serviço"
+        >
+          {period === "today" || period === "yesterday" ? (
+            <Service
+              data={data.reports.tempo?.data as Tempo | null | undefined}
+            />
+          ) : (
+            <p className="py-6 text-center text-muted-foreground text-sm">
+              Disponível em Hoje e Ontem.
+            </p>
+          )}
+        </ChartCard>
+      </section>
+      {vs ? (
+        <p className="text-muted-foreground text-xs">
+          As variações de Ontem comparam com o mesmo dia da semana passada.
+        </p>
+      ) : null}
     </>
   );
 }
@@ -890,6 +988,382 @@ function Shifts({ data, money }: { data: Row | undefined; money: Money }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/* ----------------------------- all the bars ------------------------------ */
+
+type AllBar = {
+  company: string;
+  name: string;
+  currency: string;
+  lastOk: number | null;
+  needsLogin: boolean;
+  range: { from: string; to: string };
+  days: Day[];
+  prevDays: Day[];
+};
+
+function AllBars({
+  bars,
+  money,
+  period,
+}: {
+  bars: AllBar[] | null | undefined;
+  money: Money;
+  period: Period;
+}) {
+  if (bars === undefined) {
+    return <p className="text-muted-foreground text-sm">Carregando…</p>;
+  }
+  if (!bars?.length) {
+    return <Empty />;
+  }
+  const rows = bars.map((b) => ({ ...b, t: sum(b.days), p: sum(b.prevDays) }));
+  const t = sum(bars.flatMap((b) => b.days));
+  const p = sum(bars.flatMap((b) => b.prevDays));
+  const showTrend = period !== "today";
+  return (
+    <>
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard
+          formatOptions={money.options}
+          icon="IconCoins"
+          label="Todos os bares"
+          title="Vendas brutas"
+          trend={showTrend ? pct(t.gross, p.gross) : undefined}
+          value={t.gross / 100}
+        />
+        <KpiCard
+          color="var(--kpi-2)"
+          formatOptions={money.options}
+          icon="IconBank"
+          label="Todos os bares"
+          title="Vendas líquidas"
+          trend={showTrend ? pct(t.net, p.net) : undefined}
+          value={t.net / 100}
+        />
+        <KpiCard
+          color="var(--kpi-3)"
+          icon="IconReceiptBill"
+          label="Todos os bares"
+          title="Pedidos"
+          trend={showTrend ? pct(t.orders, p.orders) : undefined}
+          value={t.orders}
+        />
+        <KpiCard
+          icon="IconUserGroup"
+          label="Todos os bares"
+          title="Covers"
+          trend={showTrend ? pct(t.covers, p.covers) : undefined}
+          value={t.covers}
+        />
+      </section>
+      <section className="grid gap-4 xl:grid-cols-3">
+        <ChartCard
+          className="xl:col-span-2"
+          description="Lado a lado, no mesmo período"
+          title="Comparativo dos bares"
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[520px] text-sm">
+              <thead className="text-muted-foreground text-xs">
+                <tr>
+                  <th className="py-1 text-left font-normal">Bar</th>
+                  <th className="py-1 text-right font-normal">Brutas</th>
+                  <th className="py-1 text-right font-normal">Líquidas</th>
+                  <th className="py-1 text-right font-normal">Pedidos</th>
+                  <th className="py-1 text-right font-normal">Covers</th>
+                  <th className="py-1 text-right font-normal">Média</th>
+                  <th className="py-1 text-right font-normal">Variação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const tr = showTrend ? pct(r.t.gross, r.p.gross) : undefined;
+                  return (
+                    <tr className="border-t" key={r.company}>
+                      <td className="py-1.5">
+                        {r.name}
+                        {r.needsLogin ? (
+                          <span className="ml-1.5 text-destructive text-xs">
+                            sessão expirou
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="py-1.5 text-right tabular-nums">
+                        {money.short(r.t.gross)}
+                      </td>
+                      <td className="py-1.5 text-right tabular-nums">
+                        {money.short(r.t.net)}
+                      </td>
+                      <td className="py-1.5 text-right tabular-nums">
+                        {r.t.orders}
+                      </td>
+                      <td className="py-1.5 text-right tabular-nums">
+                        {r.t.covers}
+                      </td>
+                      <td className="py-1.5 text-right tabular-nums">
+                        {money.fmt(r.t.orders ? r.t.gross / r.t.orders : 0)}
+                      </td>
+                      <td
+                        className={cn(
+                          "py-1.5 text-right tabular-nums",
+                          tr === undefined
+                            ? "text-muted-foreground"
+                            : tr >= 0
+                              ? "text-success"
+                              : "text-destructive"
+                        )}
+                      >
+                        {tr === undefined ? "—" : `${tr >= 0 ? "+" : ""}${tr}%`}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </ChartCard>
+        <ChartCard description="Participação nas vendas brutas" title="Por bar">
+          <Bars
+            items={rows.map((r) => ({
+              name: r.name,
+              value: r.t.gross,
+              note: `${r.t.orders} pedidos · ${r.t.covers} covers`,
+            }))}
+            money={money}
+          />
+        </ChartCard>
+      </section>
+    </>
+  );
+}
+
+/* --------------------------------- staff --------------------------------- */
+
+function Staff({
+  data,
+  config,
+  money,
+}: {
+  data: Row[] | undefined;
+  config: unknown;
+  money: Money;
+}) {
+  const names = new Map(
+    ((config as { id: string; name: string }[] | undefined) ?? []).map((s) => [
+      String(s.id),
+      s.name,
+    ])
+  );
+  const rows = [...(data ?? [])]
+    .map((s) => ({
+      id: String(s.id),
+      name: names.get(String(s.id)) || String(s.title || s.id),
+      gross: n(s.gross),
+      orders: n(s.orders),
+      covers: n(s.covers),
+      hours: n(s.minutes) / 60,
+      reductions: n(s.comps) + n(s.discounts) + n(s.voids),
+    }))
+    .sort((a, b) => b.gross - a.gross);
+  if (!rows.length) {
+    return <Empty />;
+  }
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[560px] text-sm">
+        <thead className="text-muted-foreground text-xs">
+          <tr>
+            <th className="py-1 text-left font-normal">Funcionário</th>
+            <th className="py-1 text-right font-normal">Vendas</th>
+            <th className="py-1 text-right font-normal">Pedidos</th>
+            <th className="py-1 text-right font-normal">Média</th>
+            <th className="py-1 text-right font-normal">Horas</th>
+            <th className="py-1 text-right font-normal">Por hora</th>
+            <th
+              className="py-1 text-right font-normal"
+              title="Cortesias, descontos e anulações"
+            >
+              Reduções
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr className="border-t" key={r.id}>
+              <td className="py-1.5">{r.name}</td>
+              <td className="py-1.5 text-right tabular-nums">
+                {money.short(r.gross)}
+              </td>
+              <td className="py-1.5 text-right tabular-nums">{r.orders}</td>
+              <td className="py-1.5 text-right tabular-nums">
+                {money.fmt(r.orders ? r.gross / r.orders : 0)}
+              </td>
+              <td className="py-1.5 text-right tabular-nums">
+                {r.hours ? r.hours.toFixed(1) : "—"}
+              </td>
+              <td className="py-1.5 text-right tabular-nums">
+                {r.hours ? money.short(r.gross / r.hours) : "—"}
+              </td>
+              <td className="py-1.5 text-right text-muted-foreground tabular-nums">
+                {money.short(r.reductions)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/* -------------------------------- service -------------------------------- */
+
+type Metric = { value: number; comparison?: number } | null;
+type Tempo = {
+  avgTurn: Metric;
+  betweenTurns: Metric;
+  occupied: Metric;
+  empty: Metric;
+  emptiest: { table: string; seconds: number }[];
+  delays: {
+    stage: string;
+    seconds: number;
+    expected: number;
+    table: string;
+    at: string;
+  }[];
+  orders: {
+    table: string;
+    area: string;
+    covers: number;
+    amount: number;
+    minutes: number | null;
+  }[];
+};
+
+const mins = (sec: number) => {
+  const m = Math.round(Math.abs(sec) / 60);
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+};
+
+function Service({ data }: { data: Tempo | null | undefined }) {
+  if (!data) {
+    return (
+      <p className="py-6 text-center text-muted-foreground text-sm">
+        Sem dados do Tempo para este dia.
+      </p>
+    );
+  }
+  const delta = (m: Metric, fasterIsGood = true) => {
+    if (!m?.comparison) {
+      return null;
+    }
+    const good = fasterIsGood ? m.comparison < 0 : m.comparison > 0;
+    return (
+      <span
+        className={cn("text-xs", good ? "text-success" : "text-destructive")}
+      >
+        {mins(m.comparison)} {m.comparison < 0 ? "a menos" : "a mais"} que na
+        semana passada
+      </span>
+    );
+  };
+  const areas = new Map<
+    string,
+    { n: number; minutes: number; covers: number }
+  >();
+  for (const o of data.orders) {
+    if (o.minutes === null) {
+      continue;
+    }
+    const k = o.area || "Mesas";
+    const a = areas.get(k) ?? { n: 0, minutes: 0, covers: 0 };
+    a.n++;
+    a.minutes += o.minutes;
+    a.covers += o.covers;
+    areas.set(k, a);
+  }
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="flex flex-col">
+          <span className="text-muted-foreground text-xs">
+            Tempo médio na mesa
+          </span>
+          <span className="font-semibold text-lg">
+            {data.avgTurn ? mins(data.avgTurn.value) : "—"}
+          </span>
+          {delta(data.avgTurn)}
+        </div>
+        <div className="flex flex-col">
+          <span className="text-muted-foreground text-xs">
+            Até os próximos clientes
+          </span>
+          <span className="font-semibold text-lg">
+            {data.betweenTurns ? mins(data.betweenTurns.value) : "—"}
+          </span>
+          {delta(data.betweenTurns)}
+        </div>
+      </div>
+      {areas.size ? (
+        <div>
+          <span className="text-muted-foreground text-xs">Por área</span>
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {[...areas.entries()].map(([k, a]) => (
+              <li className="flex justify-between gap-3" key={k}>
+                <span>{k}</span>
+                <span className="tabular-nums">
+                  {a.n} mesas · {mins((a.minutes / a.n) * 60)} em média
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {data.delays.length ? (
+        <div>
+          <span className="text-muted-foreground text-xs">Maiores atrasos</span>
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {[...data.delays]
+              .sort((a, b) => b.seconds - b.expected - (a.seconds - a.expected))
+              .slice(0, 4)
+              .map((d) => (
+                <li
+                  className="flex justify-between gap-3"
+                  key={`${d.table}-${d.at}`}
+                >
+                  <span className="truncate">
+                    {d.table || "Mesa"} ·{" "}
+                    {new Date(d.at).toLocaleTimeString("pt-PT", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      timeZone: "Europe/Malta",
+                    })}
+                  </span>
+                  <span className="shrink-0 text-destructive tabular-nums">
+                    +{mins(d.seconds - d.expected)}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </div>
+      ) : null}
+      {data.emptiest.length ? (
+        <div>
+          <span className="text-muted-foreground text-xs">
+            Mesas mais tempo vazias
+          </span>
+          <p className="mt-1">
+            {data.emptiest
+              .slice(0, 5)
+              .map((e) => e.table)
+              .join(", ")}
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 }
