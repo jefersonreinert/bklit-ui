@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { internalMutation, query } from "./_generated/server";
+import { internalMutation, type QueryCtx, query } from "./_generated/server";
 import { requireStaff } from "./access";
 
 /**
@@ -137,12 +137,90 @@ export const ingest = internalMutation({
 /** Companies with Lightspeed Backoffice data (for the Dashboard picker). */
 export const companies = query({
   args: { session: v.optional(v.string()) },
-  handler: async (ctx) => {
+  handler: async (ctx, { session }) => {
     const rows = await ctx.db.query("lsbSync").collect();
-    return rows.map((r) => ({
-      company: r.company,
-      name: (r.location as { name?: string } | undefined)?.name ?? r.company,
-    }));
+    const out: { company: string; name: string }[] = [];
+    for (const r of rows) {
+      if (await canSee(ctx, session, r.company)) {
+        out.push({
+          company: r.company,
+          name:
+            (r.location as { name?: string } | undefined)?.name ?? r.company,
+        });
+      }
+    }
+    return out;
+  },
+});
+
+async function canSee(
+  ctx: QueryCtx,
+  session: string | undefined,
+  company: string
+) {
+  try {
+    await requireStaff(ctx, session, [...PERMS], company);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * "Todos os bares": per bar, the daily rows of the period (and of the period
+ * before) the user can see, for the comparison on the Dashboard.
+ */
+export const overviewAll = query({
+  args: { session: v.optional(v.string()), period: v.string() },
+  handler: async (ctx, { session, period }) => {
+    const syncs = await ctx.db.query("lsbSync").collect();
+    const bars: unknown[] = [];
+    for (const sync of syncs) {
+      if (!(await canSee(ctx, session, sync.company))) {
+        continue;
+      }
+      const any = await ctx.db
+        .query("lsbReports")
+        .withIndex("by_key", (q) =>
+          q.eq("company", sync.company).eq("period", period)
+        )
+        .first();
+      if (!any) {
+        continue;
+      }
+      const len = dayDiff(any.from, any.to) + 1;
+      const prevTo = len === 1 ? addDays(any.from, -7) : addDays(any.from, -1);
+      const prevFrom = addDays(any.from, len === 1 ? -7 : -len);
+      const rows = await ctx.db
+        .query("lsbDays")
+        .withIndex("by_company_day", (q) =>
+          q.eq("company", sync.company).gte("day", prevFrom).lte("day", any.to)
+        )
+        .collect();
+      const strip = ({
+        _id,
+        _creationTime,
+        company: _c,
+        ...r
+      }: (typeof rows)[number]) => r;
+      bars.push({
+        company: sync.company,
+        name:
+          (sync.location as { name?: string } | undefined)?.name ??
+          sync.company,
+        currency:
+          (sync.location as { currency?: string } | undefined)?.currency ??
+          "EUR",
+        lastOk: sync.lastOk ?? null,
+        needsLogin: sync.needsLogin,
+        range: { from: any.from, to: any.to },
+        days: rows.filter((d) => d.day >= any.from).map(strip),
+        prevDays: rows
+          .filter((d) => d.day >= prevFrom && d.day <= prevTo)
+          .map(strip),
+      });
+    }
+    return bars;
   },
 });
 
@@ -179,9 +257,12 @@ export const overview = query({
     let days: Record<string, unknown>[] = [];
     let prevDays: Record<string, unknown>[] = [];
     if (range) {
+      // A single day compares with the same weekday of the week before
+      // (as the Backoffice does); longer periods with the period before.
       const len = dayDiff(range.from, range.to) + 1;
-      const prevTo = addDays(range.from, -1);
-      const prevFrom = addDays(range.from, -len);
+      const prevTo =
+        len === 1 ? addDays(range.from, -7) : addDays(range.from, -1);
+      const prevFrom = addDays(range.from, len === 1 ? -7 : -len);
       const all = await ctx.db
         .query("lsbDays")
         .withIndex("by_company_day", (q) =>
@@ -195,7 +276,9 @@ export const overview = query({
         ...r
       }: (typeof all)[number]) => r;
       days = all.filter((d) => d.day >= range.from).map(strip);
-      prevDays = all.filter((d) => d.day <= prevTo).map(strip);
+      prevDays = all
+        .filter((d) => d.day >= prevFrom && d.day <= prevTo)
+        .map(strip);
     }
     return {
       sync: {
