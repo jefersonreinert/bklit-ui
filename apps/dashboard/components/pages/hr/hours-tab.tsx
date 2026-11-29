@@ -1,5 +1,6 @@
 "use client";
 
+import { appLocale } from "@/lib/i18n/locale";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { type FormEvent, useMemo, useState } from "react";
@@ -29,7 +30,7 @@ type Row = NonNullable<FunctionReturnType<typeof api.payroll.month>>[number];
 type Settings = NonNullable<FunctionReturnType<typeof api.payroll.settings>>;
 
 const eur = (n: number) =>
-  n.toLocaleString("pt-PT", { style: "currency", currency: "EUR" });
+  n.toLocaleString(appLocale(), { style: "currency", currency: "EUR" });
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 
 const CSV_SPECIAL = /[",\n;]/;

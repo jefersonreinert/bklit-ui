@@ -1,5 +1,6 @@
 "use client";
 
+import { appLocale } from "@/lib/i18n/locale";
 import {
   Bar,
   BarChart,
@@ -29,9 +30,11 @@ import {
   fixedPeriod,
   PRESETS,
   type Preset,
+  monthName,
   rangeLabel,
   rangeOf,
   stepRange,
+  weekdayName,
 } from "@/lib/lightspeed/ranges";
 import { useCompany, usePosQuery } from "@/lib/pos/store";
 import { firstName, usePreferences } from "@/lib/preferences";
@@ -56,22 +59,6 @@ type Period = (typeof PERIODS)[number]["id"];
 
 const ALL = "__all__";
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-
-const WEEKDAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
-const MONTHS = [
-  "Jan",
-  "Fev",
-  "Mar",
-  "Abr",
-  "Mai",
-  "Jun",
-  "Jul",
-  "Ago",
-  "Set",
-  "Out",
-  "Nov",
-  "Dez",
-];
 
 const SUM_KEYS = [
   "gross",
@@ -147,12 +134,12 @@ const n = (x: unknown) => Number(x) || 0;
 
 function useMoney(currency: string): Money {
   return useMemo(() => {
-    const whole = new Intl.NumberFormat("pt-PT", {
+    const whole = new Intl.NumberFormat(appLocale(), {
       style: "currency",
       currency,
       maximumFractionDigits: 0,
     });
-    const exact = new Intl.NumberFormat("pt-PT", {
+    const exact = new Intl.NumberFormat(appLocale(), {
       style: "currency",
       currency,
     });
@@ -454,7 +441,7 @@ function chartSeries(data: Overview, period: Period): Point[] {
       .filter((h) => n(h.gross) || n(h.orders))
       .map((h) => {
         const date = new Date(String(h.at));
-        const hh = date.toLocaleTimeString("pt-PT", {
+        const hh = date.toLocaleTimeString(appLocale(), {
           hour: "2-digit",
           hour12: false,
           timeZone: "Europe/Malta",
@@ -761,7 +748,7 @@ function Body({
               .slice()
               .sort((a, b) => n(a.day_of_week) - n(b.day_of_week))
               .map((x) => ({
-                name: WEEKDAYS[n(x.day_of_week)] ?? "—",
+                name: weekdayName((n(x.day_of_week) + 1) % 7),
                 value: n(x.trading_day_count)
                   ? n(x.total_gross_sales) / n(x.trading_day_count)
                   : 0,
@@ -846,7 +833,7 @@ function byMonth(days: Day[]): Point[] {
     const k = d.day.slice(0, 7);
     const cur = m.get(k) ?? {
       date: dayDate(`${k}-01`),
-      label: MONTHS[Number(k.slice(5, 7)) - 1] ?? k,
+      label: monthName(Number(k.slice(5, 7)) - 1),
       gross: 0,
       net: 0,
       orders: 0,
@@ -1497,7 +1484,7 @@ function Service({ data }: { data: Tempo | null | undefined }) {
                 >
                   <span className="truncate">
                     {d.table || "Mesa"} ·{" "}
-                    {new Date(d.at).toLocaleTimeString("pt-PT", {
+                    {new Date(d.at).toLocaleTimeString(appLocale(), {
                       hour: "2-digit",
                       minute: "2-digit",
                       timeZone: "Europe/Malta",

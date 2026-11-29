@@ -1,3 +1,5 @@
+import { appLocale } from "@/lib/i18n/locale";
+
 /**
  * Date ranges of the Dashboard and its report, in Lightspeed business days
  * (a day starts at 05:30 Malta time). Days are "YYYY-MM-DD" strings.
@@ -146,7 +148,7 @@ export function stepRange(r: DayRange, dir: 1 | -1, today: string): DayRange {
 }
 
 const fmt = (day: string, withYear: boolean) =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString("pt-PT", {
+  new Date(`${day}T12:00:00Z`).toLocaleDateString(appLocale(), {
     day: "2-digit",
     month: "2-digit",
     ...(withYear ? { year: "numeric" } : {}),
@@ -159,4 +161,24 @@ export function rangeLabel({ from, to }: DayRange) {
     return fmt(from, true);
   }
   return `${fmt(from, from.slice(0, 4) !== to.slice(0, 4))} – ${fmt(to, true)}`;
+}
+
+/** Short weekday name in the language on screen (0 = Sunday, as getUTCDay). */
+export function weekdayName(sundayFirst: number) {
+  // 2026-11-01 was a Sunday
+  return new Date(Date.UTC(2026, 10, 1 + sundayFirst, 12)).toLocaleDateString(
+    appLocale(),
+    {
+      weekday: "short",
+      timeZone: "UTC",
+    }
+  );
+}
+
+/** Short month name in the language on screen (0 = January). */
+export function monthName(month: number) {
+  return new Date(Date.UTC(2026, month, 15)).toLocaleDateString(appLocale(), {
+    month: "short",
+    timeZone: "UTC",
+  });
 }

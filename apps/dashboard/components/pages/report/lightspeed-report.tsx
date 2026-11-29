@@ -1,8 +1,14 @@
 "use client";
 
+import { appLocale } from "@/lib/i18n/locale";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/convex/_generated/api";
-import { type DayRange, daysIn, rangeLabel } from "@/lib/lightspeed/ranges";
+import {
+  type DayRange,
+  daysIn,
+  rangeLabel,
+  weekdayName,
+} from "@/lib/lightspeed/ranges";
 import { usePosQuery } from "@/lib/pos/store";
 import type { Product } from "../overview-products";
 
@@ -15,7 +21,6 @@ import type { Product } from "../overview-products";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 const BRAND_LOGOS = new Set(["vinomad", "the-brew", "ribs-house"]);
-const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
 type Row = Record<string, unknown>;
 const KEYS = [
@@ -108,7 +113,10 @@ export function LightspeedReport() {
   ) as Products | undefined;
   const currency = data?.sync.location?.currency ?? "EUR";
   const money = useMemo(() => {
-    const f = new Intl.NumberFormat("pt-PT", { style: "currency", currency });
+    const f = new Intl.NumberFormat(appLocale(), {
+      style: "currency",
+      currency,
+    });
     return (c: number) => f.format(c / 100);
   }, [currency]);
 
@@ -199,7 +207,7 @@ export function LightspeedReport() {
         ],
         ...data.days.map((d) => [
           d.day,
-          WEEKDAYS[new Date(`${d.day}T12:00:00Z`).getUTCDay()] ?? "",
+          weekdayName(new Date(`${d.day}T12:00:00Z`).getUTCDay()),
           d.orders,
           d.covers,
           (d.gross / 100).toFixed(2),
@@ -316,7 +324,7 @@ export function LightspeedReport() {
               com vendas)
             </p>
             <p className="text-neutral-500 text-xs">
-              Gerado em {new Date().toLocaleString("pt-PT")} · dados da
+              Gerado em {new Date().toLocaleString(appLocale())} · dados da
               Lightspeed (Backoffice) · valores com IVA salvo indicação
             </p>
           </div>
@@ -380,7 +388,7 @@ export function LightspeedReport() {
           <Table
             head={["Dia", "Pedidos", "Covers", "Bruto", "Líquido", "Média"]}
             rows={data.days.map((d) => [
-              `${WEEKDAYS[new Date(`${d.day}T12:00:00Z`).getUTCDay()]} ${d.day.slice(8, 10)}/${d.day.slice(5, 7)}/${d.day.slice(0, 4)}`,
+              `${weekdayName(new Date(`${d.day}T12:00:00Z`).getUTCDay())} ${d.day.slice(8, 10)}/${d.day.slice(5, 7)}/${d.day.slice(0, 4)}`,
               String(d.orders),
               String(d.covers),
               money(d.gross),

@@ -1,5 +1,6 @@
 "use client";
 
+import { appLocale } from "@/lib/i18n/locale";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { type FormEvent, useState } from "react";
@@ -252,7 +253,8 @@ function GuestBody({ g, onClose }: { g: Guest; onClose: () => void }) {
             Aceita receber ofertas e novidades (consentimento GDPR)
             {g.consentAt ? (
               <span className="block text-muted-foreground text-xs">
-                Registrado em {new Date(g.consentAt).toLocaleString("pt-PT")}
+                Registrado em{" "}
+                {new Date(g.consentAt).toLocaleString(appLocale())}
               </span>
             ) : null}
           </span>
