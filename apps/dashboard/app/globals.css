@@ -120,26 +120,27 @@
   --success: oklch(0.72 0.17 150);
   --warning: oklch(0.8 0.15 80);
 
-  /* Black chart ramp (darkest = primary series) */
-  --series-1: oklch(0.08 0 0);
-  --series-2: oklch(0.2 0 0);
-  --series-3: oklch(0.3 0 0);
-  --series-4: oklch(0.4 0 0);
-  --series-5: oklch(0.5 0 0);
-  --series-6: oklch(0.25 0 0);
-  --series-7: oklch(0.5 0 0);
-  --series-8: oklch(0.6 0 0);
+  /* White chart ramp on dark cards (brightest = primary series), the
+     mirror of the black ramp of the light theme */
+  --series-1: oklch(0.95 0 0);
+  --series-2: oklch(0.8 0 0);
+  --series-3: oklch(0.67 0 0);
+  --series-4: oklch(0.55 0 0);
+  --series-5: oklch(0.44 0 0);
+  --series-6: oklch(0.72 0 0);
+  --series-7: oklch(0.6 0 0);
+  --series-8: oklch(0.5 0 0);
   color-scheme: dark;
-  --kpi-1: oklch(0.08 0 0);
-  --kpi-2: oklch(0.08 0 0);
-  --kpi-3: oklch(0.08 0 0);
-  --kpi-4: oklch(0.08 0 0);
+  --kpi-1: oklch(0.95 0 0);
+  --kpi-2: oklch(0.95 0 0);
+  --kpi-3: oklch(0.95 0 0);
+  --kpi-4: oklch(0.95 0 0);
 
-  --chart-1: oklch(0.08 0 0);
-  --chart-2: oklch(0.2 0 0);
-  --chart-3: oklch(0.3 0 0);
-  --chart-4: oklch(0.42 0 0);
-  --chart-5: oklch(0.55 0 0);
+  --chart-1: oklch(0.95 0 0);
+  --chart-2: oklch(0.8 0 0);
+  --chart-3: oklch(0.66 0 0);
+  --chart-4: oklch(0.54 0 0);
+  --chart-5: oklch(0.42 0 0);
   --chart-line-primary: var(--chart-1);
   --chart-line-secondary: var(--chart-3);
   /* Assistant charts: light ramp that reads on the dark chat background */
@@ -162,11 +163,12 @@
   --legend: transparent;
   --legend-track: oklch(0 0 0 / 0.3);
   --legend-muted: oklch(1 0 0 / 0.06);
+  /* Intensity: faint → white (strongest), like light themes go → black */
   --chart-scale-01: oklch(1 0 0 / 0.07);
-  --chart-scale-02: oklch(0.45 0 0);
-  --chart-scale-03: oklch(0.32 0 0);
-  --chart-scale-04: oklch(0.2 0 0);
-  --chart-scale-05: oklch(0.06 0 0);
+  --chart-scale-02: oklch(0.42 0 0);
+  --chart-scale-03: oklch(0.6 0 0);
+  --chart-scale-04: oklch(0.78 0 0);
+  --chart-scale-05: oklch(0.95 0 0);
 }
 
 /* Beige theme — Anthropic-inspired ivory with colorful charts and cards */
