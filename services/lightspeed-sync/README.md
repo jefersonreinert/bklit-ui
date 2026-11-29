@@ -1,0 +1,66 @@
+# lightspeed-sync
+
+Read-only mirror of the **Lightspeed K-Series Backoffice** reports
+(`pos-admin.lsk.lightspeed.app`) into the Casa Brasa app → **Dashboard**.
+
+The official K-Series API needs a developer client from Lightspeed
+(see `convex/lightspeed.ts`, not connected yet). Until then this service
+reads the same report endpoints the Backoffice pages use, every 5 minutes.
+
+## Read-only guarantee
+
+Every request that is not `GET`/`HEAD`/`OPTIONS` is **aborted** by the
+browser (`ctx.route` in `sync.mjs`), so nothing can be created, changed or
+deleted in Lightspeed. The run log prints how many were blocked (the
+Backoffice's own analytics/feature-flag POSTs).
+
+## Login (by a person)
+
+The Lightspeed login has a Cloudflare "Verify you are human" check. It is
+never automated. A person logs in once with `login.sh`; the session
+(about 14 days, refreshed by use) is kept in the sync's browser profile.
+When it ends, the Dashboard shows "Sessão da Lightspeed expirou" and the
+sync posts `needsLogin`; run `login.sh` again.
+
+## What is read
+
+| Backoffice endpoint (`/api/insights-service/…`) | App |
+| --- | --- |
+| `sales_summary` (day, hour) | daily history `lsbDays`, hourly today/yesterday |
+| `sales/payment_methods` | payments by method |
+| `sales/reductions` | comps, discounts, voids, refunds, losses by reason |
+| `products/product_groups` | accounting groups |
+| `sales/account_profiles` | order profiles |
+| `sales/tax_types` | VAT by rate |
+| `sales/shifts/detailed` | sales by shift |
+| `items_by_day` | best sellers |
+| `day_of_week_multi_location`, `time_of_day_multi_location` | by weekday / hour |
+
+Periods: today (every run), week and month (15 min), year (30 min),
+yesterday (1 h), daily history since last year and configuration (6 h).
+Money is in cents.
+
+## Install (VPS)
+
+```sh
+sudo mkdir -p /opt/lightspeed-sync /var/lib/lightspeed-sync && sudo chmod 700 /var/lib/lightspeed-sync
+sudo cp sync.mjs login.sh /opt/lightspeed-sync/
+# reuse the Wine Monitor sync's Playwright 1.48.2
+sudo ln -sfn /opt/wine-monitor-sync/node_modules /opt/lightspeed-sync/node_modules
+sudo tee /etc/lightspeed-sync.env >/dev/null <<'ENV'
+LSB_POST_URL=https://<convex-site>/lightspeed-bo/sync
+LSB_TOKEN=<secret, same as Convex env LSB_TOKEN>
+LSB_COMPANY=vinomad
+LSB_BID=112355
+LSB_BLID=1930252792102914
+ENV
+sudo chmod 600 /etc/lightspeed-sync.env
+sudo cp lightspeed-sync.service lightspeed-sync.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo /opt/lightspeed-sync/login.sh      # a person logs in, then: login.sh stop
+sudo systemctl enable --now lightspeed-sync.timer
+```
+
+Dry run (writes the snapshot, posts nothing):
+`cd /opt/lightspeed-sync && sudo LSB_OUT=/tmp/snap.json LSB_FORCE=1 node sync.mjs`.
+Log: `journalctl -u lightspeed-sync -n 20`.

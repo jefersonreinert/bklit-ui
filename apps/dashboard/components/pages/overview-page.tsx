@@ -1,192 +1,895 @@
 "use client";
 
-import { useState } from "react";
+import {
+  Bar,
+  BarChart,
+  BarXAxis,
+  ChartTooltip,
+  Grid,
+} from "@bklitui/ui/charts";
+import { useMemo, useState } from "react";
 import { ChartCard } from "@/components/dashboard/chart-card";
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { dailySales, overviewStats } from "@/lib/data";
-import { brlFormatOptions } from "@/lib/format";
-import { Icon } from "@/lib/icons";
+import { api } from "@/convex/_generated/api";
+import { useCompany, usePosQuery } from "@/lib/pos/store";
 import { firstName, usePreferences } from "@/lib/preferences";
-import {
-  CustomerFunnel,
-  DailySalesChart,
-  dayGreeting,
-  GoalsRing,
-  LiveOrdersChart,
-  OccupancyGauge,
-  RecentOrdersList,
-  TopDishesChart,
-  TrafficHeatmap,
-} from "./overview-sections";
+import { cn } from "@/lib/utils";
+import { dayGreeting } from "./overview-sections";
 
-const channelItems = [
-  { value: "all", label: "Todos os canais" },
-  { value: "salao", label: "Salão" },
-  { value: "delivery", label: "Delivery" },
+/**
+ * Dashboard: the bar's real numbers from the Lightspeed K-Series Backoffice
+ * (services/lightspeed-sync → convex/lsbackoffice.ts, refreshed every 5
+ * minutes). Money arrives in cents.
+ */
+
+const PERIODS = [
+  { id: "today", label: "Hoje" },
+  { id: "yesterday", label: "Ontem" },
+  { id: "week", label: "Semana" },
+  { id: "month", label: "Mês" },
+  { id: "year", label: "Ano" },
+] as const;
+type Period = (typeof PERIODS)[number]["id"];
+
+const WEEKDAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+const MONTHS = [
+  "Jan",
+  "Fev",
+  "Mar",
+  "Abr",
+  "Mai",
+  "Jun",
+  "Jul",
+  "Ago",
+  "Set",
+  "Out",
+  "Nov",
+  "Dez",
 ];
 
-export function OverviewPage() {
-  const [period, setPeriod] = useState("30d");
+const SUM_KEYS = [
+  "gross",
+  "grossWithCovers",
+  "net",
+  "orders",
+  "covers",
+  "ordersNoCovers",
+  "comps",
+  "discounts",
+  "voids",
+  "refunds",
+  "losses",
+  "taxes",
+  "tips",
+  "surcharges",
+  "total",
+  "paid",
+] as const;
+type SumKey = (typeof SUM_KEYS)[number];
 
-  const series = period === "7d" ? dailySales.slice(-7) : dailySales;
+type Day = Record<SumKey, number> & {
+  day: string;
+  closed: boolean;
+  sodUnpaid: number;
+  eodUnpaid: number;
+  sodUnpaidChecks: number;
+  eodUnpaidChecks: number;
+  staffMinutes: number;
+};
+type Row = Record<string, unknown>;
+type Overview = {
+  sync: {
+    takenAt: number;
+    lastOk: number | null;
+    ok: boolean;
+    needsLogin: boolean;
+    error: string | null;
+    location: { name?: string; currency?: string; city?: string } | null;
+  };
+  range: { from: string; to: string } | null;
+  days: Day[];
+  prevDays: Day[];
+  reports: Record<string, { data: unknown; takenAt: number }>;
+  config: Record<string, unknown>;
+};
+type Money = {
+  fmt: (cents: number) => string;
+  short: (cents: number) => string;
+  options: {
+    style: "currency";
+    currency: string;
+    maximumFractionDigits: number;
+  };
+};
+
+function sum(days: Day[]) {
+  const t = Object.fromEntries(SUM_KEYS.map((k) => [k, 0])) as Record<
+    SumKey,
+    number
+  >;
+  for (const d of days) {
+    for (const k of SUM_KEYS) {
+      t[k] += d[k] ?? 0;
+    }
+  }
+  return t;
+}
+
+const n = (x: unknown) => Number(x) || 0;
+
+function useMoney(currency: string): Money {
+  return useMemo(() => {
+    const whole = new Intl.NumberFormat("pt-PT", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    });
+    const exact = new Intl.NumberFormat("pt-PT", {
+      style: "currency",
+      currency,
+    });
+    return {
+      fmt: (cents: number) => exact.format(cents / 100),
+      short: (cents: number) => whole.format(cents / 100),
+      options: { style: "currency", currency, maximumFractionDigits: 0 },
+    };
+  }, [currency]);
+}
+
+function pct(now: number, before: number) {
+  if (!before) {
+    return undefined;
+  }
+  return Math.round(((now - before) / before) * 1000) / 10;
+}
+
+function ago(ms: number) {
+  const m = Math.round((Date.now() - ms) / 60_000);
+  if (m < 1) {
+    return "agora";
+  }
+  if (m < 60) {
+    return `há ${m} min`;
+  }
+  const h = Math.round(m / 60);
+  return h < 24 ? `há ${h} h` : `há ${Math.round(h / 24)} d`;
+}
+
+const dayDate = (day: string) => new Date(`${day}T12:00:00`);
+const label = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+const rangeText = ({ from, to }: { from: string; to: string }) =>
+  from === to ? label(from) : `${label(from)} – ${label(to)}`;
+
+export function OverviewPage() {
   const profile = usePreferences();
+  const [period, setPeriod] = useState<Period>("today");
+  const appCompany = useCompany();
+  const companies = usePosQuery(api.lsbackoffice.companies, {}) as
+    | { company: string; name: string }[]
+    | null
+    | undefined;
+  const company =
+    companies?.find((c) => c.company === appCompany)?.company ??
+    companies?.[0]?.company ??
+    appCompany;
+  const data = usePosQuery(api.lsbackoffice.overview, { company, period }) as
+    | Overview
+    | null
+    | undefined;
+  const money = useMoney(data?.sync.location?.currency ?? "EUR");
 
   return (
     <div className="flex flex-col gap-4 md:gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
           <h2 className="font-semibold text-xl tracking-tight">
             {dayGreeting()}, {firstName(profile.name)} 👋
           </h2>
           <p className="text-muted-foreground text-sm">
-            Veja como o restaurante está performando.
+            {data?.sync.location?.name ? `${data.sync.location.name} · ` : ""}
+            Números da Lightspeed
+            {data?.range ? ` · ${rangeText(data.range)}` : ""}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Tabs onValueChange={(v) => setPeriod(String(v))} value={period}>
+        <div className="flex flex-wrap items-center gap-2">
+          {data ? <SyncBadge sync={data.sync} /> : null}
+          <Tabs onValueChange={(v) => setPeriod(v as Period)} value={period}>
             <TabsList>
-              <TabsTrigger value="7d">7 dias</TabsTrigger>
-              <TabsTrigger value="30d">30 dias</TabsTrigger>
+              {PERIODS.map((p) => (
+                <TabsTrigger key={p.id} value={p.id}>
+                  {p.label}
+                </TabsTrigger>
+              ))}
             </TabsList>
           </Tabs>
-          <Button variant="outline">
-            <Icon className="size-4" name="IconFileDownload" />
-            Exportar
-          </Button>
         </div>
       </div>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {data === undefined ? (
+        <p className="text-muted-foreground text-sm">Carregando…</p>
+      ) : data === null || !data.range ? (
+        <Card>
+          <CardContent className="py-8 text-center text-muted-foreground text-sm">
+            {data === null
+              ? "Ainda não há dados da Lightspeed para este bar, ou você não tem acesso aos relatórios."
+              : "Os relatórios deste período ainda estão sendo lidos da Lightspeed. Volte em alguns minutos."}
+          </CardContent>
+        </Card>
+      ) : (
+        <Body data={data} money={money} period={period} />
+      )}
+    </div>
+  );
+}
+
+function SyncBadge({ sync }: { sync: Overview["sync"] }) {
+  if (sync.needsLogin) {
+    return (
+      <Badge variant="destructive">
+        Sessão da Lightspeed expirou: entrar de novo
+      </Badge>
+    );
+  }
+  const stale = !sync.lastOk || Date.now() - sync.lastOk > 20 * 60_000;
+  return (
+    <Badge
+      className="gap-1.5"
+      title={sync.error ?? undefined}
+      variant="outline"
+    >
+      <span
+        className={cn(
+          "size-1.5 rounded-full",
+          stale ? "bg-amber-500" : "animate-pulse bg-success"
+        )}
+      />
+      {sync.lastOk ? `Atualizado ${ago(sync.lastOk)}` : "Sincronizando…"}
+    </Badge>
+  );
+}
+
+type Point = {
+  date: Date;
+  label: string;
+  gross: number;
+  net: number;
+  orders: number;
+  covers: number;
+};
+
+function chartSeries(data: Overview, period: Period): Point[] {
+  if (period === "today" || period === "yesterday") {
+    const hours = (data.reports.hours?.data as Row[] | undefined) ?? [];
+    return hours
+      .filter((h) => n(h.gross) || n(h.orders))
+      .map((h) => {
+        const date = new Date(String(h.at));
+        const hh = date.toLocaleTimeString("pt-PT", {
+          hour: "2-digit",
+          hour12: false,
+          timeZone: "Europe/Malta",
+        });
+        return {
+          date,
+          label: `${hh.slice(0, 2)}h`,
+          gross: n(h.gross) / 100,
+          net: n(h.net) / 100,
+          orders: n(h.orders),
+          covers: n(h.covers),
+        };
+      });
+  }
+  if (period === "year") {
+    return byMonth(data.days);
+  }
+  return data.days.map((d) => ({
+    date: dayDate(d.day),
+    label: label(d.day),
+    gross: d.gross / 100,
+    net: d.net / 100,
+    orders: d.orders,
+    covers: d.covers,
+  }));
+}
+
+function Body({
+  data,
+  money,
+  period,
+}: {
+  data: Overview;
+  money: Money;
+  period: Period;
+}) {
+  const t = sum(data.days);
+  const p = sum(data.prevDays);
+  const showTrend = period !== "today";
+  const lastDay = data.days.at(-1);
+  const firstDay = data.days[0];
+  const series = chartSeries(data, period);
+  const spark = series.length > 2 ? series : undefined;
+
+  const avgOrder = t.orders ? t.gross / t.orders : 0;
+  const avgCover = t.covers ? t.grossWithCovers / t.covers : 0;
+  const pAvgOrder = p.orders ? p.gross / p.orders : 0;
+  const pAvgCover = p.covers ? p.grossWithCovers / p.covers : 0;
+
+  return (
+    <>
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
-          dataKey="revenue"
-          formatOptions={brlFormatOptions}
+          dataKey="gross"
+          formatOptions={money.options}
           icon="IconCoins"
-          label="Faturamento no período"
-          series={series}
-          title="Faturamento"
-          trend={overviewStats.revenueTrend}
-          value={series.reduce((a, d) => a + d.revenue, 0)}
+          label="Com IVA, antes de descontos"
+          series={spark}
+          title="Vendas brutas"
+          trend={showTrend ? pct(t.gross, p.gross) : undefined}
+          value={t.gross / 100}
         />
         <KpiCard
           color="var(--kpi-2)"
-          dataKey="orders"
-          icon="IconReceiptBill"
-          label="Pedidos no período"
-          series={series}
-          title="Pedidos"
-          trend={overviewStats.ordersTrend}
-          value={series.reduce((a, d) => a + d.orders, 0)}
+          dataKey="net"
+          formatOptions={money.options}
+          icon="IconBank"
+          label="Sem IVA, descontos e cortesias"
+          series={spark}
+          title="Vendas líquidas"
+          trend={showTrend ? pct(t.net, p.net) : undefined}
+          value={t.net / 100}
         />
         <KpiCard
           color="var(--kpi-3)"
-          dataKey="ticket"
-          formatOptions={brlFormatOptions}
-          icon="IconMoneyHand"
-          label="Ticket médio"
-          series={series}
-          title="Ticket médio"
-          trend={overviewStats.ticketTrend}
-          value={overviewStats.ticket}
+          dataKey="orders"
+          icon="IconReceiptBill"
+          label={`${t.ordersNoCovers} sem cover`}
+          series={spark}
+          title="Pedidos"
+          trend={showTrend ? pct(t.orders, p.orders) : undefined}
+          value={t.orders}
         />
-        <ChartCard
-          action={<Badge variant="secondary">Hoje</Badge>}
-          className="gap-2"
-          title="Ocupação do salão"
-        >
-          <OccupancyGauge />
-        </ChartCard>
+        <KpiCard
+          dataKey="covers"
+          icon="IconUserGroup"
+          label="Pessoas atendidas"
+          series={spark}
+          title="Covers"
+          trend={showTrend ? pct(t.covers, p.covers) : undefined}
+          value={t.covers}
+        />
       </section>
 
-      <section className="grid gap-4 xl:grid-cols-3">
-        <ChartCard
-          action={
-            <Select defaultValue="all" items={channelItems}>
-              <SelectTrigger className="w-36" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos os canais</SelectItem>
-                <SelectItem value="salao">Salão</SelectItem>
-                <SelectItem value="delivery">Delivery</SelectItem>
-              </SelectContent>
-            </Select>
-          }
-          className="xl:col-span-2"
-          description="Pedidos (barras) e faturamento diário (linha)"
-          title="Vendas diárias"
-        >
-          <DailySalesChart series={series} />
-        </ChartCard>
-
-        <ChartCard
-          description="Progresso das metas de outubro (R$ mil)"
-          title="Metas do mês"
-        >
-          <GoalsRing />
-        </ChartCard>
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <MiniStat
+          hint="bruto por pedido"
+          title="Média por pedido"
+          trend={showTrend ? pct(avgOrder, pAvgOrder) : undefined}
+          value={money.fmt(avgOrder)}
+        />
+        <MiniStat
+          hint="bruto por cover"
+          title="Média por cover"
+          trend={showTrend ? pct(avgCover, pAvgCover) : undefined}
+          value={money.fmt(avgCover)}
+        />
+        <MiniStat
+          hint="impostos nas vendas"
+          title="IVA"
+          value={money.fmt(t.taxes)}
+        />
+        <MiniStat
+          hint={`${lastDay?.eodUnpaidChecks ?? 0} pedidos em aberto`}
+          title="Não liquidadas"
+          value={money.fmt(lastDay?.eodUnpaid ?? 0)}
+        />
       </section>
 
       <section className="grid gap-4 xl:grid-cols-3">
         <ChartCard
           className="xl:col-span-2"
-          description="Intensidade de clientes por dia nos últimos 6 meses"
-          title="Movimento do salão"
+          description={
+            period === "today" || period === "yesterday"
+              ? "Vendas brutas por hora"
+              : period === "year"
+                ? "Vendas brutas por mês"
+                : "Vendas brutas por dia"
+          }
+          title="Vendas"
         >
-          <TrafficHeatmap />
+          {series.length ? (
+            <BarChart aspectRatio="2 / 1" data={series} xDataKey="label">
+              <Grid horizontal />
+              <Bar dataKey="gross" fill="var(--chart-1)" lineCap={4} />
+              <BarXAxis maxLabels={7} />
+              <ChartTooltip
+                rows={(r) => [
+                  {
+                    color: "var(--chart-1)",
+                    label: "Brutas",
+                    value: money.fmt(n(r.gross) * 100),
+                  },
+                  {
+                    color: "var(--chart-3)",
+                    label: "Líquidas",
+                    value: money.fmt(n(r.net) * 100),
+                  },
+                  {
+                    color: "var(--chart-4)",
+                    label: "Pedidos",
+                    value: String(n(r.orders)),
+                  },
+                ]}
+                showCrosshair={false}
+              />
+            </BarChart>
+          ) : (
+            <Empty />
+          )}
         </ChartCard>
 
         <ChartCard
-          action={
-            <Badge className="gap-1.5" variant="outline">
-              <span className="size-1.5 animate-pulse rounded-full bg-success" />
-              Ao vivo
-            </Badge>
-          }
-          description="Pedidos por minuto (cozinha)"
-          title="Fluxo em tempo real"
+          description="Como no Resumo de vendas da Lightspeed"
+          title="Resumo de vendas"
         >
-          <LiveOrdersChart />
+          <Lines
+            rows={[
+              ["Vendas brutas", money.fmt(t.gross), true],
+              ["Cortesias", money.fmt(-t.comps)],
+              ["Descontos", money.fmt(-t.discounts)],
+              ["Vendas", money.fmt(t.gross - t.comps - t.discounts), true],
+              ["Impostos", money.fmt(-t.taxes)],
+              ["Vendas líquidas", money.fmt(t.net), true],
+              ["Reembolsos", money.fmt(t.refunds)],
+              ["Perdas", money.fmt(t.losses)],
+              ["Anulações (voids)", money.fmt(t.voids)],
+              ["Gorjetas recolhidas", money.fmt(t.tips)],
+              ["Taxas de serviço", money.fmt(t.surcharges)],
+              ["Não liquidadas no início", money.fmt(firstDay?.sodUnpaid ?? 0)],
+              ["Não liquidadas no fim", money.fmt(lastDay?.eodUnpaid ?? 0)],
+            ]}
+          />
         </ChartCard>
       </section>
 
       <section className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <ChartCard
-          description="Da visita no app à avaliação 5★"
-          title="Jornada do cliente"
+          description="Pedidos já fechados, por forma de pagamento"
+          title="Pagamentos"
         >
-          <CustomerFunnel />
+          <Bars
+            items={((data.reports.payments?.data as Row[] | null) ?? []).map(
+              (x) => ({
+                name: String(x.name || x.code || "—"),
+                value: n(x.total),
+                note: `${n(x.guest_checks)} pedidos`,
+              })
+            )}
+            money={money}
+          />
         </ChartCard>
-
         <ChartCard
-          description="Unidades vendidas no mês"
-          title="Pratos mais vendidos"
+          description="Grupos contabilísticos, pedidos já fechados"
+          title="Por grupo"
         >
-          <TopDishesChart />
+          <Bars
+            items={((data.reports.groups?.data as Row[] | null) ?? []).map(
+              (x) => ({
+                name: String(x.product_group_name || "—"),
+                value: n(x.gross_sales),
+                note: `líquido ${money.short(n(x.net_sales))}`,
+              })
+            )}
+            money={money}
+          />
         </ChartCard>
-
         <ChartCard
-          action={
-            <Button size="sm" variant="ghost">
-              Ver todos
-            </Button>
-          }
-          className="lg:col-span-2 xl:col-span-1"
-          description="Últimos pedidos registrados"
-          title="Pedidos recentes"
+          description="Por quantidade vendida no período"
+          title="Mais vendidos"
         >
-          <RecentOrdersList />
+          <TopItems
+            items={(data.reports.items?.data as Row[] | undefined) ?? []}
+            money={money}
+          />
         </ChartCard>
       </section>
+
+      <section className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <ChartCard
+          description="Cortesias, descontos e anulações por motivo"
+          title="Reduções"
+        >
+          <Reductions
+            data={data.reports.reductions?.data as Row | null | undefined}
+            money={money}
+          />
+        </ChartCard>
+        <ChartCard
+          description="Perfis de pedido, pedidos já fechados"
+          title="Perfis"
+        >
+          <Bars
+            items={((data.reports.profiles?.data as Row[] | null) ?? []).map(
+              (x) => ({
+                name: profileName(x, data.config.profiles),
+                value: n(x.gross_sales),
+                note: `${n(x.guest_checks)} pedidos · ${n(x.covers)} covers`,
+              })
+            )}
+            money={money}
+          />
+        </ChartCard>
+        <ChartCard
+          description="Imposto por taxa, pedidos já fechados"
+          title="IVA por taxa"
+        >
+          <Bars
+            items={((data.reports.taxes?.data as Row[] | null) ?? []).map(
+              (x) => ({
+                name: taxName(x, data.config.taxes),
+                value: n(x.total),
+                note: `${n(x.guest_checks)} pedidos`,
+              })
+            )}
+            money={money}
+          />
+        </ChartCard>
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <ChartCard
+          description="Média de vendas brutas por dia da semana"
+          title="Dia da semana"
+        >
+          <Bars
+            items={((data.reports.dow?.data as Row[] | undefined) ?? [])
+              .slice()
+              .sort((a, b) => n(a.day_of_week) - n(b.day_of_week))
+              .map((x) => ({
+                name: WEEKDAYS[n(x.day_of_week)] ?? "—",
+                value: n(x.trading_day_count)
+                  ? n(x.total_gross_sales) / n(x.trading_day_count)
+                  : 0,
+                note: `${n(x.total_transactions)} pedidos`,
+              }))}
+            money={money}
+            sorted={false}
+          />
+        </ChartCard>
+        <ChartCard
+          description="Vendas brutas somadas por hora do dia"
+          title="Por hora"
+        >
+          <Bars
+            items={byHour((data.reports.tod?.data as Row[] | undefined) ?? [])}
+            money={money}
+            sorted={false}
+          />
+        </ChartCard>
+        <ChartCard
+          description="Pedidos, vendas e média por turno"
+          title="Turnos"
+        >
+          <Shifts
+            data={data.reports.shifts?.data as Row | undefined}
+            money={money}
+          />
+        </ChartCard>
+      </section>
+    </>
+  );
+}
+
+function byMonth(days: Day[]): Point[] {
+  const m = new Map<string, Point>();
+  for (const d of days) {
+    const k = d.day.slice(0, 7);
+    const cur = m.get(k) ?? {
+      date: dayDate(`${k}-01`),
+      label: MONTHS[Number(k.slice(5, 7)) - 1] ?? k,
+      gross: 0,
+      net: 0,
+      orders: 0,
+      covers: 0,
+    };
+    cur.gross += d.gross / 100;
+    cur.net += d.net / 100;
+    cur.orders += d.orders;
+    cur.covers += d.covers;
+    m.set(k, cur);
+  }
+  return [...m.values()];
+}
+
+function byHour(rows: Row[]) {
+  const h = new Map<number, { value: number; orders: number }>();
+  for (const r of rows) {
+    const k = n(r.hour);
+    const cur = h.get(k) ?? { value: 0, orders: 0 };
+    cur.value += n(r.total_gross_sales);
+    cur.orders += n(r.total_guest_checks);
+    h.set(k, cur);
+  }
+  return [...h.entries()]
+    .filter(([, v]) => v.value > 0)
+    .sort((a, b) => a[0] - b[0])
+    .map(([k, v]) => ({
+      name: `${String(k % 24).padStart(2, "0")}h`,
+      value: v.value,
+      note: `${v.orders} pedidos`,
+    }));
+}
+
+function profileName(x: Row, config: unknown) {
+  if (x.id === "NONE") {
+    return "Sem perfil";
+  }
+  const c = (config as { id: number; name: string }[] | undefined)?.find(
+    (p) => String(p.id) === String(x.id)
+  );
+  return String(x.name || c?.name || x.id);
+}
+
+function taxName(x: Row, config: unknown) {
+  const c = (config as { id: number; code: string }[] | undefined)?.find(
+    (p) => String(p.id) === String(x.id)
+  );
+  const code = String(x.name || x.code || c?.code || x.id);
+  return code.replace(/^VAT(\d+)$/, "IVA $1%");
+}
+
+function MiniStat({
+  title,
+  value,
+  hint,
+  trend,
+}: {
+  title: string;
+  value: string;
+  hint: string;
+  trend?: number;
+}) {
+  return (
+    <Card className="gap-1 px-4 py-3">
+      <span className="text-muted-foreground text-xs">{title}</span>
+      <span className="font-semibold text-lg tabular-nums leading-tight">
+        {value}
+      </span>
+      <span className="flex flex-wrap items-center gap-x-1.5 text-muted-foreground text-xs">
+        {trend === undefined ? null : (
+          <span
+            className={cn(
+              "font-medium",
+              trend >= 0 ? "text-success" : "text-destructive"
+            )}
+          >
+            {trend >= 0 ? "+" : ""}
+            {trend}%
+          </span>
+        )}
+        {hint}
+      </span>
+    </Card>
+  );
+}
+
+function Lines({ rows }: { rows: [string, string, boolean?][] }) {
+  return (
+    <dl className="flex flex-col text-sm">
+      {rows.map(([k, v, strong]) => (
+        <div
+          className={cn(
+            "flex items-baseline justify-between gap-3 border-b py-1.5 last:border-b-0",
+            strong ? "font-medium" : "text-muted-foreground"
+          )}
+          key={k}
+        >
+          <dt>{k}</dt>
+          <dd className={cn("tabular-nums", strong && "text-foreground")}>
+            {v}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Empty() {
+  return (
+    <p className="py-6 text-center text-muted-foreground text-sm">
+      Sem movimento neste período.
+    </p>
+  );
+}
+
+function Bars({
+  items,
+  money,
+  sorted = true,
+}: {
+  items: { name: string; value: number; note?: string }[];
+  money: Money;
+  sorted?: boolean;
+}) {
+  const list = (
+    sorted ? [...items].sort((a, b) => b.value - a.value) : items
+  ).filter((i) => i.value !== 0);
+  if (!list.length) {
+    return <Empty />;
+  }
+  const total = list.reduce((a, i) => a + i.value, 0);
+  const max = Math.max(...list.map((i) => i.value));
+  return (
+    <ul className="flex flex-col gap-2.5">
+      {list.map((i) => (
+        <li className="flex flex-col gap-1" key={i.name}>
+          <div className="flex items-baseline justify-between gap-3 text-sm">
+            <span className="truncate">{i.name}</span>
+            <span className="shrink-0 tabular-nums">
+              {money.fmt(i.value)}
+              {sorted && total ? (
+                <span className="ml-1.5 text-muted-foreground text-xs">
+                  {Math.round((i.value / total) * 100)}%
+                </span>
+              ) : null}
+            </span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-chart-1"
+              style={{ width: `${max ? (i.value / max) * 100 : 0}%` }}
+            />
+          </div>
+          {i.note ? (
+            <span className="text-muted-foreground text-xs">{i.note}</span>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function TopItems({ items, money }: { items: Row[]; money: Money }) {
+  const list = [...items]
+    .sort((a, b) => n(b.total_sold) - n(a.total_sold))
+    .slice(0, 10);
+  if (!list.length) {
+    return <Empty />;
+  }
+  return (
+    <ol className="flex flex-col">
+      {list.map((i, k) => (
+        <li
+          className="flex items-center gap-3 border-b py-2 text-sm last:border-b-0"
+          key={String(i.item_id)}
+        >
+          <span className="w-5 shrink-0 text-muted-foreground tabular-nums">
+            {k + 1}
+          </span>
+          <span className="min-w-0 flex-1 truncate">{String(i.item_name)}</span>
+          <span className="shrink-0 text-muted-foreground tabular-nums">
+            {n(i.total_sold)}×
+          </span>
+          <span className="w-24 shrink-0 text-right tabular-nums">
+            {money.fmt(n(i.total_gross_sales))}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Reductions({
+  data,
+  money,
+}: {
+  data: Row | null | undefined;
+  money: Money;
+}) {
+  const groups: [string, string][] = [
+    ["comps", "Cortesias"],
+    ["discounts", "Descontos"],
+    ["voids", "Anulações"],
+    ["refunds", "Reembolsos"],
+    ["losses", "Perdas"],
+  ];
+  const blocks = groups
+    .map(([k, name]) => {
+      const g =
+        (data?.[k] as
+          | { items?: Row[]; total_reduction?: number }
+          | undefined) ?? {};
+      return { name, total: n(g.total_reduction), items: g.items ?? [] };
+    })
+    .filter((b) => b.total);
+  if (!blocks.length) {
+    return <Empty />;
+  }
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      {blocks.map((b) => (
+        <div key={b.name}>
+          <div className="flex justify-between font-medium">
+            <span>{b.name}</span>
+            <span className="tabular-nums">{money.fmt(b.total)}</span>
+          </div>
+          <ul className="mt-1 flex flex-col gap-0.5 text-muted-foreground">
+            {b.items.map((i) => {
+              const desc = String(i.description ?? "").trim();
+              const ref = String(i.reference ?? "").trim();
+              return (
+                <li
+                  className="flex justify-between gap-3"
+                  key={`${ref}-${desc}`}
+                >
+                  <span className="truncate">
+                    {ref && ref !== desc ? `${desc} · ${ref}` : desc}
+                  </span>
+                  <span className="shrink-0 tabular-nums">
+                    {money.fmt(n(i.total_reduction))}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Shifts({ data, money }: { data: Row | undefined; money: Money }) {
+  const rows = ((data?.items as Row[] | undefined) ?? [])
+    .flatMap((it) =>
+      ((it.totals as Row[] | undefined) ?? []).map((s) => ({
+        day: String(it.business_day_from ?? ""),
+        to: String(it.business_day_to ?? ""),
+        name: String(s.name || s.title || ""),
+        orders: n(s.guest_checks),
+        gross: n(s.gross_sales),
+        avg: n(s.gross_order_average),
+      }))
+    )
+    .filter((r) => r.orders || r.gross)
+    .reverse();
+  if (!rows.length) {
+    return <Empty />;
+  }
+  return (
+    <div className="max-h-80 overflow-auto">
+      <table className="w-full text-sm">
+        <thead className="text-muted-foreground text-xs">
+          <tr>
+            <th className="py-1 text-left font-normal">Turno</th>
+            <th className="py-1 text-right font-normal">Pedidos</th>
+            <th className="py-1 text-right font-normal">Vendas</th>
+            <th className="py-1 text-right font-normal">Média</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr className="border-t" key={`${r.day}-${r.to}-${r.name}`}>
+              <td className="py-1.5">
+                {r.day === r.to || !r.to
+                  ? label(r.day)
+                  : `${label(r.day)}–${label(r.to)}`}
+                {r.name ? (
+                  <span className="text-muted-foreground"> · {r.name}</span>
+                ) : null}
+              </td>
+              <td className="py-1.5 text-right tabular-nums">{r.orders}</td>
+              <td className="py-1.5 text-right tabular-nums">
+                {money.short(r.gross)}
+              </td>
+              <td className="py-1.5 text-right tabular-nums">
+                {money.fmt(r.avg)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
