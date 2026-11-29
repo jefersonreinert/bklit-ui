@@ -7,7 +7,7 @@
  * translated too when it is itself an interface text, e.g. "há {0} min").
  */
 
-type Template = { re: RegExp; key: string; slots: number[] };
+type Template = { re: RegExp; key: string; slots: number[]; fixed: number };
 
 const SLOT = /\{(\d+)\}/g;
 const WORD = /\p{L}{2,}/gu;
@@ -37,7 +37,13 @@ export class TemplateIndex {
       key.split(SLOT).forEach((part, i) => {
         pattern += i % 2 === 0 ? escape(part) : "(.+?)";
       });
-      const t: Template = { re: new RegExp(`${pattern}$`, "su"), key, slots };
+      const t: Template = {
+        re: new RegExp(`${pattern}$`, "su"),
+        key,
+        slots,
+        // Letters outside the slots: the more, the more specific
+        fixed: statics.join("").replace(/\s+/g, "").length,
+      };
       // File under its longest word: rare words keep buckets small
       const word = [...words].sort((a, b) => b.length - a.length)[0] as string;
       const list = this.byWord.get(word) ?? [];
@@ -57,12 +63,20 @@ export class TemplateIndex {
       return null;
     }
     const words = new Set(text.toLowerCase().match(WORD) ?? []);
+    // Every template that fits, most specific first ("Margem líquida {0}"
+    // before "Margem {0}")
+    const fits: { t: Template; m: RegExpExecArray }[] = [];
     for (const w of words) {
       for (const t of this.byWord.get(w) ?? []) {
         const m = t.re.exec(text);
-        if (!m) {
-          continue;
+        if (m) {
+          fits.push({ t, m });
         }
+      }
+    }
+    fits.sort((a, b) => b.t.fixed - a.t.fixed);
+    for (const { t, m } of fits) {
+      {
         const out = lookup(t.key);
         if (!out || out === t.key) {
           continue;
