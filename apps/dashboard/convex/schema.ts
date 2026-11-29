@@ -2097,7 +2097,9 @@ export default defineSchema({
     ml: v.number(),
     price: v.number(),
     discount: v.number(),
-  }).index("by_company_at", ["company", "at"]),
+  })
+    .index("by_company_at", ["company", "at"])
+    .index("by_card", ["company", "cardId", "at"]),
 
   /** Card top-ups and balance resets. */
   wmCredits: defineTable({
@@ -2112,7 +2114,8 @@ export default defineSchema({
     diff: v.number(),
   })
     .index("by_record", ["company", "record"])
-    .index("by_company_at", ["company", "at"]),
+    .index("by_company_at", ["company", "at"])
+    .index("by_card", ["company", "cardId", "at"]),
 
   /** Bottle changes and residue adjustments on the dispensers. */
   wmChanges: defineTable({

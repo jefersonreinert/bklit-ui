@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { FullPage } from "@/components/dashboard/full-page";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
@@ -428,11 +429,13 @@ function rangeOf(r: Range): { from: number; to?: number } {
   return { from: startOfDay(r === "7d" ? 6 : 29) };
 }
 
-function Sales() {
+function Sales({ onCard }: { onCard: (cardId: string) => void }) {
   const company = useCompany();
   const fmt = useMoney();
   const [range, setRange] = useState<Range>("today");
-  const [view, setView] = useState<"wines" | "machines" | "pours">("wines");
+  const [view, setView] = useState<"wines" | "machines" | "cards" | "pours">(
+    "wines"
+  );
   const args = useMemo(() => rangeOf(range), [range]);
   const rows = usePosQuery(api.winemonitor.sales, { company, ...args });
 
@@ -476,6 +479,38 @@ function Sales() {
     return [...m.entries()].sort((a, b) => b[1].total - a[1].total);
   }, [rows]);
 
+  const byCard = useMemo(() => {
+    const m = new Map<
+      string,
+      {
+        pours: number;
+        ml: number;
+        total: number;
+        last: number;
+        wines: Set<string>;
+      }
+    >();
+    for (const r of rows ?? []) {
+      if (!r.cardId) {
+        continue;
+      }
+      const e = m.get(r.cardId) ?? {
+        pours: 0,
+        ml: 0,
+        total: 0,
+        last: 0,
+        wines: new Set<string>(),
+      };
+      e.pours++;
+      e.ml += r.ml;
+      e.total += r.price;
+      e.last = Math.max(e.last, r.at);
+      e.wines.add(r.wine);
+      m.set(r.cardId, e);
+    }
+    return [...m.entries()].sort((a, b) => b[1].total - a[1].total);
+  }, [rows]);
+
   const total = (rows ?? []).reduce((s, r) => s + r.price, 0);
   const ml = (rows ?? []).reduce((s, r) => s + r.ml, 0);
 
@@ -487,6 +522,7 @@ function Sales() {
           items={[
             { id: "wines", label: "Por vinho" },
             { id: "machines", label: "Por máquina" },
+            { id: "cards", label: "Por cartão" },
             { id: "pours", label: "Doses" },
           ]}
           onChange={setView}
@@ -567,6 +603,55 @@ function Sales() {
               ))}
             </div>
           ) : null}
+          {rows?.length && view === "cards" ? (
+            <div className={cn(CARD, "overflow-x-auto p-0")}>
+              <table className="w-full text-sm">
+                <thead className="text-muted-foreground text-xs">
+                  <tr className="border-b text-left">
+                    <th className="px-4 py-2 font-medium">Cartão</th>
+                    <th className="px-2 py-2 font-medium">Vinhos</th>
+                    <th className="px-2 py-2 text-right font-medium">Doses</th>
+                    <th className="px-2 py-2 text-right font-medium">ml</th>
+                    <th className="px-2 py-2 font-medium">Último uso</th>
+                    <th className="px-4 py-2 text-right font-medium">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {byCard.map(([cardId, e]) => (
+                    <tr
+                      className="cursor-pointer border-b last:border-0 hover:bg-muted/40"
+                      key={cardId}
+                      onClick={() => onCard(cardId)}
+                    >
+                      <td className="px-4 py-2 font-mono text-xs">
+                        <button
+                          className="underline-offset-2 hover:underline"
+                          type="button"
+                        >
+                          {cardId}
+                        </button>
+                      </td>
+                      <td className="max-w-72 truncate px-2 py-2 text-muted-foreground text-xs">
+                        {[...e.wines].join(", ")}
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums">
+                        {e.pours}
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums">
+                        {n(e.ml)}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-2 text-muted-foreground">
+                        {dateText(e.last)}
+                      </td>
+                      <td className="px-4 py-2 text-right font-medium tabular-nums">
+                        {fmt(e.total)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
           {rows?.length && view === "pours" ? (
             <div className={cn(CARD, "overflow-x-auto p-0")}>
               <table className="w-full text-sm">
@@ -594,7 +679,17 @@ function Sales() {
                         {r.dispenser}
                       </td>
                       <td className="px-2 py-2 font-mono text-xs">
-                        {r.cardId ?? "—"}
+                        {r.cardId ? (
+                          <button
+                            className="underline-offset-2 hover:underline"
+                            onClick={() => onCard(r.cardId as string)}
+                            type="button"
+                          >
+                            {r.cardId}
+                          </button>
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td className="px-2 py-2 text-right tabular-nums">
                         {r.ml}
@@ -741,7 +836,7 @@ function matchesKind(c: Card, kind: CardFilter) {
   return c.kind === kind;
 }
 
-function Cards() {
+function Cards({ onCard }: { onCard: (cardId: string) => void }) {
   const company = useCompany();
   const data = usePosQuery(api.winemonitor.cards, { company }) as
     | { updatedAt: number; cards: Card[] }
@@ -830,10 +925,11 @@ function Cards() {
             {list.slice(0, 400).map((c) => (
               <tr
                 className={cn(
-                  "border-b last:border-0",
+                  "cursor-pointer border-b last:border-0 hover:bg-muted/40",
                   !c.valid && "opacity-50"
                 )}
                 key={c.cardId}
+                onClick={() => onCard(c.cardId)}
               >
                 <td className="px-4 py-2 font-mono text-xs">
                   {c.cardId}
@@ -964,10 +1060,246 @@ function Activity() {
   );
 }
 
+/* ------------------------------- card page ------------------------------ */
+
+const CARD_RANGES: { id: "7d" | "30d" | "90d" | "all"; label: string }[] = [
+  { id: "7d", label: "7 dias" },
+  { id: "30d", label: "30 dias" },
+  { id: "90d", label: "90 dias" },
+  { id: "all", label: "Tudo" },
+];
+const CARD_FROM = { "7d": 7, "30d": 30, "90d": 90, all: 0 } as const;
+
+/** One card: who it is, what it drank (by wine), and every pour and top-up. */
+function CardPage({
+  cardId,
+  onClose,
+}: {
+  cardId: string;
+  onClose: () => void;
+}) {
+  const company = useCompany();
+  const fmt = useMoney();
+  const [range, setRange] = useState<(typeof CARD_RANGES)[number]["id"]>("30d");
+  const from = useMemo(
+    () => (CARD_FROM[range] ? startOfDay(CARD_FROM[range] - 1) : 0),
+    [range]
+  );
+  const hist = usePosQuery(api.winemonitor.cardHistory, {
+    company,
+    cardId,
+    from,
+  });
+  const cards = usePosQuery(api.winemonitor.cards, { company }) as
+    | { updatedAt: number; cards: Card[] }
+    | null
+    | undefined;
+  const card = cards?.cards.find((c) => c.cardId === cardId);
+  const pours = useMemo(() => hist?.pours ?? [], [hist]);
+  const credits = useMemo(() => hist?.credits ?? [], [hist]);
+
+  const byWine = useMemo(() => {
+    const m = new Map<
+      string,
+      {
+        wine: string;
+        doses: Map<number, number>;
+        ml: number;
+        total: number;
+        last: number;
+      }
+    >();
+    for (const r of pours) {
+      const k = r.sku ?? r.wine;
+      const e = m.get(k) ?? {
+        wine: r.wine,
+        doses: new Map(),
+        ml: 0,
+        total: 0,
+        last: 0,
+      };
+      e.doses.set(r.ml, (e.doses.get(r.ml) ?? 0) + 1);
+      e.ml += r.ml;
+      e.total += r.price;
+      e.last = Math.max(e.last, r.at);
+      m.set(k, e);
+    }
+    return [...m.values()].sort((a, b) => b.total - a.total);
+  }, [pours]);
+
+  const timeline = useMemo(
+    () =>
+      [
+        ...pours.map((p) => ({ kind: "pour" as const, at: p.at, p })),
+        ...credits.map((c) => ({ kind: "credit" as const, at: c.at, c })),
+      ].sort((a, b) => b.at - a.at),
+    [pours, credits]
+  );
+
+  const spent = pours.reduce((s, r) => s + r.price, 0);
+  const ml = pours.reduce((s, r) => s + r.ml, 0);
+  const who =
+    [card?.firstName, card?.surname].filter(Boolean).join(" ") ||
+    card?.clientId ||
+    "";
+
+  return (
+    <FullPage
+      onClose={onClose}
+      open
+      subtitle={[
+        card ? (card.kind === "debit" ? "Débito" : "Pré-pago") : null,
+        who || null,
+        card?.label ?? null,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      title={`Cartão ${cardId}`}
+    >
+      <div className="mx-auto max-w-4xl space-y-4 p-4">
+        <Pills items={CARD_RANGES} onChange={setRange} value={range} />
+        {hist === undefined ? (
+          <Loading />
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Tile label="Gasto no período" value={fmt(spent)} />
+              <Tile
+                hint={`${n(ml / 1000)} L`}
+                label="Doses"
+                value={String(pours.length)}
+              />
+              <Tile
+                hint={card?.limit ? `limite ${fmt(card.limit)}` : undefined}
+                label="Saldo agora"
+                value={card ? fmt(card.balance) : "—"}
+              />
+              <Tile
+                hint={
+                  pours[0] && Date.now() - pours[0].at < 48 * 3_600_000
+                    ? dateText(pours[0].at)
+                    : undefined
+                }
+                label="Último uso"
+                value={pours[0] ? ago(pours[0].at) : "—"}
+              />
+            </div>
+
+            {pours.length ? (
+              <section className="space-y-2">
+                <p className="font-medium text-sm">Vinhos que consumiu</p>
+                <div className={cn(CARD, "overflow-x-auto p-0")}>
+                  <table className="w-full text-sm">
+                    <thead className="text-muted-foreground text-xs">
+                      <tr className="border-b text-left">
+                        <th className="px-4 py-2 font-medium">Vinho</th>
+                        <th className="px-2 py-2 font-medium">Doses</th>
+                        <th className="px-2 py-2 text-right font-medium">ml</th>
+                        <th className="px-2 py-2 font-medium">Última vez</th>
+                        <th className="px-4 py-2 text-right font-medium">
+                          Total
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {byWine.map((w) => (
+                        <tr className="border-b last:border-0" key={w.wine}>
+                          <td className="px-4 py-2">{w.wine}</td>
+                          <td className="px-2 py-2 text-muted-foreground text-xs">
+                            {[...w.doses.entries()]
+                              .sort((a, b) => a[0] - b[0])
+                              .map(([d, c]) => `${c}× ${d} ml`)
+                              .join(" · ")}
+                          </td>
+                          <td className="px-2 py-2 text-right tabular-nums">
+                            {n(w.ml)}
+                          </td>
+                          <td className="whitespace-nowrap px-2 py-2 text-muted-foreground">
+                            {dateText(w.last)}
+                          </td>
+                          <td className="px-4 py-2 text-right font-medium tabular-nums">
+                            {fmt(w.total)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            ) : (
+              <Empty text="Nenhuma dose deste cartão neste período." />
+            )}
+
+            {timeline.length ? (
+              <section className="space-y-2">
+                <p className="font-medium text-sm">Linha do tempo</p>
+                <ul className="divide-y rounded-2xl border bg-card">
+                  {timeline.slice(0, 600).map((e, i) =>
+                    e.kind === "pour" ? (
+                      <li
+                        className="flex items-center gap-3 px-4 py-2 text-sm"
+                        key={`p-${e.at}-${i}`}
+                      >
+                        <span className="w-28 shrink-0 text-muted-foreground text-xs tabular-nums">
+                          {dateText(e.at)}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {e.p.wine}
+                          <span className="ml-1.5 text-muted-foreground text-xs">
+                            {e.p.ml} ml · {e.p.dispenser}
+                          </span>
+                        </span>
+                        <span className="shrink-0 tabular-nums">
+                          {fmt(e.p.price)}
+                        </span>
+                      </li>
+                    ) : (
+                      <li
+                        className="flex items-center gap-3 bg-muted/30 px-4 py-2 text-sm"
+                        key={`c-${e.at}-${i}`}
+                      >
+                        <span className="w-28 shrink-0 text-muted-foreground text-xs tabular-nums">
+                          {dateText(e.at)}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                          {e.c.diff >= 0 ? "Recarga" : "Ajuste de saldo"}
+                          {e.c.source ? ` · ${e.c.source}` : ""}
+                        </span>
+                        <span
+                          className={cn(
+                            "shrink-0 font-medium tabular-nums",
+                            e.c.diff >= 0
+                              ? "text-emerald-600"
+                              : "text-destructive"
+                          )}
+                        >
+                          {e.c.diff >= 0 ? "+" : ""}
+                          {fmt(e.c.diff)}
+                        </span>
+                      </li>
+                    )
+                  )}
+                </ul>
+                {timeline.length > 600 ? (
+                  <p className="text-muted-foreground text-xs">
+                    Mostrando 600 de {timeline.length}. Escolha um período
+                    menor.
+                  </p>
+                ) : null}
+              </section>
+            ) : null}
+          </>
+        )}
+      </div>
+    </FullPage>
+  );
+}
+
 /* ---------------------------------- view -------------------------------- */
 
 export function WineMonitorView() {
   const [section, setSection] = useState<Section>("machines");
+  const [card, setCard] = useState<string | null>(null);
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4 md:p-6">
       <div className="flex flex-wrap items-center gap-3">
@@ -980,10 +1312,11 @@ export function WineMonitorView() {
         </p>
       </div>
       {section === "machines" ? <Machines /> : null}
-      {section === "sales" ? <Sales /> : null}
+      {section === "sales" ? <Sales onCard={setCard} /> : null}
       {section === "wines" ? <Wines /> : null}
-      {section === "cards" ? <Cards /> : null}
+      {section === "cards" ? <Cards onCard={setCard} /> : null}
       {section === "activity" ? <Activity /> : null}
+      {card ? <CardPage cardId={card} onClose={() => setCard(null)} /> : null}
     </div>
   );
 }
