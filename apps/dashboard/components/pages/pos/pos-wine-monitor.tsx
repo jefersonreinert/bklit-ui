@@ -11,6 +11,7 @@ import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
 import { money, useCompany, usePos, usePosQuery } from "@/lib/pos/store";
 import { cn } from "@/lib/utils";
+import { WmCardReader } from "./wm-card-reader";
 
 /**
  * Wine Monitor: a read-only mirror of the By The Glass dispensers' portal
@@ -78,13 +79,14 @@ interface Card {
   lastAt?: number;
 }
 
-type Section = "machines" | "sales" | "wines" | "cards" | "activity";
+type Section = "machines" | "sales" | "wines" | "cards" | "reader" | "activity";
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "machines", label: "Máquinas" },
   { id: "sales", label: "Vendas" },
   { id: "wines", label: "Vinhos" },
   { id: "cards", label: "Cartões" },
+  { id: "reader", label: "Leitor de cartões" },
   { id: "activity", label: "Atividade" },
 ];
 
@@ -1519,6 +1521,7 @@ export function WineMonitorView() {
       {section === "sales" ? <Sales onCard={setCard} /> : null}
       {section === "wines" ? <Wines /> : null}
       {section === "cards" ? <Cards onCard={setCard} /> : null}
+      {section === "reader" ? <WmCardReader onCard={setCard} /> : null}
       {section === "activity" ? <Activity /> : null}
       {card ? <CardPage cardId={card} onClose={() => setCard(null)} /> : null}
     </div>
