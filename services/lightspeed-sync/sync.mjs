@@ -68,7 +68,7 @@ const EVERY = {
 };
 const PERIODS = ["today", "week", "month", "year", "yesterday"];
 /** History days of report breakdowns read per run (5 GETs per day). */
-const DAY_REPORTS_PER_RUN = 15;
+const DAY_REPORTS_PER_RUN = 30;
 /** History days of product sales read per run (1–2 GETs per day). */
 const PRODUCT_DAYS_PER_RUN = 30;
 
@@ -313,7 +313,12 @@ async function syncBar(acc, get, t0) {
   }
 
   // Daily history: last 40 days each run, since last year every 6 h
-  if (due("history") || !state[key("productsBackfill")]) {
+  // The whole list of days while a history backfill is still going on
+  if (
+    due("history") ||
+    !state[key("productsBackfill")] ||
+    !state[key("dayReportsBackfill")]
+  ) {
     snap.days = await days(`${Number(today.slice(0, 4)) - 1}-01-01`, today);
     done.push("history");
   } else {
@@ -678,6 +683,10 @@ async function syncBar(acc, get, t0) {
     .slice(0, DAY_REPORTS_PER_RUN);
   for (const d of missing) {
     dayWant.add(d);
+  }
+  const allDays = snap.days.length > 45;
+  if (allDays && missing.length < DAY_REPORTS_PER_RUN) {
+    done.push("dayReportsBackfill");
   }
   const fetched = [];
   for (const day of [...dayWant].sort()) {
