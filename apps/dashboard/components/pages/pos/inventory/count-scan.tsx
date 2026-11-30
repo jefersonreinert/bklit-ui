@@ -14,7 +14,8 @@ import {
 } from "@/lib/inventory/bar-hours";
 import { sendPos, usePosQuery } from "@/lib/pos/store";
 import { cn } from "@/lib/utils";
-import { CARD, dateText, Stepper } from "./shared";
+import { BigStepper } from "./count-ui";
+import { CARD, dateText } from "./shared";
 
 /**
  * Add-ons of the count screen (convex/invscan.ts), on top of the count:
@@ -45,33 +46,35 @@ export function BarHoursStatus({ company }: { company: string }) {
   return (
     <div
       className={cn(
-        CARD,
-        "flex flex-wrap items-center justify-between gap-3 py-3",
-        s.open ? "border-amber-500/40" : "border-emerald-500/40"
+        "flex items-center gap-3 rounded-2xl border px-3 py-2",
+        s.open
+          ? "border-amber-500/40 bg-amber-500/5"
+          : "border-emerald-500/40 bg-emerald-500/5"
       )}
     >
-      <div className="flex items-center gap-3">
-        <span
-          className={cn(
-            "size-2.5 shrink-0 rounded-full",
-            s.open ? "bg-amber-500" : "bg-emerald-500"
-          )}
-        />
-        <div>
-          <p className="font-medium text-sm">
-            {s.open ? "Bar aberto" : "Bar fechado"} · {s.label}
-          </p>
-          <p className="text-muted-foreground text-xs">
-            {s.open
-              ? "Contar com o bar aberto pode dar diferença: as vendas continuam saindo do estoque."
-              : "Bom momento para contar: nada está sendo vendido."}
-            {data.configured
-              ? ""
-              : " (horário padrão 12:00–00:00, ajuste o do bar)"}
-          </p>
-        </div>
+      <span
+        className={cn(
+          "size-2.5 shrink-0 rounded-full",
+          s.open ? "bg-amber-500" : "bg-emerald-500"
+        )}
+      />
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium text-sm">
+          {s.open ? "Bar aberto" : "Bar fechado"} · {s.label}
+        </p>
+        <p className="truncate text-muted-foreground text-xs">
+          {s.open
+            ? "As vendas ainda saem do estoque."
+            : "Bom momento para contar."}
+          {data.configured ? "" : " Horário padrão: ajuste o do bar."}
+        </p>
       </div>
-      <Button onClick={() => setEditing(true)} size="sm" variant="outline">
+      <Button
+        className="shrink-0"
+        onClick={() => setEditing(true)}
+        size="sm"
+        variant="ghost"
+      >
         Horário
       </Button>
       {editing ? (
@@ -270,12 +273,20 @@ export function useBipar(
               área. O bipe repetido não somou nada. Quer adicionar mais?
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Stepper onChange={(v) => setExtra(Math.max(1, v))} value={extra} />
-            <Button disabled={busy} onClick={confirm}>
-              Adicionar +{extra}
+          <BigStepper
+            autoFocus
+            min={1}
+            onChange={setExtra}
+            onEnter={() => {
+              confirm().catch(() => null);
+            }}
+            value={extra}
+          />
+          <div className="flex gap-2">
+            <Button className="h-12 flex-1" disabled={busy} onClick={confirm}>
+              Adicionar +{extra} → {dup.full + extra}
             </Button>
-            <Button onClick={skip} variant="ghost">
+            <Button className="h-12" onClick={skip} variant="outline">
               Não somar
             </Button>
           </div>
