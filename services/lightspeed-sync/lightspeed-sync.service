@@ -8,5 +8,5 @@ Type=oneshot
 WorkingDirectory=/opt/lightspeed-sync
 EnvironmentFile=/etc/lightspeed-sync.env
 ExecStart=/usr/bin/node /opt/lightspeed-sync/sync.mjs
-TimeoutStartSec=290
+TimeoutStartSec=600
 Nice=10

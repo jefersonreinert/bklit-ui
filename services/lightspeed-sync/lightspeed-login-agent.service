@@ -1,0 +1,14 @@
+[Unit]
+Description=Lightspeed login agent ("Renovar login" on the Dashboard)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/lightspeed-sync
+EnvironmentFile=/etc/lightspeed-sync.env
+ExecStart=/usr/bin/node /opt/lightspeed-sync/login-agent.mjs
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

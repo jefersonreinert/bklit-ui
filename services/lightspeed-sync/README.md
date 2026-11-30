@@ -31,6 +31,19 @@ A bar with its own Lightspeed login gets its own profile, e.g.
 `sudo login.sh /var/lib/lightspeed-sync/the-brew`. The Dashboard then shows
 a bar picker and "Todos os bares" (side-by-side comparison).
 
+## "Renovar login" (Dashboard)
+
+The Lightspeed ID login lasts 14 days. The sync reports when it runs out
+(lsbSync.sessionExpiresAt); 4 days before, the Dashboard shows a warning
+with **Renovar login**. `login-agent.mjs` (service
+`lightspeed-login-agent`) polls Convex for those requests, copies the
+bar's profile without its Lightspeed cookies, opens the login there with
+`login.sh` (e-mail and password typed from the bar's `secrets` file), and
+posts the link + one-time screen password to the app. A person ticks the
+human check; when the new login cookie appears, the copy replaces the
+profile between sync runs and a sync starts. The sync never stops while
+this happens (it skips a profile only while a browser holds it).
+
 ## What is read
 
 | Backoffice endpoint (`/api/insights-service/…`) | App |
