@@ -29,6 +29,7 @@ import type * as ict from "../ict.js";
 import type * as inv from "../inv.js";
 import type * as inventory from "../inventory.js";
 import type * as invoices from "../invoices.js";
+import type * as invscan from "../invscan.js";
 import type * as jarvis from "../jarvis.js";
 import type * as journal from "../journal.js";
 import type * as lib from "../lib.js";
@@ -88,6 +89,7 @@ declare const fullApi: ApiFromModules<{
   inv: typeof inv;
   inventory: typeof inventory;
   invoices: typeof invoices;
+  invscan: typeof invscan;
   jarvis: typeof jarvis;
   journal: typeof journal;
   lib: typeof lib;

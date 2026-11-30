@@ -2404,6 +2404,53 @@ export default defineSchema({
     diffValue: v.optional(v.number()),
   }).index("by_company", ["company", "startedAt"]),
 
+  /**
+   * Opening hours of a business for stock counts (lib/inventory/bar-hours):
+   * the count screen shows whether the bar is open or closed now.
+   */
+  invBarHours: defineTable({
+    company: v.string(),
+    days: v.array(
+      v.object({ closed: v.boolean(), open: v.string(), close: v.string() })
+    ),
+    timeZone: v.string(),
+    updatedBy: v.string(),
+    updatedAt: v.number(),
+  }).index("by_company", ["company"]),
+
+  /**
+   * Every barcode scanned in "bipar" mode of a count (convex/invscan.ts):
+   * a log on top of the count. Clearing it never changes invCountLines.
+   */
+  invScanLog: defineTable({
+    company: v.string(),
+    countId: v.id("invCounts"),
+    code: v.string(),
+    itemId: v.optional(v.id("invItems")),
+    areaId: v.optional(v.id("invAreas")),
+    /**
+     * registered: first scan, counted 1; duplicate: already counted, nothing
+     * added; added: extra quantity the user confirmed; ignored: the user
+     * chose not to add; unknown: no item has this code.
+     */
+    kind: v.union(
+      v.literal("registered"),
+      v.literal("duplicate"),
+      v.literal("added"),
+      v.literal("ignored"),
+      v.literal("unknown")
+    ),
+    extra: v.optional(v.number()),
+    /** Full containers on the line after this scan. */
+    fullAfter: v.optional(v.number()),
+    /** The bar was open (by its hours) when scanned. */
+    barOpen: v.optional(v.boolean()),
+    userName: v.string(),
+    at: v.number(),
+  })
+    .index("by_count", ["countId", "at"])
+    .index("by_count_code", ["countId", "code", "at"]),
+
   /** One counted item in one area of a count (saved as it is typed). */
   invCountLines: defineTable({
     countId: v.id("invCounts"),
