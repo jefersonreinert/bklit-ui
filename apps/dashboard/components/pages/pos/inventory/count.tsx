@@ -8,6 +8,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Icon } from "@/lib/icons";
+import { addToCounted, nothingAdded } from "@/lib/inventory/count-add";
 import {
   contentOfWeight,
   countedQty,
@@ -361,6 +362,115 @@ function CountRunner({
   );
 }
 
+function containerWord(item: InvItem, n: number) {
+  if (item.unit === "un") {
+    return "un";
+  }
+  return n === 1 ? item.container : `${item.container}s`;
+}
+
+function fullLabel(item: InvItem, adding: boolean) {
+  const what = item.unit === "un" ? "Unidades" : `${item.container}s cheias`;
+  if (adding) {
+    return `${what} a mais (achadas agora)`;
+  }
+  return item.unit === "un" ? what : `${what} e fechadas`;
+}
+
+function saveLabel(
+  add: { full: number; after: number; word: (n: number) => string } | null,
+  total: string
+) {
+  if (add) {
+    return `Adicionar +${add.full} → ${add.after} ${add.word(add.after)}`;
+  }
+  return total ? `Salvar · ${total}` : "Salvar";
+}
+
+/** What was counted before, and the switch between adding and fixing. */
+function CountedBefore({
+  item,
+  line,
+  adding,
+  onSwitch,
+}: {
+  item: InvItem;
+  line: Line;
+  adding: boolean;
+  onSwitch: () => void;
+}) {
+  const open = line.weights.length;
+  return (
+    <div className={cn(CARD, "space-y-1 py-3")}>
+      <p className="text-sm">
+        Já contado:{" "}
+        <span className="font-semibold">
+          {line.full} {containerWord(item, line.full)}
+        </span>
+        {open ? ` + ${open} aberta${open === 1 ? "" : "s"}` : ""}{" "}
+        <span className="text-muted-foreground">
+          ({qtyText(line.qty, item)}) por {line.userName}
+        </span>
+      </p>
+      <button
+        className="text-muted-foreground text-xs underline underline-offset-2"
+        onClick={onSwitch}
+        type="button"
+      >
+        {adding
+          ? "Corrigir o total em vez de adicionar"
+          : "Voltar a só adicionar"}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Inputs of the item sheet. Already counted: they start empty and what is
+ * typed is added on top ("Adicionar"); switchMode(false) edits the whole
+ * line instead ("Corrigir o total").
+ */
+function useCountForm(item: InvItem, line: Line | undefined) {
+  const start = (add: boolean) => ({
+    full: add ? 0 : (line?.full ?? 0),
+    weights: add ? [] : (line?.weights ?? []),
+    loose: add ? undefined : line?.loose || undefined,
+  });
+  const [adding, setAdding] = useState(Boolean(line));
+  const first = start(Boolean(line));
+  const [full, setFull] = useState(first.full);
+  const [weights, setWeights] = useState<number[]>(first.weights);
+  const [loose, setLoose] = useState<number | undefined>(first.loose);
+  const typed = { full, weights, loose: loose ?? 0 };
+  const parts = adding && line ? addToCounted(line, typed) : typed;
+  let total: { qty: number; estimated: boolean } | null = null;
+  try {
+    total = countedQty(parts, item);
+  } catch {
+    total = null;
+  }
+  const switchMode = (add: boolean) => {
+    const v = start(add);
+    setAdding(add);
+    setFull(v.full);
+    setWeights(v.weights);
+    setLoose(v.loose);
+  };
+  return {
+    adding,
+    full,
+    setFull,
+    weights,
+    setWeights,
+    loose,
+    setLoose,
+    typed,
+    parts,
+    total,
+    switchMode,
+  };
+}
+
 function CountSheet({
   item,
   line,
@@ -376,22 +486,24 @@ function CountSheet({
   areaName: string | undefined;
   onClose: () => void;
 }) {
-  const [full, setFull] = useState(line?.full ?? 0);
-  const [weights, setWeights] = useState<number[]>(line?.weights ?? []);
+  const {
+    adding,
+    full,
+    setFull,
+    weights,
+    setWeights,
+    loose,
+    setLoose,
+    typed,
+    parts,
+    total,
+    switchMode,
+  } = useCountForm(item, line);
   const [weight, setWeight] = useState<number | undefined>(undefined);
-  const [loose, setLoose] = useState<number | undefined>(
-    line?.loose || undefined
-  );
   const [busy, setBusy] = useState(false);
   const weighable = item.unit !== "un";
   const profiled = Boolean(item.emptyG);
-
-  let total: { qty: number; estimated: boolean } | null = null;
-  try {
-    total = countedQty({ full, weights, loose: loose ?? 0 }, item);
-  } catch {
-    total = null;
-  }
+  const word = (n: number) => containerWord(item, n);
 
   const addWeight = () => {
     if (weight !== undefined && weight > 0) {
@@ -405,9 +517,9 @@ function CountSheet({
       countId,
       itemId: item._id,
       areaId,
-      full,
-      weights,
-      loose: loose ?? 0,
+      full: parts.full,
+      weights: parts.weights,
+      loose: parts.loose,
     });
     setBusy(false);
     if (r) {
@@ -432,8 +544,15 @@ function CountSheet({
               Limpar
             </Button>
           ) : null}
-          <Button className="flex-1" disabled={busy || !total} onClick={save}>
-            Salvar {total ? `· ${qtyText(total.qty, item)}` : ""}
+          <Button
+            className="flex-1"
+            disabled={busy || !total || (adding && nothingAdded(typed))}
+            onClick={save}
+          >
+            {saveLabel(
+              adding && line ? { full, after: parts.full, word } : null,
+              total ? qtyText(total.qty, item) : ""
+            )}
           </Button>
         </div>
       }
@@ -443,13 +562,15 @@ function CountSheet({
       title={item.name}
     >
       <div className="mx-auto max-w-md space-y-5 p-4">
-        <Field
-          label={
-            item.unit === "un"
-              ? "Unidades"
-              : `${item.container}s cheias e fechadas`
-          }
-        >
+        {line ? (
+          <CountedBefore
+            adding={adding}
+            item={item}
+            line={line}
+            onSwitch={() => switchMode(!adding)}
+          />
+        ) : null}
+        <Field label={fullLabel(item, adding)}>
           <Stepper onChange={setFull} value={full} />
         </Field>
 
