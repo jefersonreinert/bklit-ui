@@ -47,6 +47,8 @@ a bar picker and "Todos os bares" (side-by-side comparison).
 | `sales/shifts/detailed` + `server_group_ids`, `server_details` | sales per employee (Staff performance) |
 | `/api/tempo/v1/metrics/overview` (today, yesterday) | table turn time, time between guests, delays, emptiest tables |
 
+History arrives in batches (product days 30 per run, report days 15 per run) and each snapshot is posted in small parts, since a Convex mutation has about 1 s of work.
+
 Periods: today (every run), week and month (15 min), year (30 min),
 yesterday (1 h), daily history since last year and configuration (6 h).
 Money is in cents.
@@ -62,7 +64,7 @@ sudo tee /etc/lightspeed-sync.env >/dev/null <<'ENV'
 LSB_POST_URL=https://<convex-site>/lightspeed-bo/sync
 LSB_TOKEN=<secret, same as Convex env LSB_TOKEN>
 # one entry per bar; bars on the same Lightspeed login share a profile
-LSB_ACCOUNTS=[{"company":"vinomad","bid":"112355","blid":"1930252792102914","profile":"/var/lib/lightspeed-sync/profile"}]
+LSB_ACCOUNTS='[{"company":"vinomad","bid":"112355","blid":"1930252792102914","profile":"/var/lib/lightspeed-sync/profile"},{"company":"the-brew","bid":"13182","blid":"226473625518082","profile":"/var/lib/lightspeed-sync/the-brew"}]' 
 ENV
 sudo chmod 600 /etc/lightspeed-sync.env
 sudo cp lightspeed-sync.service lightspeed-sync.timer /etc/systemd/system/
