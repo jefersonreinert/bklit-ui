@@ -39,6 +39,7 @@ import { useCompany, usePosQuery } from "@/lib/pos/store";
 import { cn } from "@/lib/utils";
 import { LightspeedLogin } from "./lightspeed-login";
 import { ProductSales } from "./overview-products";
+import { GoogleReviews } from "./overview-reviews";
 
 /**
  * Dashboard: the bar's real numbers from the Lightspeed K-Series Backoffice
@@ -850,6 +851,9 @@ function Body({
           As variações de Ontem comparam com o mesmo dia da semana passada.
         </p>
       ) : null}
+      <GoogleReviews
+        bars={[{ company, name: data.sync.location?.name ?? company }]}
+      />
     </>
   );
 }
@@ -1311,6 +1315,9 @@ function AllBars({
           />
         </ChartCard>
       </section>
+      <GoogleReviews
+        bars={bars.map((b) => ({ company: b.company, name: b.name }))}
+      />
     </>
   );
 }
