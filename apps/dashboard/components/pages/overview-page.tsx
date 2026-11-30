@@ -31,17 +31,14 @@ import {
   PRESETS,
   type Preset,
   monthName,
-  rangeLabel,
   rangeOf,
   stepRange,
   weekdayName,
 } from "@/lib/lightspeed/ranges";
 import { useCompany, usePosQuery } from "@/lib/pos/store";
-import { firstName, usePreferences } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
 import { LightspeedLogin } from "./lightspeed-login";
 import { ProductSales } from "./overview-products";
-import { dayGreeting } from "./overview-sections";
 
 /**
  * Dashboard: the bar's real numbers from the Lightspeed K-Series Backoffice
@@ -178,7 +175,6 @@ const rangeText = ({ from, to }: { from: string; to: string }) =>
   from === to ? label(from) : `${label(from)} – ${label(to)}`;
 
 export function OverviewPage() {
-  const profile = usePreferences();
   const [preset, setPreset] = useState<Preset>("today");
   const [custom, setCustom] = useState<DayRange | null>(null);
   const today = businessToday();
@@ -239,15 +235,24 @@ export function OverviewPage() {
 
   return (
     <div className="flex flex-col gap-4 md:gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="font-semibold text-xl tracking-tight">
-            {dayGreeting()}, {firstName(profile.name)} 👋
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            Números da Lightspeed · {rangeLabel(range)}
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <BarLogos
+          bars={
+            all
+              ? (companies ?? []).map((c) => ({
+                  company: c.company,
+                  name: c.name,
+                }))
+              : [
+                  {
+                    company,
+                    name:
+                      companies?.find((c) => c.company === company)?.name ??
+                      company,
+                  },
+                ]
+          }
+        />
         <div className="flex flex-wrap items-center gap-2">
           {data && !all ? <SyncBadge sync={data.sync} /> : null}
           {barItems.length ? (
@@ -256,13 +261,24 @@ export function OverviewPage() {
               onValueChange={(v) => setPicked(String(v))}
               value={all ? ALL : company}
             >
-              <SelectTrigger className="min-w-36" size="sm">
-                <SelectValue />
+              <SelectTrigger className="min-w-44" size="sm">
+                <BarOption
+                  company={all ? ALL : company}
+                  companies={(companies ?? []).map((c) => c.company)}
+                  label={
+                    barItems.find((b) => b.value === (all ? ALL : company))
+                      ?.label ?? company
+                  }
+                />
               </SelectTrigger>
               <SelectContent>
                 {barItems.map((b) => (
                   <SelectItem key={b.value} value={b.value}>
-                    {b.label}
+                    <BarOption
+                      company={b.value}
+                      companies={(companies ?? []).map((c) => c.company)}
+                      label={b.label}
+                    />
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -1523,5 +1539,110 @@ function Service({ data }: { data: Tempo | null | undefined }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/* --------------------------------- logos --------------------------------- */
+
+/** Bars with a logo in /public/brands (VINOMAD also has a dark-theme one). */
+const BAR_LOGOS: Record<
+  string,
+  { light: string; dark?: string; wide?: boolean }
+> = {
+  vinomad: { light: "/brands/vinomad.png", dark: "/brands/vinomad-dark.png" },
+  "the-brew": { light: "/brands/the-brew.png" },
+  "ribs-house": { light: "/brands/ribs-house.png", wide: true },
+};
+
+/** A bar's logo following the theme (falls back to its name). */
+function BarLogo({
+  company,
+  name,
+  className,
+}: {
+  company: string;
+  name: string;
+  className?: string;
+}) {
+  const logo = BAR_LOGOS[company];
+  if (!logo) {
+    return (
+      <span className={cn("font-semibold tracking-tight", className)}>
+        {name}
+      </span>
+    );
+  }
+  return (
+    <>
+      {/* biome-ignore lint/performance/noImgElement: small static brand logo */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        alt={name}
+        className={cn(
+          "w-auto object-contain",
+          logo.dark && "dark:hidden",
+          className
+        )}
+        src={`${BASE}${logo.light}`}
+      />
+      {logo.dark ? (
+        // biome-ignore lint/performance/noImgElement: small static brand logo
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          alt={name}
+          className={cn("hidden w-auto object-contain dark:block", className)}
+          src={`${BASE}${logo.dark}`}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** Dashboard header: the bar's logo, or every bar's logo for "Todos os bares". */
+function BarLogos({ bars }: { bars: { company: string; name: string }[] }) {
+  return (
+    // pl-14 on phones: clear of the floating menu button (top left)
+    <div className="flex min-w-0 flex-wrap items-center gap-4 pl-14 sm:gap-6 md:pl-0">
+      {bars.map((b) => (
+        <BarLogo
+          className={cn(
+            bars.length > 1 ? "h-12 sm:h-14" : "h-16 sm:h-20",
+            BAR_LOGOS[b.company]?.wide &&
+              (bars.length > 1 ? "max-w-[150px]" : "max-w-[220px]")
+          )}
+          company={b.company}
+          key={b.company}
+          name={b.name}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** One entry of the bar picker: small logo(s) and the name. */
+function BarOption({
+  company,
+  companies,
+  label,
+}: {
+  company: string;
+  companies: string[];
+  label: string;
+}) {
+  const list = company === ALL ? companies : [company];
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="flex shrink-0 items-center -space-x-1">
+        {list.map((c) => (
+          <span
+            className="flex size-6 items-center justify-center overflow-hidden rounded-full bg-background ring-1 ring-border"
+            key={c}
+          >
+            <BarLogo className="max-h-5 max-w-5" company={c} name="" />
+          </span>
+        ))}
+      </span>
+      <span className="truncate">{label}</span>
+    </span>
   );
 }
