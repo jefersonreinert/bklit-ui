@@ -3,13 +3,14 @@
 import { pdfKit, VENUES } from "@/lib/ops/sheet-pdf";
 import { type ContractFields, textBlocks } from "./contract";
 
-/** Letterhead footer of each bar (from its printed stationery). */
-const FOOTER: Record<string, string[]> = {
-  "the-brew": [
-    "(356) 2703 0398  |  ENJOY@THEBREW.COM.MT",
-    "WWW.THEBREW.COM.MT  |  @THEBREWMALTA",
-  ],
-};
+/** Footer lines of a bar's letterhead (its contacts, or the employer). */
+export function letterheadFooter(company: string, fields: ContractFields) {
+  return (
+    VENUES[company]?.footer ?? [
+      `${fields.employer.name.toUpperCase()}  |  ${fields.employer.regNo}`,
+    ]
+  );
+}
 
 /** What the PDF needs from a stored contract. */
 export interface ContractPdfInput {
@@ -47,9 +48,7 @@ export async function contractPdf(c: ContractPdfInput) {
   const venue = VENUES[company];
   const logo = venue?.logo ? await pdfKit.image(venue.logo) : null;
   const accent = pdfKit.rgb(venue?.accent ?? "#444444");
-  const footer = FOOTER[company] ?? [
-    `${c.fields.employer.name.toUpperCase()}  |  ${c.fields.employer.regNo}`,
-  ];
+  const footer = letterheadFooter(company, c.fields);
   const top = logo ? 42 : margin;
   const bottom = 297 - (venue ? 26 : margin);
   const letterhead = () => {

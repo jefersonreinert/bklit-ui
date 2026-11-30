@@ -27,6 +27,8 @@ export interface Venue {
   tagline?: string;
   /** Legal employer (handbook). */
   legal?: string;
+  /** Letterhead footer lines (contacts), as on the bar's stationery. */
+  footer?: string[];
 }
 
 export const VENUES: Record<string, Venue> = {
@@ -36,6 +38,10 @@ export const VENUES: Record<string, Venue> = {
     accent: "#e30613",
     tagline: "Grill & Brewery · Sliema",
     legal: "Tolok (Malta) Limited",
+    footer: [
+      "(356) 2703 0398  |  ENJOY@THEBREW.COM.MT",
+      "WWW.THEBREW.COM.MT  |  @THEBREWMALTA",
+    ],
   },
   "ribs-house": {
     name: "Ribs House by The Brew",
