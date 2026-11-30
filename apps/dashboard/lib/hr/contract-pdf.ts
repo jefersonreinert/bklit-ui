@@ -1,10 +1,21 @@
 "use client";
 
+import { pdfKit, VENUES } from "@/lib/ops/sheet-pdf";
 import { type ContractFields, textBlocks } from "./contract";
+
+/** Letterhead footer of each bar (from its printed stationery). */
+const FOOTER: Record<string, string[]> = {
+  "the-brew": [
+    "(356) 2703 0398  |  ENJOY@THEBREW.COM.MT",
+    "WWW.THEBREW.COM.MT  |  @THEBREWMALTA",
+  ],
+};
 
 /** What the PDF needs from a stored contract. */
 export interface ContractPdfInput {
   fields: ContractFields;
+  /** Bar of the contract (letterhead); falls back to fields.company. */
+  company?: string | null;
   /** The frozen text that was signed. */
   text: string;
   hash: string;
@@ -30,11 +41,41 @@ export async function contractPdf(c: ContractPdfInput) {
   const doc = textBlocks(c.text);
   const margin = 20;
   const width = 210 - margin * 2;
-  let y = margin;
+
+  // Letterhead: the bar's logo on top and its contacts at the bottom
+  const company = c.company ?? c.fields.company ?? "";
+  const venue = VENUES[company];
+  const logo = venue?.logo ? await pdfKit.image(venue.logo) : null;
+  const accent = pdfKit.rgb(venue?.accent ?? "#444444");
+  const footer = FOOTER[company] ?? [
+    `${c.fields.employer.name.toUpperCase()}  |  ${c.fields.employer.regNo}`,
+  ];
+  const top = logo ? 42 : margin;
+  const bottom = 297 - (venue ? 26 : margin);
+  const letterhead = () => {
+    if (logo) {
+      pdfKit.drawFit(pdf, logo, 85, 10, 40, 24);
+    }
+    if (venue) {
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(8.5);
+      pdf.setTextColor(...pdfKit.tint(accent, 0.25));
+      footer.forEach((l, i) => {
+        pdf.text(l, 105, 282 + i * 5, { align: "center", charSpace: 0.6 });
+      });
+      pdf.setTextColor(0, 0, 0);
+    }
+  };
+  const newPage = () => {
+    pdf.addPage();
+    letterhead();
+    y = top;
+  };
+  letterhead();
+  let y = top;
   const space = (h: number) => {
-    if (y + h > 297 - margin) {
-      pdf.addPage();
-      y = margin;
+    if (y + h > bottom) {
+      newPage();
     }
   };
   const para = (text: string, size = 10, bold = false, gap = 2) => {
@@ -51,9 +92,15 @@ export async function contractPdf(c: ContractPdfInput) {
   pdf.setFont("times", "bold");
   pdf.setFontSize(14);
   pdf.text(doc.title, 105, y, { align: "center" });
+  const tw = pdf.getTextWidth(doc.title);
+  pdf.setLineWidth(0.3);
+  pdf.line(105 - tw / 2, y + 1.2, 105 + tw / 2, y + 1.2);
   y += 10;
   for (const l of doc.lines) {
-    if (l.heading) {
+    if (l.heading && l.text.startsWith("APPENDIX ")) {
+      newPage();
+      para(l.text, 12, true, 3);
+    } else if (l.heading) {
       y += 2;
       para(l.text, 11, true, 1);
     } else {
@@ -89,8 +136,7 @@ export async function contractPdf(c: ContractPdfInput) {
   ]);
 
   // Audit trail
-  pdf.addPage();
-  y = margin;
+  newPage();
   para("Electronic signature record", 13, true, 4);
   para(
     "This contract was signed electronically. The text was fixed when the contract was created; its SHA-256 fingerprint below changes if a single character is altered."

@@ -1266,7 +1266,10 @@ export default defineSchema({
    * employee signs through a secret link (token).
    */
   hrContracts: defineTable({
-    userId: v.id("posUsers"),
+    /** Employee in the HR module; absent for contracts typed in Operations. */
+    userId: v.optional(v.id("posUsers")),
+    /** Bar the contract was made for (Operations → Contratos). */
+    company: v.optional(v.string()),
     status: v.union(
       v.literal("draft"),
       v.literal("sent"),
@@ -1289,6 +1292,7 @@ export default defineSchema({
     voidedAt: v.optional(v.number()),
   })
     .index("by_user", ["userId"])
+    .index("by_company", ["company"])
     .index("by_token", ["token"]),
 
   /** Employee documents (lib/hr/malta-documents.ts kinds); files in storage. */

@@ -21,6 +21,7 @@ import { blankSheetPdf, fillingPdf, kitPdf, VENUES } from "@/lib/ops/sheet-pdf";
 import { FREQUENCY_LABEL, type Frequency } from "@/lib/ops/templates";
 import { cn } from "@/lib/utils";
 import { Notice, TelegramProvider } from "../telegram/telegram-shared";
+import { ContractsTab } from "./ops-contracts";
 
 /**
  * Operations: per venue, departments, cleaning and closing checklists
@@ -54,7 +55,7 @@ export function OpsPage() {
   );
 }
 
-type Tab = "forms" | "history" | "docs" | "depts";
+type Tab = "forms" | "history" | "docs" | "depts" | "contracts";
 
 function Ops() {
   const [company, setCompany] = useState<string>("the-brew");
@@ -68,8 +69,9 @@ function Ops() {
       <div>
         <h2 className="font-semibold text-xl">Operations</h2>
         <p className="text-muted-foreground text-sm">
-          Checklists de limpeza e fechamento, departamentos e documentos de cada
-          bar. Preencha no app ou imprima em PDF com o logo do bar.
+          Checklists de limpeza e fechamento, departamentos, documentos e
+          contratos de trabalho de cada bar. Preencha no app ou imprima em PDF
+          com o logo do bar.
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -95,6 +97,7 @@ function Ops() {
           <TabsTrigger value="history">Histórico</TabsTrigger>
           <TabsTrigger value="docs">Documentos</TabsTrigger>
           <TabsTrigger value="depts">Departamentos</TabsTrigger>
+          <TabsTrigger value="contracts">Contratos</TabsTrigger>
         </TabsList>
       </Tabs>
       {data === undefined ? (
@@ -107,6 +110,7 @@ function Ops() {
           ) : null}
           {tab === "docs" ? <DocsTab company={company} data={data} /> : null}
           {tab === "depts" ? <DeptsTab company={company} data={data} /> : null}
+          {tab === "contracts" ? <ContractsTab company={company} /> : null}
         </>
       )}
     </div>

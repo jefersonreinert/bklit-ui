@@ -21,9 +21,9 @@ const KEY = "main";
 export const DEFAULT_SETTINGS = {
   employerName: "Tolok (Malta) Limited",
   regNo: "C 72800",
-  employerAddress: "74, The Brew, The Strand, Sliema, Malta",
-  signatory: "",
-  signatoryTitle: "",
+  employerAddress: "The Brew, 74, The Strand, Sliema, Malta",
+  signatory: "Dmytro Tolok",
+  signatoryTitle: "Director",
   ...DEFAULT_PAY,
   probationMonths: 6,
 };
