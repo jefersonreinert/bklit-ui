@@ -69,6 +69,8 @@ const EVERY = {
 const PERIODS = ["today", "week", "month", "year", "yesterday"];
 /** History days of report breakdowns read per run (5 GETs per day). */
 const DAY_REPORTS_PER_RUN = 15;
+/** History days of product sales read per run (1–2 GETs per day). */
+const PRODUCT_DAYS_PER_RUN = 30;
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
@@ -607,21 +609,30 @@ async function syncBar(acc, get, t0) {
       want.add(addDays(today, -i));
     }
   }
+  // History a batch per run (newest first) until every day with sales is
+  // in; a bar with years of sales would not fit one run or one request
   const backfill = !state[key("productsBackfill")];
+  const haveProducts = new Set(state[key("productDaysDone")] ?? []);
+  const productDayDays = [];
   if (backfill) {
-    for (const d of snap.days) {
-      want.add(d.day);
+    const todo = snap.days
+      .map((d) => d.day)
+      .filter((d) => !(haveProducts.has(d) || want.has(d)))
+      .sort()
+      .reverse();
+    for (const d of todo.slice(0, PRODUCT_DAYS_PER_RUN)) {
+      want.add(d);
+    }
+    if (todo.length <= PRODUCT_DAYS_PER_RUN) {
+      done.push("productsBackfill");
     }
   }
   for (const day of [...want].sort()) {
-    snap.productDays.push({
-      day,
-      closed: day < today && closedOf.get(day) !== false,
-      products: await productDay(day),
-    });
-  }
-  if (backfill) {
-    done.push("productsBackfill");
+    const closed = day < today && closedOf.get(day) !== false;
+    snap.productDays.push({ day, closed, products: await productDay(day) });
+    if (closed) {
+      productDayDays.push(day);
+    }
   }
 
   // Report breakdowns per business day (payments, reductions, VAT, order
@@ -662,7 +673,12 @@ async function syncBar(acc, get, t0) {
       fetched.push(day);
     }
   }
-  return { snap, done: done.map(key), dayReportDays: fetched };
+  return {
+    snap,
+    done: done.map(key),
+    dayReportDays: fetched,
+    productDayDays,
+  };
 }
 
 /* --------------------------------- run ----------------------------------- */
@@ -690,6 +706,7 @@ for (const [profile, accs] of byProfile) {
     let snap;
     let done = [];
     let dayReportDays = [];
+    let productDayDays = [];
     if (loginErr) {
       snap = {
         company: acc.company,
@@ -702,7 +719,7 @@ for (const [profile, accs] of byProfile) {
       };
     } else {
       try {
-        ({ snap, done, dayReportDays } = await syncBar(
+        ({ snap, done, dayReportDays, productDayDays } = await syncBar(
           acc,
           getter(browser.page),
           t0
@@ -723,7 +740,7 @@ for (const [profile, accs] of byProfile) {
     log(
       `${acc.company}: ${snap.ok ? "ok" : `FAILED (${snap.error})`} ${snap.days.length} days, ${snap.reports.length} reports, ${snap.productDays?.length ?? 0} product days, ${new Set((snap.dayReports ?? []).map((r) => r.day)).size} report days [${done.map((d) => d.split(":")[1]).join(",")}] in ${snap.ms} ms, blocked ${blocked.length} non-GET`
     );
-    results.push({ snap, done, dayReportDays });
+    results.push({ snap, done, dayReportDays, productDayDays });
   }
   await browser?.ctx.close().catch(() => {});
 }
@@ -737,18 +754,48 @@ if (DRY) {
   process.exit(results.every((r) => r.snap.ok) ? 0 : 1);
 }
 
-let allOk = true;
-for (const { snap, done, dayReportDays } of results) {
+/**
+ * The snapshot in parts small enough for one Convex mutation (about 1 s of
+ * work each): status + period reports, then the days, product days and
+ * day reports in slices.
+ */
+function parts(snap) {
+  const base = { ...snap, days: [], reports: [], productDays: [], dayReports: [] };
+  const out = [{ ...base, reports: snap.reports }];
+  const slice = (list, n, field) => {
+    for (let i = 0; i < (list ?? []).length; i += n) {
+      out.push({ ...base, [field]: list.slice(i, i + n) });
+    }
+  };
+  slice(snap.days, 120, "days");
+  slice(snap.productDays, 6, "productDays");
+  slice(snap.dayReports, 40, "dayReports");
+  return out;
+}
+
+async function post(body) {
   const res = await fetch(process.env.LSB_POST_URL, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       "x-lsb-token": process.env.LSB_TOKEN || "",
     },
-    body: JSON.stringify(snap),
+    body: JSON.stringify(body),
   });
-  const reply = await res.text();
-  log(`${snap.company}: post`, res.status, reply.slice(0, 160));
+  return { ok: res.ok, status: res.status, reply: await res.text() };
+}
+
+let allOk = true;
+for (const { snap, done, dayReportDays, productDayDays } of results) {
+  let res = { ok: true, status: 200, reply: "" };
+  const list = parts(snap);
+  for (const part of list) {
+    res = await post(part);
+    if (!res.ok) {
+      break;
+    }
+  }
+  log(`${snap.company}: post ${list.length} part(s)`, res.status, res.reply.slice(0, 160));
   if (res.ok && snap.ok) {
     for (const k of done) {
       state[k] = t0;
@@ -757,6 +804,12 @@ for (const { snap, done, dayReportDays } of results) {
     state[dk] = [
       ...new Set([...(state[dk] ?? []), ...(dayReportDays ?? [])]),
     ].sort();
+    const pk = `${snap.company}:productDaysDone`;
+    if (!state[`${snap.company}:productsBackfill`]) {
+      state[pk] = [
+        ...new Set([...(state[pk] ?? []), ...(productDayDays ?? [])]),
+      ].sort();
+    }
   } else {
     allOk = false;
   }
