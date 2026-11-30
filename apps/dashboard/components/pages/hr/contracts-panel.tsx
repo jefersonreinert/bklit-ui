@@ -18,7 +18,7 @@ import { SignaturePad } from "./signature-pad";
  * company, send the signing link (WhatsApp / copy) and get the signed PDF.
  */
 
-type Contract = NonNullable<
+export type Contract = NonNullable<
   FunctionReturnType<typeof api.contracts.list>
 >[number];
 
@@ -97,7 +97,7 @@ export function ContractsPanel({
         <p className="text-muted-foreground text-sm">Nenhum contrato ainda.</p>
       ) : null}
       {list.map((c) => (
-        <ContractCard c={c} key={c.id} userId={userId} />
+        <ContractCard c={c} key={c.id} />
       ))}
     </section>
   );
@@ -215,7 +215,14 @@ export function FrozenText({ text }: { text: string }) {
   );
 }
 
-function ContractCard({ c, userId }: { c: Contract; userId: Id<"posUsers"> }) {
+export function ContractCard({
+  c,
+  showEmployee = false,
+}: {
+  c: Contract;
+  /** Show the employee's name (lists with many people). */
+  showEmployee?: boolean;
+}) {
   const [reading, setReading] = useState(c.status === "draft");
   const s = STATUS[c.status];
   const title = c.fields.endDate
@@ -226,6 +233,7 @@ function ContractCard({ c, userId }: { c: Contract; userId: Id<"posUsers"> }) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="font-medium">
+            {showEmployee ? `${c.fields.employee.name} · ` : ""}
             {c.fields.jobTitle || "Contrato"} · {c.fields.workplace.name}
           </p>
           <p className="text-muted-foreground text-xs">
@@ -251,7 +259,7 @@ function ContractCard({ c, userId }: { c: Contract; userId: Id<"posUsers"> }) {
       {reading && c.status !== "void" ? <FrozenText text={c.text} /> : null}
       {c.status === "draft" ? <DraftActions c={c} /> : null}
       {c.status === "sent" ? <SentActions c={c} /> : null}
-      {c.status === "signed" ? <SignedActions c={c} userId={userId} /> : null}
+      {c.status === "signed" ? <SignedActions c={c} /> : null}
     </div>
   );
 }
@@ -296,6 +304,15 @@ function DraftActions({ c }: { c: Contract }) {
           size="sm"
         >
           Enviar para o funcionário assinar
+        </Button>
+        <Button
+          onClick={() =>
+            run(async () => savePdf(await contractPdf(c), pdfName(c)))
+          }
+          size="sm"
+          variant="outline"
+        >
+          Baixar PDF
         </Button>
         <Button
           onClick={() => run(() => cancel({ id: c.id }))}
@@ -349,13 +366,20 @@ function SentActions({ c }: { c: Contract }) {
   );
 }
 
-function SignedActions({ c, userId }: { c: Contract; userId: Id<"posUsers"> }) {
+const pdfName = (c: Contract) =>
+  `contract-${c.fields.employee.name.replace(/\s+/g, "-")}-${c.fields.startDate}.pdf`;
+
+function SignedActions({ c }: { c: Contract }) {
   const uploadUrl = useMutation(api.hr.uploadUrl);
   const saveDoc = useMutation(api.hr.saveDocument);
   const [status, setStatus] = useState<string | null>(null);
-  const name = `contract-${c.fields.employee.name.replace(/\s+/g, "-")}-${c.fields.startDate}.pdf`;
+  const name = pdfName(c);
+  const userId = c.userId;
 
   const keep = async () => {
+    if (!userId) {
+      return;
+    }
     setStatus("Salvando…");
     try {
       const blob = await contractPdf(c);
@@ -390,9 +414,11 @@ function SignedActions({ c, userId }: { c: Contract; userId: Id<"posUsers"> }) {
         >
           Baixar PDF assinado
         </Button>
-        <Button onClick={keep} size="sm" variant="outline">
-          Guardar nos documentos
-        </Button>
+        {userId ? (
+          <Button onClick={keep} size="sm" variant="outline">
+            Guardar nos documentos
+          </Button>
+        ) : null}
       </div>
       {status ? (
         <p className="text-muted-foreground text-xs">{status}</p>

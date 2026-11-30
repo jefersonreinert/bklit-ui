@@ -169,6 +169,54 @@ describe("Pay (Malta)", () => {
 });
 
 describe("Contracts", () => {
+  it("is typed in Operations without an HR file and listed by bar", async () => {
+    const { t, p } = await setup();
+    const args = {
+      company: "the-brew",
+      employer: { signatory: "", signatoryTitle: "" },
+      employee: {
+        name: "Ana Silva",
+        idLabel: "passport" as const,
+        idNumber: "FX123",
+        address: "Sliema",
+        nationality: "Brazilian",
+      },
+      origin: "non-eu" as const,
+      jobTitle: "Bartender",
+      workplaceAddress: "74, The Strand, Sliema, Malta",
+      startDate: "2026-12-01",
+      probationMonths: 6,
+      weeklyHours: 40,
+      payType: "hourly" as const,
+      hourlyRate: 8.5,
+      payFrequency: "fortnightly" as const,
+      clauses: {
+        confidentiality: true,
+        nonSolicitation: true,
+        nda: true,
+        optOut48: false,
+      },
+    };
+    await expect(
+      t.mutation(api.contracts.createCustom, args)
+    ).rejects.toThrow();
+    await expect(
+      p.mutation(api.contracts.createCustom, { ...args, hourlyRate: 4 })
+    ).rejects.toThrow("mínimo");
+    await p.mutation(api.contracts.createCustom, args);
+    const [c] =
+      (await p.query(api.contracts.byCompany, { company: "the-brew" })) ?? [];
+    expect(c?.userId).toBeNull();
+    expect(c?.company).toBe("the-brew");
+    expect(c?.fields.employer.signatory).toBe("Dmytro Tolok");
+    expect(c?.text).toContain("Tolok (Malta) Limited");
+    expect(c?.text).toContain("APPENDIX B - Non-Disclosure Agreement");
+    expect(c?.text).not.toContain("APPENDIX C");
+    expect(
+      await t.query(api.contracts.byCompany, { company: "the-brew" })
+    ).toBeNull();
+  });
+
   it("is created from the HR file, signed by both and frozen", async () => {
     const { t, userId, p } = await setup();
     await expect(
@@ -356,5 +404,57 @@ describe("Contract template (Malta, bars and restaurants)", () => {
     const { title, lines } = textBlocks(text);
     expect(title).toBe("CONTRACT OF EMPLOYMENT");
     expect(lines.some((l) => l.heading && l.text.startsWith("1. "))).toBe(true);
+  });
+
+  it("adds the Operations clauses and appendices when chosen", () => {
+    const text = contractText(
+      buildContract({
+        ...base,
+        company: "the-brew",
+        payFrequency: "fortnightly",
+        clauses: {
+          confidentiality: true,
+          nonSolicitation: true,
+          nda: true,
+          optOut48: true,
+        },
+      })
+    );
+    for (const must of [
+      '"Confidential Information" means',
+      "Intellectual Property Rights",
+      "Whistleblower Act",
+      "Non-Solicitation",
+      "does not prevent the Employee from working for any other employer",
+      "every two (2) weeks (fortnightly)",
+      "APPENDIX A - Remuneration and Benefits",
+      "Gross hourly rate: €9.00",
+      "APPENDIX B - Non-Disclosure Agreement",
+      "APPENDIX C - Consent to Work More than 48 Hours a Week",
+      "shall not lead to any detriment",
+    ]) {
+      expect(text).toContain(must);
+    }
+    // Clauses of the old model that are not allowed or not fair stay out
+    for (const never of [
+      "416",
+      "452.19",
+      "pre-liquidated",
+      "gross annual salary",
+    ]) {
+      expect(text).not.toContain(never);
+    }
+    const { lines } = textBlocks(text);
+    const headings = lines.filter((l) => l.heading).map((l) => l.text);
+    expect(headings).toContain("APPENDIX B - Non-Disclosure Agreement");
+    // NDA items are not mistaken for clause headings
+    expect(headings.some((h) => h.startsWith("("))).toBe(false);
+  });
+
+  it("keeps the v2 text when no clauses are chosen", () => {
+    const text = contractText(buildContract(base));
+    expect(text).not.toContain("APPENDIX");
+    expect(text).not.toContain("Non-Solicitation");
+    expect(text).toContain("monthly in arrears");
   });
 });

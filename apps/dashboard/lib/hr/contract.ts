@@ -43,7 +43,32 @@ export interface ContractFields {
   overtime: number;
   sunday?: number;
   holiday?: number;
+  /** Bar the contract was made for (letterhead); absent on old contracts. */
+  company?: string;
+  /** Pay period; absent = monthly. */
+  payFrequency?: "monthly" | "fortnightly";
+  /** Optional clauses; absent = the v2 contract (no extras). */
+  clauses?: ContractClauses;
 }
+
+export interface ContractClauses {
+  /** Definitions, confidential information and intellectual property. */
+  confidentiality: boolean;
+  /** Six months' non-solicitation of staff and business contacts. */
+  nonSolicitation: boolean;
+  /** Appendix: non-disclosure agreement. */
+  nda: boolean;
+  /** Appendix: voluntary consent to work over 48 hours a week. */
+  optOut48: boolean;
+}
+
+/** What the Operations contract builder ticks by default. */
+export const DEFAULT_CLAUSES: ContractClauses = {
+  confidentiality: true,
+  nonSolicitation: true,
+  nda: true,
+  optOut48: false,
+};
 
 export interface ContractDoc {
   title: string;
@@ -175,7 +200,19 @@ function duties(job: string) {
     : "the duties normally associated with this role in a bar and restaurant";
 }
 
+function payTiming(f: ContractFields) {
+  return f.payFrequency === "fortnightly"
+    ? "7.3 Pay is due every two (2) weeks (fortnightly) in arrears and shall be paid by bank transfer to the account indicated by the Employee, together with a payslip showing the hours, rates, overtime and deductions."
+    : "7.3 Pay is due monthly in arrears and shall be paid by bank transfer to the account indicated by the Employee by the last working day of each month, together with a payslip showing the hours, rates, overtime and deductions.";
+}
+
+const PAY_FREQ = {
+  monthly: "Monthly, in arrears",
+  fortnightly: "Every two weeks (fortnightly), in arrears",
+};
+
 export function buildContract(f: ContractFields): ContractDoc {
+  const x = f.clauses;
   const company = blank(f.employer.name);
   const job = blank(f.jobTitle);
   const hourly = f.payType === "hourly";
@@ -239,7 +276,7 @@ export function buildContract(f: ContractFields): ContractDoc {
       paragraphs: [
         `7.1 ${pay} The pay shall never be lower than the minimum remuneration established by S.L. 452.66 and the national minimum wage, as revised from time to time.`,
         "7.2 The Employee shall also receive the statutory bonuses and weekly allowances, and any cost-of-living increase, as prescribed by law.",
-        "7.3 Pay is due monthly in arrears and shall be paid by bank transfer to the account indicated by the Employee by the last working day of each month, together with a payslip showing the hours, rates, overtime and deductions.",
+        payTiming(f),
         "7.4 Income tax (FSS) and the Employee's social security contributions shall be deducted as required by law. No other deduction shall be made from the Employee's pay unless permitted by law or agreed by the Employee in writing in accordance with the law. The Company does not impose fines.",
         "7.5 Tips and gratuities given by customers are not part of the remuneration and do not count towards the minimum wage (S.L. 452.66, paragraph 36). Any tips or service charge shared among staff shall be distributed according to the Company's written tips policy.",
         "7.6 The Employee may ask in writing for information on the Employee's own pay level and on the pay levels of the categories of workers doing the same work, which the Company shall provide within two (2) months (S.L. 452.126, reg. 5A).",
@@ -271,27 +308,58 @@ export function buildContract(f: ContractFields): ContractDoc {
         "10.1 The Employee shall not work under the influence of alcohol or drugs, shall not consume the Company's products without authorisation, and shall follow the Company's cash and payment procedures.",
         "10.2 The Employee shall take reasonable care of the Company's property and return all keys, cards, uniforms and other property when the Employment ends.",
         "10.3 Disciplinary matters shall be dealt with fairly: the Employee shall be informed of any allegation and given the opportunity to be heard, and may be accompanied by a colleague or union representative.",
+        ...(x
+          ? [
+              "10.4 While a serious allegation is investigated, the Company may suspend the Employee on full pay for up to four (4) weeks. A suspension is not a disciplinary penalty.",
+              "10.5 Before taking up any other paid or unpaid work during the Employment, the Employee shall inform the Company in writing. The Company shall not refuse it unless it conflicts with the Company's business, the Employee's duties or the limits on working time; its reply shall be given within a reasonable time.",
+            ]
+          : []),
       ],
     },
-    {
-      heading: "11. Confidentiality and Data Protection",
-      paragraphs: [
-        "11.1 During and after the Employment the Employee shall not disclose or misuse confidential information of the Company, including information about customers, suppliers, recipes, prices, takings and staff.",
-        "11.2 The Company processes the Employee's personal data to manage the Employment and to comply with its legal obligations, in accordance with the General Data Protection Regulation (EU) 2016/679 and the Data Protection Act (Cap. 586). CCTV may be in use on the premises for security, with notices displayed.",
-      ],
-    },
+    x?.confidentiality
+      ? {
+          heading:
+            "11. Confidential Information, Intellectual Property and Data Protection",
+          paragraphs: [
+            "11.1 \"Confidential Information\" means all information, in any form, relating to the business of the Company or of any associated company which comes to the Employee's knowledge in connection with the Employment and which is not public, including in particular: (a) recipes, menus, cocktail and drink specifications, preparation methods, suppliers, purchase prices, margins, discounts and terms of business; (b) takings, sales figures, budgets, business plans, marketing and promotions; (c) the names, contact details, reservations and preferences of customers; (d) the terms of employment, rosters and personal data of staff; (e) passwords, access codes and the content of the Company's systems; and (f) any other information the Employee knows, or ought reasonably to know, is confidential.",
+            "11.2 During the Employment and for three (3) years after it ends, the Employee shall not use Confidential Information for any purpose other than the Employee's duties, nor disclose it to anyone, unless authorised by the Company in writing or required by law. Trade secrets and personal data remain protected without limit in time. The Employee shall take reasonable care to keep Confidential Information safe.",
+            "11.3 Information that is or becomes public other than through a breach by the Employee, or that the Employee must disclose by law or to a competent authority, is not covered by clause 11.2. Nothing in this Agreement prevents the Employee from reporting wrongdoing under the Protection of the Whistleblower Act (Cap. 527) or from contacting the Department for Industrial and Employment Relations, the Industrial Tribunal or a trade union.",
+            "11.4 \"Intellectual Property Rights\" means copyright, design rights, trade marks, rights in databases, know-how and all similar rights, registered or not. All recipes, drinks, menus, photographs, videos, social media content, designs and other works the Employee creates in the course of the Employment, and the Intellectual Property Rights in them, belong to the Company to the fullest extent permitted by law, without further payment. To the extent the law allows, the Employee waives moral rights in such works and shall sign any document reasonably needed to confirm the Company's rights. Content the Employee creates outside working time and without the Company's resources is not affected.",
+            "11.5 The Employee shall not bring to the Company or use for it any confidential information or work belonging to a former employer or any third party.",
+            "11.6 The Company processes the Employee's personal data to manage the Employment and to comply with its legal obligations, in accordance with the General Data Protection Regulation (EU) 2016/679 and the Data Protection Act (Cap. 586). CCTV may be in use on the premises for security, with notices displayed. The Employee shall handle the personal data of customers and colleagues only as needed for the Employee's duties.",
+          ],
+        }
+      : {
+          heading: "11. Confidentiality and Data Protection",
+          paragraphs: [
+            "11.1 During and after the Employment the Employee shall not disclose or misuse confidential information of the Company, including information about customers, suppliers, recipes, prices, takings and staff.",
+            "11.2 The Company processes the Employee's personal data to manage the Employment and to comply with its legal obligations, in accordance with the General Data Protection Regulation (EU) 2016/679 and the Data Protection Act (Cap. 586). CCTV may be in use on the premises for security, with notices displayed.",
+          ],
+        },
     {
       heading: "12. Termination",
       paragraphs: [
         "12.1 After the probationary period, either party may terminate an indefinite Employment by giving written notice of the length established by article 36 of the Employment and Industrial Relations Act (Cap. 452), which increases with the Employee's length of service. The Company may only terminate for a good and sufficient cause or on redundancy, as provided by the Act.",
         "12.2 Notice shall be given in writing and dated. A party who terminates without giving the notice required shall be liable to the other party as provided by article 36 of the Act; in the case of the Employee, to a sum equal to half the wages for the notice period.",
         "12.3 The Company may dismiss the Employee without notice for a good and sufficient cause, including gross misconduct, theft, fraud, violence, harassment, serious breach of health, safety or food safety rules, or working under the influence of alcohol or drugs, after giving the Employee the opportunity to be heard.",
-        "12.4 On termination, the Company shall pay all wages due and any accrued but untaken leave, and the Employee shall return all Company property.",
+        x
+          ? "12.4 On termination, the Company shall pay all wages due and any accrued but untaken leave. The Employee shall immediately return all Company property (keys, access cards, uniforms, equipment, documents and records, in any form), delete any Company information held on personal devices or accounts, and confirm in writing that this has been done if asked."
+          : "12.4 On termination, the Company shall pay all wages due and any accrued but untaken leave, and the Employee shall return all Company property.",
       ],
     },
   ];
 
   let n = sections.length;
+  if (x?.nonSolicitation) {
+    n += 1;
+    sections.push({
+      heading: `${n}. Non-Solicitation`,
+      paragraphs: [
+        `${n}.1 To protect the Confidential Information and business connections of the Company, for six (6) months after the Employment ends the Employee shall not, directly or through others, (a) persuade or try to persuade any employee of the Company with whom the Employee worked in the last twelve (12) months of the Employment to leave the Company; or (b) use Confidential Information to induce any supplier or business customer of the Company with whom the Employee dealt in that period to stop or reduce its business with the Company.`,
+        `${n}.2 This clause does not prevent the Employee from working for any other employer, including in the hospitality sector, after the Employment ends, nor anyone from answering a public job advertisement.`,
+      ],
+    });
+  }
   if (f.origin === "non-eu") {
     n += 1;
     sections.push({
@@ -317,7 +385,13 @@ export function buildContract(f: ContractFields): ContractDoc {
       heading: `${n + 2}. General`,
       paragraphs: [
         `${n + 2}.1 This Agreement sets out the entire agreement between the parties on the Employment. Any change shall be in writing and signed by both parties, save for changes required by law; the Employee shall be informed in writing of any change at the latest on the day it takes effect.`,
-        `${n + 2}.2 If any provision is held invalid, the remaining provisions continue in force.`,
+        `${n + 2}.2 If any provision is held invalid, the remaining provisions continue in force.${x ? " If a restriction would be valid with a shorter period or a narrower scope, it shall apply as so reduced." : ""}`,
+        ...(x
+          ? [
+              `${n + 2}.4 Notices under this Agreement shall be in writing and delivered by hand, by post to the last address notified by the other party, or by e-mail to the address the parties use for the Employment.`,
+              `${n + 2}.5 Headings are for convenience only and do not affect the interpretation of this Agreement. The appendices form part of this Agreement.`,
+            ]
+          : []),
         `${n + 2}.3 This Agreement is provided and signed electronically. The Employee can store and print it and may ask for a paper copy at any time. Electronic signatures have the same effect as handwritten signatures under the Electronic Commerce Act (Cap. 426).`,
       ],
     },
@@ -328,6 +402,18 @@ export function buildContract(f: ContractFields): ContractDoc {
       ],
     }
   );
+
+  if (x) {
+    sections.push(appendixPay(f));
+    let letter = "B";
+    if (x.nda) {
+      sections.push(appendixNda(f, letter));
+      letter = "C";
+    }
+    if (x.optOut48) {
+      sections.push(appendixOptOut(f, letter));
+    }
+  }
 
   const gender = f.employee.gender
     ? `, ${f.employee.gender.toLowerCase()},`
@@ -343,6 +429,76 @@ export function buildContract(f: ContractFields): ContractDoc {
   };
 }
 
+function appendixPay(f: ContractFields) {
+  const hourly = f.payType === "hourly";
+  const rows: [string, string][] = [
+    ["Name", blank(f.employee.name)],
+    ["Position", blank(f.jobTitle)],
+    ["Workplace", `${blank(f.workplace.name)}, ${blank(f.workplace.address)}`],
+    ["Start date", longDate(f.startDate)],
+    [
+      "Contract",
+      f.endDate
+        ? `Definite, until ${longDate(f.endDate)}`
+        : "Indefinite, whole-time",
+    ],
+    ["Normal hours", `${f.weeklyHours} hours a week`],
+    hourly
+      ? ["Gross hourly rate", eur(f.hourlyRate)]
+      : ["Gross monthly salary", eur(f.monthlySalary)],
+    ...(hourly && f.hourlyRate !== undefined
+      ? ([
+          [
+            "Indicative gross for a normal week",
+            eur(Math.round(f.hourlyRate * f.weeklyHours * 100) / 100),
+          ],
+        ] as [string, string][])
+      : []),
+    ["Overtime", times(f.overtime, 1.5)],
+    ["Sundays and public holidays", times(f.sunday, 2)],
+    ["Pay period", PAY_FREQ[f.payFrequency ?? "monthly"]],
+    [
+      "Statutory bonuses",
+      "Paid in addition, as prescribed by law (June and December bonuses, March and September weekly allowances)",
+    ],
+  ];
+  return {
+    heading: "APPENDIX A - Remuneration and Benefits",
+    paragraphs: [
+      ...rows.map(([k, v]) => `${k}: ${v}`),
+      "Statutory cost-of-living increases are added to the above pay as and when granted by law. Pay shall never fall below the legal minimum in force.",
+    ],
+  };
+}
+
+function appendixNda(f: ContractFields, letter: string) {
+  const company = blank(f.employer.name);
+  const who = blank(f.employee.name);
+  return {
+    heading: `APPENDIX ${letter} - Non-Disclosure Agreement`,
+    paragraphs: [
+      `This Non-Disclosure Agreement is made between ${company} (the "Disclosing Party") and ${who} (the "Receiving Party") as part of the contract of employment above.`,
+      '(1) "Confidential Information" means any non-public information, data or material of the Disclosing Party, in oral, written, electronic or any other form, disclosed to or obtained by the Receiving Party in connection with the Employment, including the information listed in the contract of employment.',
+      "(2) The Receiving Party shall keep the Confidential Information confidential, use it only to perform the duties assigned by the Disclosing Party, protect it with at least a reasonable standard of care and not copy it except as needed for those duties.",
+      "(3) These obligations do not apply to information that is or becomes public other than through a breach by the Receiving Party, that the Receiving Party lawfully obtains from a third party without a duty of confidentiality, or that must be disclosed by law, to a competent authority or under the Protection of the Whistleblower Act (Cap. 527).",
+      "(4) These obligations start on the start date of the Employment and continue for three (3) years after the Employment ends; trade secrets and personal data remain protected without limit in time.",
+      "(5) When the Employment ends, or earlier on written request, the Receiving Party shall return or, at the Disclosing Party's choice, destroy all Confidential Information in the Receiving Party's possession or control.",
+      "(6) This Non-Disclosure Agreement is governed by the laws of Malta. Any change to it shall be in writing and signed by both parties.",
+    ],
+  };
+}
+
+function appendixOptOut(f: ContractFields, letter: string) {
+  return {
+    heading: `APPENDIX ${letter} - Consent to Work More than 48 Hours a Week`,
+    paragraphs: [
+      `In terms of regulation 20 of the Organisation of Working Time Regulations (S.L. 452.87), I, ${blank(f.employee.name)}, agree to work more than an average of forty-eight (48) hours a week, including overtime, for ${blank(f.employer.name)}.`,
+      "I give this consent freely. I understand that I am not obliged to give it, and that refusing or withdrawing it shall not lead to any detriment, dismissal or other less favourable treatment.",
+      "I may withdraw this consent at any time by giving the Company written notice of the length provided by law, which shall not exceed three (3) months. All other limits on working time, rest periods and overtime pay continue to apply.",
+    ],
+  };
+}
+
 /** Canonical text of a contract (what is hashed, stored and signed). */
 export function contractText(c: ContractDoc) {
   return [
@@ -354,7 +510,7 @@ export function contractText(c: ContractDoc) {
   ].join("\n");
 }
 
-const HEADING = /^\d+\. \S/;
+const HEADING = /^(\d+\. \S|APPENDIX [A-Z] )/;
 
 /**
  * Splits a stored contract text back into lines for display and PDF, so a

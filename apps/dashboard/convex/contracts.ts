@@ -4,6 +4,7 @@ import {
   buildContract,
   type ContractFields,
   contractText,
+  DEFAULT_CLAUSES,
   MIN_WEEKLY_WAGE,
   sha256Hex,
 } from "../lib/hr/contract";
@@ -42,6 +43,8 @@ function checkSignature(sig: string) {
 
 const summary = (c: Doc<"hrContracts">) => ({
   id: c._id,
+  userId: c.userId ?? null,
+  company: c.company ?? (c.fields as ContractFields).company ?? null,
   status: c.status,
   createdAt: c.createdAt,
   hash: c.hash,
@@ -127,6 +130,8 @@ export const create = mutation({
         name: WORKPLACES[place] ?? place,
         address: receipt.address ?? "",
       },
+      company: place,
+      clauses: { ...DEFAULT_CLAUSES },
       date: today(),
       startDate: a.startDate,
       endDate: a.endDate || undefined,
@@ -147,10 +152,163 @@ export const create = mutation({
     const text = contractText(buildContract(fields));
     return await ctx.db.insert("hrContracts", {
       userId: a.userId,
+      company: place,
       status: "draft",
       fields,
       text,
       hash: await sha256Hex(text),
+      token: newToken(),
+      createdAt: Date.now(),
+    });
+  },
+});
+
+/** Every contract of a bar (Operations → Contratos), newest first. */
+export const byCompany = query({
+  args: { company: v.string() },
+  handler: async (ctx, { company }) => {
+    if (!(await isPanel(ctx))) {
+      return null;
+    }
+    const rows = await ctx.db
+      .query("hrContracts")
+      .withIndex("by_company", (q) => q.eq("company", company))
+      .take(300);
+    return rows.sort((a, b) => b.createdAt - a.createdAt).map(summary);
+  },
+});
+
+const clip = (s: string, max = 200) => s.trim().slice(0, max);
+
+/** Checks what the Operations form sends (throws a message to show). */
+function checkCustom(a: {
+  company: string;
+  employee: { name: string };
+  jobTitle: string;
+  startDate: string;
+  endDate?: string;
+  payType: "hourly" | "monthly";
+  hourlyRate?: number;
+  monthlySalary?: number;
+}) {
+  if (!WORKPLACES[a.company]) {
+    throw new ConvexError("Bar inválido.");
+  }
+  if (clip(a.employee.name).length < 3) {
+    throw new ConvexError("Escreva o nome completo do funcionário.");
+  }
+  if (!clip(a.jobTitle)) {
+    throw new ConvexError("Escreva a função.");
+  }
+  if (!DAY.test(a.startDate) || (a.endDate && !DAY.test(a.endDate))) {
+    throw new ConvexError("Data inválida.");
+  }
+  if (a.endDate && a.endDate <= a.startDate) {
+    throw new ConvexError("O término deve ser depois do início.");
+  }
+  const amount = a.payType === "hourly" ? a.hourlyRate : a.monthlySalary;
+  if (!(amount && Number.isFinite(amount) && amount > 0 && amount < 100_000)) {
+    throw new ConvexError("Escreva o valor do pagamento.");
+  }
+}
+
+/**
+ * Operations → Contratos: a contract typed in full (the employee may or may
+ * not be in the HR module), with the optional clauses chosen.
+ */
+export const createCustom = mutation({
+  args: {
+    company: v.string(),
+    userId: v.optional(v.id("posUsers")),
+    employer: v.object({
+      signatory: v.string(),
+      signatoryTitle: v.string(),
+    }),
+    employee: v.object({
+      name: v.string(),
+      idLabel: v.union(v.literal("identity card"), v.literal("passport")),
+      idNumber: v.string(),
+      address: v.string(),
+      nationality: v.string(),
+      gender: v.optional(v.string()),
+    }),
+    origin: v.union(v.literal("eu"), v.literal("non-eu")),
+    jobTitle: v.string(),
+    workplaceAddress: v.string(),
+    startDate: v.string(),
+    endDate: v.optional(v.string()),
+    probationMonths: v.number(),
+    weeklyHours: v.number(),
+    payType: v.union(v.literal("hourly"), v.literal("monthly")),
+    hourlyRate: v.optional(v.number()),
+    monthlySalary: v.optional(v.number()),
+    payFrequency: v.union(v.literal("monthly"), v.literal("fortnightly")),
+    clauses: v.object({
+      confidentiality: v.boolean(),
+      nonSolicitation: v.boolean(),
+      nda: v.boolean(),
+      optOut48: v.boolean(),
+    }),
+  },
+  handler: async (ctx, a) => {
+    await requirePanel(ctx);
+    checkCustom(a);
+    if (a.userId && !(await ctx.db.get(a.userId))) {
+      throw new ConvexError("Funcionário não encontrado.");
+    }
+    const s = await hrSettings(ctx);
+    const gender = a.employee.gender ? clip(a.employee.gender, 20) : undefined;
+    const fields: ContractFields = {
+      employer: {
+        name: s.employerName,
+        regNo: s.regNo,
+        address: s.employerAddress,
+        signatory: clip(a.employer.signatory, 120) || s.signatory,
+        signatoryTitle: clip(a.employer.signatoryTitle, 80) || s.signatoryTitle,
+      },
+      employee: {
+        name: clip(a.employee.name, 120),
+        idLabel: a.employee.idLabel,
+        idNumber: clip(a.employee.idNumber, 40),
+        address: clip(a.employee.address),
+        nationality: clip(a.employee.nationality, 60),
+        ...(gender ? { gender } : {}),
+      },
+      origin: a.origin,
+      jobTitle: clip(a.jobTitle, 80),
+      workplace: {
+        name: WORKPLACES[a.company] ?? a.company,
+        address: clip(a.workplaceAddress),
+      },
+      date: today(),
+      startDate: a.startDate,
+      endDate: a.endDate || undefined,
+      probationMonths: Math.max(0, Math.min(12, Math.round(a.probationMonths))),
+      weeklyHours: Math.max(1, Math.min(60, a.weeklyHours)),
+      payType: a.payType,
+      ...(a.payType === "hourly"
+        ? { hourlyRate: Math.round((a.hourlyRate ?? 0) * 100) / 100 }
+        : { monthlySalary: Math.round((a.monthlySalary ?? 0) * 100) / 100 }),
+      overtime: s.overtime,
+      sunday: s.sunday,
+      holiday: s.holiday,
+      company: a.company,
+      payFrequency: a.payFrequency,
+      clauses: a.clauses,
+    };
+    if (belowMinimum(fields)) {
+      throw new ConvexError(
+        `Pagamento abaixo do mínimo legal para bares e restaurantes (S.L. 452.66: €${MIN_WEEKLY_WAGE} por semana de 40 h).`
+      );
+    }
+    const body = contractText(buildContract(fields));
+    return await ctx.db.insert("hrContracts", {
+      ...(a.userId ? { userId: a.userId } : {}),
+      company: a.company,
+      status: "draft",
+      fields,
+      text: body,
+      hash: await sha256Hex(body),
       token: newToken(),
       createdAt: Date.now(),
     });
