@@ -78,7 +78,7 @@ function Ops() {
         {COMPANIES.map((c) => (
           <button
             className={cn(
-              "rounded-full border px-3 py-1.5 text-sm",
+              "flex items-center gap-2 rounded-full border py-1 pr-3 pl-1.5 text-sm",
               company === c
                 ? "border-foreground bg-foreground text-background"
                 : "hover:bg-muted"
@@ -87,6 +87,18 @@ function Ops() {
             onClick={() => setCompany(c)}
             type="button"
           >
+            {VENUES[c]?.logo ? (
+              <span className="flex size-6 items-center justify-center rounded-full bg-white p-0.5">
+                {/* biome-ignore lint/performance/noImgElement: static brand file */}
+                <img
+                  alt=""
+                  className="max-h-full max-w-full object-contain"
+                  height={20}
+                  src={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}${VENUES[c]?.logo}`}
+                  width={20}
+                />
+              </span>
+            ) : null}
             {VENUES[c]?.name ?? c}
           </button>
         ))}

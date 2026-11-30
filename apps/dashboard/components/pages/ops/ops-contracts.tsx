@@ -588,7 +588,11 @@ function Builder({ company, onDone }: { company: string; onDone: () => void }) {
       </Section>
 
       {preview && fields ? (
-        <FrozenText text={contractText(buildContract(fields))} />
+        <FrozenText
+          company={company}
+          fields={fields}
+          text={contractText(buildContract(fields))}
+        />
       ) : null}
       {error ? <p className="text-destructive">{error}</p> : null}
       <div className="flex flex-wrap gap-2">

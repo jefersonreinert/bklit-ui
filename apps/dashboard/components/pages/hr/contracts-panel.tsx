@@ -8,9 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { textBlocks } from "@/lib/hr/contract";
+import type { ContractFields } from "@/lib/hr/contract";
 import { contractPdf, savePdf } from "@/lib/hr/contract-pdf";
 import { cn } from "@/lib/utils";
+import { ContractPaper } from "./contract-paper";
 import { SignaturePad } from "./signature-pad";
 
 /**
@@ -197,21 +198,22 @@ function CreateForm({
 }
 
 /** The frozen, signed text (never rebuilt from the current template). */
-export function FrozenText({ text }: { text: string }) {
-  const { title, lines } = textBlocks(text);
+export function FrozenText({
+  text,
+  company,
+  fields,
+}: {
+  text: string;
+  company?: string | null;
+  fields?: ContractFields;
+}) {
   return (
-    <div className="max-h-96 overflow-y-auto rounded-xl bg-white p-4 font-serif text-[13px] text-black leading-relaxed">
-      <p className="mb-3 text-center font-bold">{title}</p>
-      {lines.map((l, i) => (
-        <p
-          className={l.heading ? "mt-3 font-bold" : "mb-1.5"}
-          // biome-ignore lint/suspicious/noArrayIndexKey: static text, lines may repeat
-          key={i}
-        >
-          {l.text}
-        </p>
-      ))}
-    </div>
+    <ContractPaper
+      className="max-h-96 text-[13px]"
+      company={company}
+      fields={fields}
+      text={text}
+    />
   );
 }
 
@@ -256,7 +258,9 @@ export function ContractCard({
           {reading ? "Esconder texto" : "Ler contrato"}
         </Button>
       )}
-      {reading && c.status !== "void" ? <FrozenText text={c.text} /> : null}
+      {reading && c.status !== "void" ? (
+        <FrozenText company={c.company} fields={c.fields} text={c.text} />
+      ) : null}
       {c.status === "draft" ? <DraftActions c={c} /> : null}
       {c.status === "sent" ? <SentActions c={c} /> : null}
       {c.status === "signed" ? <SignedActions c={c} /> : null}
