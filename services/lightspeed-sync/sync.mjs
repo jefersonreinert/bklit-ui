@@ -200,21 +200,45 @@ function getter(page) {
 }
 
 async function ensureLoggedIn(page, get) {
+  const settle = async () => {
+    // The app may bounce through Lightspeed ID to refresh its session
+    for (let i = 0; i < 30 && !page.url().startsWith(BASE); i++) {
+      await page.waitForTimeout(1000);
+    }
+    return page.url().startsWith(BASE);
+  };
+  const me = async () => {
+    try {
+      const m = await get("/api/me", 1);
+      return Boolean(m?.username || m?.attributes);
+    } catch {
+      return false;
+    }
+  };
   await page.goto(`${BASE}/`, {
     waitUntil: "domcontentloaded",
     timeout: 90_000,
   });
-  // The app may bounce through Lightspeed ID to refresh its session
-  for (let i = 0; i < 20 && !page.url().startsWith(BASE); i++) {
-    await page.waitForTimeout(1000);
+  if ((await settle()) && (await me())) {
+    return;
   }
-  if (!page.url().startsWith(BASE)) {
+  // The Backoffice's own session (~2 h) ran out: renew it the way the app
+  // does, through Lightspeed ID single sign-on (redirects only, no form).
+  // Only when that lands on the login form is a person needed.
+  await page.goto(`${BASE}/api/oauth/login?returnTo=%2F`, {
+    waitUntil: "domcontentloaded",
+    timeout: 90_000,
+  });
+  if (!(await settle())) {
     throw loginError("Lightspeed session expired: log in again (login.sh)");
   }
-  const me = await get("/api/me");
-  if (!(me?.username || me?.attributes)) {
-    throw loginError("not logged in");
+  for (let i = 0; i < 5; i++) {
+    if (await me()) {
+      return;
+    }
+    await page.waitForTimeout(2000);
   }
+  throw loginError("not logged in");
 }
 
 /* ------------------------------- one bar --------------------------------- */
@@ -691,13 +715,40 @@ for (const a of accounts) {
 }
 
 const results = [];
+/** A person is logging in with this profile right now (login.sh). */
+function inUse(profile) {
+  try {
+    const target = fs.readlinkSync(path.join(profile, "SingletonLock"));
+    const pid = Number(target.split("-").pop());
+    if (!pid) {
+      return false;
+    }
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 for (const [profile, accs] of byProfile) {
+  if (inUse(profile)) {
+    log(`${accs.map((a) => a.company).join(",")}: skipped, login in progress`);
+    continue;
+  }
   const blocked = [];
   let browser = null;
   let loginErr = null;
+  let sessionExpiresAt;
   try {
     browser = await openBrowser(profile, blocked);
     await ensureLoggedIn(browser.page, getter(browser.page));
+    // The Lightspeed ID login (14 days, not renewed by use) of this profile
+    const tokens = (await browser.ctx.cookies()).filter(
+      (c) => /^_ls_oidc_auth_token__/.test(c.name) && c.expires > 0
+    );
+    if (tokens.length) {
+      sessionExpiresAt = Math.min(...tokens.map((c) => c.expires * 1000));
+    }
   } catch (err) {
     loginErr = err;
   }
@@ -737,6 +788,9 @@ for (const [profile, accs] of byProfile) {
       }
     }
     snap.ms = Date.now() - started;
+    if (sessionExpiresAt) {
+      snap.sessionExpiresAt = sessionExpiresAt;
+    }
     log(
       `${acc.company}: ${snap.ok ? "ok" : `FAILED (${snap.error})`} ${snap.days.length} days, ${snap.reports.length} reports, ${snap.productDays?.length ?? 0} product days, ${new Set((snap.dayReports ?? []).map((r) => r.day)).size} report days [${done.map((d) => d.split(":")[1]).join(",")}] in ${snap.ms} ms, blocked ${blocked.length} non-GET`
     );
@@ -760,7 +814,13 @@ if (DRY) {
  * day reports in slices.
  */
 function parts(snap) {
-  const base = { ...snap, days: [], reports: [], productDays: [], dayReports: [] };
+  const base = {
+    ...snap,
+    days: [],
+    reports: [],
+    productDays: [],
+    dayReports: [],
+  };
   const out = [{ ...base, reports: snap.reports }];
   const slice = (list, n, field) => {
     for (let i = 0; i < (list ?? []).length; i += n) {
@@ -795,7 +855,11 @@ for (const { snap, done, dayReportDays, productDayDays } of results) {
       break;
     }
   }
-  log(`${snap.company}: post ${list.length} part(s)`, res.status, res.reply.slice(0, 160));
+  log(
+    `${snap.company}: post ${list.length} part(s)`,
+    res.status,
+    res.reply.slice(0, 160)
+  );
   if (res.ok && snap.ok) {
     for (const k of done) {
       state[k] = t0;

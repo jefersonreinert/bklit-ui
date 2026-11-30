@@ -39,6 +39,7 @@ import {
 import { useCompany, usePosQuery } from "@/lib/pos/store";
 import { firstName, usePreferences } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
+import { LightspeedLogin } from "./lightspeed-login";
 import { ProductSales } from "./overview-products";
 import { dayGreeting } from "./overview-sections";
 
@@ -98,6 +99,7 @@ type Overview = {
     needsLogin: boolean;
     error: string | null;
     location: { name?: string; currency?: string; city?: string } | null;
+    sessionExpiresAt?: number | null;
   };
   range: { from: string; to: string } | null;
   firstDay?: string | null;
@@ -272,6 +274,15 @@ export function OverviewPage() {
           </Button>
         </div>
       </div>
+
+      {!all && data ? (
+        <LightspeedLogin
+          barName={data.sync.location?.name ?? company}
+          company={company}
+          needsLogin={data.sync.needsLogin}
+          sessionExpiresAt={data.sync.sessionExpiresAt ?? null}
+        />
+      ) : null}
 
       <RangeBar
         onCustom={(r) => {

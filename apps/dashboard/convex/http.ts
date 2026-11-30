@@ -324,6 +324,9 @@ http.route({
         reports: Array.isArray(b.reports) ? (b.reports as never[]) : [],
         productDays: Array.isArray(b.productDays) ? b.productDays : [],
         dayReports: Array.isArray(b.dayReports) ? b.dayReports : [],
+        sessionExpiresAt: Number.isFinite(Number(b.sessionExpiresAt))
+          ? Number(b.sessionExpiresAt)
+          : undefined,
       });
       return json({ ok: true, ...result });
     } catch (err) {
@@ -332,6 +335,63 @@ http.route({
         400
       );
     }
+  }),
+});
+
+/**
+ * Lightspeed login agent (services/lightspeed-sync/login-agent.mjs):
+ * GET the pending "Renovar login" requests, POST their progress.
+ */
+const lsbAgentOk = (request: Request) => {
+  const expected = process.env.LSB_TOKEN ?? "";
+  return (
+    Boolean(expected) &&
+    sameToken(request.headers.get("x-lsb-token") ?? "", expected)
+  );
+};
+http.route({
+  path: "/lightspeed-bo/login-requests",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    if (!lsbAgentOk(request)) {
+      return json({ ok: false, error: "unauthorized" }, 401);
+    }
+    return json({
+      ok: true,
+      requests: await ctx.runQuery(internal.lsbackoffice.pendingLogins, {}),
+    });
+  }),
+});
+http.route({
+  path: "/lightspeed-bo/login-state",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    if (!lsbAgentOk(request)) {
+      return json({ ok: false, error: "unauthorized" }, 401);
+    }
+    const b = (await request.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
+    const status = String(b?.status ?? "");
+    if (
+      !(
+        b &&
+        typeof b.id === "string" &&
+        ["opening", "open", "done", "failed", "closed"].includes(status)
+      )
+    ) {
+      return json({ ok: false, error: "bad_request" }, 400);
+    }
+    await ctx.runMutation(internal.lsbackoffice.setLoginState, {
+      id: b.id,
+      status: status as "opening",
+      url: typeof b.url === "string" ? b.url.slice(0, 300) : undefined,
+      screenPassword:
+        typeof b.password === "string" ? b.password.slice(0, 40) : undefined,
+      error: typeof b.error === "string" ? b.error.slice(0, 300) : undefined,
+    });
+    return json({ ok: true });
   }),
 });
 

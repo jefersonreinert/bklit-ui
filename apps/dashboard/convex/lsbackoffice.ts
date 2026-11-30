@@ -1,5 +1,11 @@
-import { v } from "convex/values";
-import { internalMutation, type QueryCtx, query } from "./_generated/server";
+import { ConvexError, v } from "convex/values";
+import {
+  internalMutation,
+  internalQuery,
+  mutation,
+  type QueryCtx,
+  query,
+} from "./_generated/server";
 import { requireStaff } from "./access";
 import { lsbResolver } from "./sales";
 
@@ -64,6 +70,7 @@ export const ingest = internalMutation({
     ),
     productDays: v.optional(v.array(v.any())),
     dayReports: v.optional(v.array(v.any())),
+    sessionExpiresAt: v.optional(v.number()),
   },
   handler: async (ctx, a) => {
     const { company } = a;
@@ -80,6 +87,7 @@ export const ingest = internalMutation({
       error: a.error,
       lastOk: a.ok ? a.takenAt : prev?.lastOk,
       location: a.location ?? prev?.location,
+      sessionExpiresAt: a.sessionExpiresAt ?? prev?.sessionExpiresAt,
     };
     if (prev) {
       await ctx.db.replace(prev._id, status);
@@ -694,6 +702,7 @@ export const range = query({
         needsLogin: sync.needsLogin,
         error: sync.error ?? null,
         location: sync.location ?? null,
+        sessionExpiresAt: sync.sessionExpiresAt ?? null,
       },
       range: { from, to },
       firstDay: first?.day ?? null,
@@ -706,5 +715,126 @@ export const range = query({
       reports,
       config: Object.fromEntries(config.map((r) => [r.kind, r.data])),
     };
+  },
+});
+
+/* ---------------------------- "Renovar login" ---------------------------- */
+
+const LOGIN_ACTIVE_MS = 25 * 60_000;
+const LOGIN_PERMS = ["settings"] as const;
+
+/** Asks the VPS login agent to open the Lightspeed login of a bar. */
+export const requestLogin = mutation({
+  args: { session: v.optional(v.string()), company: v.string() },
+  handler: async (ctx, { session, company }) => {
+    const user = await requireStaff(ctx, session, [...LOGIN_PERMS], company);
+    const sync = await ctx.db
+      .query("lsbSync")
+      .withIndex("by_company", (q) => q.eq("company", company))
+      .unique();
+    if (!sync) {
+      throw new ConvexError("Este bar não está ligado à Lightspeed.");
+    }
+    const last = await ctx.db
+      .query("lsbLogins")
+      .withIndex("by_company", (q) => q.eq("company", company))
+      .order("desc")
+      .first();
+    if (
+      last &&
+      ["requested", "opening", "open"].includes(last.status) &&
+      Date.now() - last.requestedAt < LOGIN_ACTIVE_MS
+    ) {
+      return last._id;
+    }
+    return await ctx.db.insert("lsbLogins", {
+      company,
+      status: "requested",
+      requestedAt: Date.now(),
+      requestedBy: (user as { name?: string }).name ?? "",
+    });
+  },
+});
+
+/** The latest login request of a bar (link and screen password while open). */
+export const loginState = query({
+  args: { session: v.optional(v.string()), company: v.string() },
+  handler: async (ctx, { session, company }) => {
+    await requireStaff(ctx, session, [...LOGIN_PERMS], company);
+    const last = await ctx.db
+      .query("lsbLogins")
+      .withIndex("by_company", (q) => q.eq("company", company))
+      .order("desc")
+      .first();
+    if (!last) {
+      return null;
+    }
+    const stale =
+      ["requested", "opening", "open"].includes(last.status) &&
+      Date.now() - last.requestedAt > LOGIN_ACTIVE_MS;
+    return {
+      status: stale ? ("closed" as const) : last.status,
+      requestedAt: last.requestedAt,
+      finishedAt: last.finishedAt ?? null,
+      error: last.error ?? null,
+      url: last.status === "open" && !stale ? (last.url ?? null) : null,
+      screenPassword:
+        last.status === "open" && !stale ? (last.screenPassword ?? null) : null,
+    };
+  },
+});
+
+export const pendingLogins = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db
+      .query("lsbLogins")
+      .withIndex("by_status", (q) => q.eq("status", "requested"))
+      .take(10);
+    return rows
+      .filter((r) => Date.now() - r.requestedAt < LOGIN_ACTIVE_MS)
+      .map((r) => ({
+        id: r._id,
+        company: r.company,
+        requestedAt: r.requestedAt,
+      }));
+  },
+});
+
+export const setLoginState = internalMutation({
+  args: {
+    id: v.string(),
+    status: v.union(
+      v.literal("opening"),
+      v.literal("open"),
+      v.literal("done"),
+      v.literal("failed"),
+      v.literal("closed")
+    ),
+    url: v.optional(v.string()),
+    screenPassword: v.optional(v.string()),
+    error: v.optional(v.string()),
+  },
+  handler: async (ctx, a) => {
+    const id = ctx.db.normalizeId("lsbLogins", a.id);
+    if (!id) {
+      return;
+    }
+    const patch: Record<string, unknown> = { status: a.status };
+    if (a.status === "open") {
+      patch.url = a.url;
+      patch.screenPassword = a.screenPassword;
+      patch.openedAt = Date.now();
+    }
+    if (["done", "failed", "closed"].includes(a.status)) {
+      patch.finishedAt = Date.now();
+      // The link and password are useless after this: do not keep them
+      patch.url = undefined;
+      patch.screenPassword = undefined;
+    }
+    if (a.error) {
+      patch.error = a.error;
+    }
+    await ctx.db.patch(id, patch);
   },
 });

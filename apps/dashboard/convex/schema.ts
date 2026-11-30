@@ -2165,7 +2165,34 @@ export default defineSchema({
     error: v.optional(v.string()),
     lastOk: v.optional(v.number()),
     location: v.optional(v.any()),
+    /** When the saved Lightspeed ID login runs out (a person logs in again). */
+    sessionExpiresAt: v.optional(v.number()),
   }).index("by_company", ["company"]),
+  /**
+   * "Renovar login" from the Dashboard: the VPS login agent opens the
+   * Lightspeed login on a temporary remote screen (prefilled) and posts the
+   * link + one-time screen password here; a person ticks the human check.
+   */
+  lsbLogins: defineTable({
+    company: v.string(),
+    status: v.union(
+      v.literal("requested"),
+      v.literal("opening"),
+      v.literal("open"),
+      v.literal("done"),
+      v.literal("failed"),
+      v.literal("closed")
+    ),
+    requestedAt: v.number(),
+    requestedBy: v.string(),
+    url: v.optional(v.string()),
+    screenPassword: v.optional(v.string()),
+    openedAt: v.optional(v.number()),
+    finishedAt: v.optional(v.number()),
+    error: v.optional(v.string()),
+  })
+    .index("by_company", ["company", "requestedAt"])
+    .index("by_status", ["status"]),
   /** One Lightspeed business day (starts 05:30 Malta time). */
   lsbDays: defineTable({
     company: v.string(),

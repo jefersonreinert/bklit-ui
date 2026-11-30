@@ -23,7 +23,7 @@ stop() {
 }
 if [ "${1:-}" = stop ]; then stop; echo "login screen closed"; exit 0; fi
 stop
-systemctl stop lightspeed-sync.timer   # don't share the profile while logging in
+# The sync skips a profile while this browser holds it (SingletonLock)
 
 PW=$(head -c 64 /dev/urandom | tr -dc a-z0-9 | head -c 8)
 Xvfb :7 -screen 0 900x1300x24 -nolisten tcp >/dev/null 2>&1 & echo $! >"$RUN/xvfb.pid"
@@ -36,4 +36,4 @@ DISPLAY=:7 "$CHROME" --no-sandbox --test-type --user-data-dir="$PROFILE" --no-fi
   https://pos-admin.lsk.lightspeed.app/ >/dev/null 2>&1 & echo $! >"$RUN/chrome.pid"
 for _ in $(seq 1 30); do URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$RUN/cf.log" | head -1 || true); [ -n "$URL" ] && break; sleep 1; done
 echo "Open on the phone: $URL/vnc.html  (screen password: $PW)"
-echo "After logging in run: sudo $0 stop && sudo systemctl start lightspeed-sync.timer"
+echo "After logging in run: sudo $0 stop"
