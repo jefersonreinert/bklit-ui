@@ -51,4 +51,15 @@ crons.daily(
   {}
 );
 
+/**
+ * Google reviews (convex/greviews.ts): place details and the reviews Google
+ * returns, kept as they appear. Does nothing without GOOGLE_PLACES_API_KEY.
+ */
+crons.interval(
+  "google reviews",
+  { minutes: 30 },
+  internal.greviews.syncAll,
+  {}
+);
+
 export default crons;

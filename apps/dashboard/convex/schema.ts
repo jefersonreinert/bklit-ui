@@ -2153,6 +2153,37 @@ export default defineSchema({
   })
     .index("by_key", ["company", "key"])
     .index("by_company_at", ["company", "at"]),
+  /* --------------------------- Google reviews ---------------------------- */
+  // convex/greviews.ts: each bar's Google place (details) and its reviews.
+  gPlaces: defineTable({
+    company: v.string(),
+    /** Text used to find the place the first time (editable). */
+    search: v.string(),
+    placeId: v.string(),
+    /** name, rating, count, address, phone, website, mapsUri, openNow, hours */
+    place: v.any(),
+    updatedAt: v.number(),
+    error: v.optional(v.string()),
+  }).index("by_company", ["company"]),
+  gReviews: defineTable({
+    company: v.string(),
+    placeId: v.string(),
+    /** Google's resource name "places/…/reviews/…" */
+    reviewId: v.string(),
+    rating: v.number(),
+    text: v.string(),
+    lang: v.string(),
+    original: v.optional(v.string()),
+    originalLang: v.optional(v.string()),
+    author: v.string(),
+    authorUri: v.optional(v.string()),
+    authorPhoto: v.optional(v.string()),
+    mapsUri: v.optional(v.string()),
+    publishedAt: v.number(),
+    seenAt: v.number(),
+  })
+    .index("by_review", ["reviewId"])
+    .index("by_company_time", ["company", "publishedAt"]),
   /* ----------------- Lightspeed Backoffice reports (read-only) ----------------- */
   // Mirror of the K-Series Backoffice reports (services/lightspeed-sync,
   // convex/lsbackoffice.ts). Money in cents.

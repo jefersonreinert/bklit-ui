@@ -18,6 +18,7 @@ import type * as designs from "../designs.js";
 import type * as eatrade from "../eatrade.js";
 import type * as equipment from "../equipment.js";
 import type * as files from "../files.js";
+import type * as greviews from "../greviews.js";
 import type * as guardian from "../guardian.js";
 import type * as guests from "../guests.js";
 import type * as home from "../home.js";
@@ -76,6 +77,7 @@ declare const fullApi: ApiFromModules<{
   eatrade: typeof eatrade;
   equipment: typeof equipment;
   files: typeof files;
+  greviews: typeof greviews;
   guardian: typeof guardian;
   guests: typeof guests;
   home: typeof home;
