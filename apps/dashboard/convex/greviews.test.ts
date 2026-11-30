@@ -38,7 +38,7 @@ describe("Google reviews", () => {
     });
     expect(second.added).toBe(1);
     const o = await t.query(api.greviews.overview, { session: token, companies: ["main"] });
-    expect(o.reviews.map((r) => r.reviewId.split("/").pop())).toEqual(["b", "c", "a"]);
+    expect((o.reviews as { reviewId: string }[]).map((r) => r.reviewId.split("/").pop())).toEqual(["b", "c", "a"]);
     expect(o.reviews[0]).toMatchObject({ rating: 3, text: "better now" });
     expect(o.places[0]).toMatchObject({ company: "main", placeId: "P1" });
   });
