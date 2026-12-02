@@ -162,10 +162,21 @@ function CountRunner({
             x.category.localeCompare(y.category) || x.name.localeCompare(y.name)
         );
     const s = q.trim().toLowerCase();
-    return s
-      ? ordered.filter((i) => i.name.toLowerCase().includes(s))
-      : ordered;
+    if (!s) {
+      return ordered;
+    }
+    // A search finds any item, also one not placed in this area yet (a
+    // new item is in no area until someone adds it): this area's first
+    const hits = (list: InvItem[]) =>
+      list.filter((i) => i.name.toLowerCase().includes(s));
+    const here = hits(ordered);
+    const seen = new Set(here.map((i) => i._id));
+    return [...here, ...hits(active).filter((i) => !seen.has(i._id))];
   }, [data, area, q]);
+  const inArea = useMemo(
+    () => new Set(data.areas.find((x) => x._id === area)?.items ?? []),
+    [data, area]
+  );
 
   const openCode = useCallback(
     (code: string) => {
@@ -316,6 +327,7 @@ function CountRunner({
               item={i}
               key={i._id}
               onOpen={() => setOpen(i)}
+              outside={area !== "" && !inArea.has(i._id)}
               wholeView={area === ""}
             />
           ))}
@@ -390,6 +402,7 @@ function ItemRow({
   all,
   areas,
   wholeView,
+  outside = false,
   onOpen,
 }: {
   item: InvItem;
@@ -397,6 +410,8 @@ function ItemRow({
   all: Line[];
   areas: Area[];
   wholeView: boolean;
+  /** Found by a search but not on this area's list. */
+  outside?: boolean;
   onOpen: () => void;
 }) {
   const total = all.reduce((s, l) => s + l.qty, 0);
@@ -428,6 +443,7 @@ function ItemRow({
           <p className="truncate text-muted-foreground text-xs">
             {invCategoryLabel(item.category)}
             {elsewhere.length ? ` · também em ${elsewhere.join(", ")}` : ""}
+            {outside ? " · fora da lista desta área" : ""}
           </p>
         </div>
         <div className="shrink-0 text-right tabular-nums">
