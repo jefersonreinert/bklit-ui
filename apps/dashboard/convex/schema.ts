@@ -2282,6 +2282,51 @@ export default defineSchema({
     generic: v.boolean(),
     updatedAt: v.number(),
   }).index("by_company", ["company", "staffId"]),
+  /**
+   * Tableo mirror (read-only): each bar's reservations as the Tableo admin
+   * shows them, read by services/tableo-sync (GET only) and posted to
+   * POST /tableo-bo/sync. Guest contact details are not kept.
+   */
+  tbmBookings: defineTable({
+    company: v.string(),
+    tid: v.number(),
+    ref: v.string(),
+    day: v.string(),
+    time: v.string(),
+    covers: v.number(),
+    status: v.string(),
+    statusLabel: v.string(),
+    area: v.string(),
+    tables: v.array(v.string()),
+    channel: v.string(),
+    guest: v.string(),
+    /** Bookings this guest has made at the bar (Tableo's history). */
+    visits: v.number(),
+    comment: v.string(),
+    createdTs: v.number(),
+    waiting: v.boolean(),
+    group: v.boolean(),
+    updatedAt: v.number(),
+  })
+    .index("by_tid", ["company", "tid"])
+    .index("by_company_day", ["company", "day"]),
+  /** Last Tableo read of a bar: when, whether it worked, today's capacity. */
+  tbmSync: defineTable({
+    company: v.string(),
+    takenAt: v.number(),
+    ok: v.boolean(),
+    error: v.optional(v.string()),
+    billingBlocked: v.optional(v.boolean()),
+    lastOk: v.optional(v.number()),
+    kpis: v.optional(v.any()),
+  }).index("by_company", ["company"]),
+  /** Tableo Booking Insights of one month (overview, channels, countries). */
+  tbmInsights: defineTable({
+    company: v.string(),
+    month: v.string(),
+    data: v.any(),
+    takenAt: v.number(),
+  }).index("by_company_month", ["company", "month"]),
   lsbDayReports: defineTable({
     company: v.string(),
     day: v.string(),

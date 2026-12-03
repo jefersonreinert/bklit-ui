@@ -27,6 +27,12 @@ export const navItems: NavItem[] = [
     icon: "IconUserGroup",
   },
   {
+    href: "/tableo",
+    label: "Reservas Tableo",
+    description: "Reservas de cada bar lidas do Tableo (somente leitura)",
+    icon: "IconCalendar1",
+  },
+  {
     href: "/ia",
     label: "Assistente IA",
     description: "Converse com o Claude sobre o seu restaurante",

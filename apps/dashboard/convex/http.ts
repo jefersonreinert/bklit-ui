@@ -16,8 +16,8 @@ import { type ActionCtx, httpAction } from "./_generated/server";
 import { syncArgs } from "./eatrade";
 import { callback as lightspeedCallback } from "./lightspeed";
 import { webhook as lightspeedWebhook } from "./lightspeedops";
-import { webhook as tableoWebhook } from "./tableo";
 import { ingestOhlc } from "./ohlc";
+import { webhook as tableoWebhook } from "./tableo";
 
 /**
  * Always-on webhooks of the trading journal (https://<deployment>.convex.site):
@@ -287,6 +287,41 @@ http.route({
  * POST /lightspeed-bo/sync (header x-lsb-token: $LSB_TOKEN)
  * Lightspeed Backoffice report snapshot from services/lightspeed-sync.
  */
+/**
+ * Tableo mirror: one bar's reservations read (GET only) by the VPS
+ * (services/tableo-sync). Same agent token as the Lightspeed sync.
+ */
+http.route({
+  path: "/tableo-bo/sync",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const expected = process.env.LSB_TOKEN ?? "";
+    const given = request.headers.get("x-lsb-token") ?? "";
+    if (!(expected && sameToken(given, expected))) {
+      return json({ ok: false, error: "unauthorized" }, 401);
+    }
+    const text = await request.text();
+    if (text.length > 6_000_000) {
+      return json({ ok: false, error: "too_large" }, 413);
+    }
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return json({ ok: false, error: "bad_json" }, 400);
+    }
+    try {
+      const r = await ctx.runMutation(internal.tbmirror.ingest, { body });
+      return json({ ok: true, ...r });
+    } catch (e) {
+      return json(
+        { ok: false, error: String((e as Error).message).slice(0, 200) },
+        400
+      );
+    }
+  }),
+});
+
 http.route({
   path: "/lightspeed-bo/sync",
   method: "POST",
