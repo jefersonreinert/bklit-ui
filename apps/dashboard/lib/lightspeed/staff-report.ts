@@ -66,7 +66,9 @@ export function staffName(
 export function sumStaff(
   days: StaffDay[],
   names: Map<string, string>,
-  generic: Map<string, boolean>
+  generic: Map<string, boolean>,
+  /** Current staff group of each employee, for days stored without it. */
+  groupOf: Map<string, string> = new Map()
 ): StaffRow[] {
   const map = new Map<string, StaffRow>();
   for (const d of days) {
@@ -79,7 +81,7 @@ export function sumStaff(
       const row = map.get(id) ?? {
         id,
         name,
-        group: "",
+        group: groupOf.get(id) ?? "",
         days: 0,
         generic: generic.get(id) ?? looksGeneric(name),
         ...emptyTotals(),

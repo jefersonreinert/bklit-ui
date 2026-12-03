@@ -71,6 +71,17 @@ describe("staff report", () => {
     expect(rows.find((r) => r.id === "9")?.generic).toBe(false);
   });
 
+  it("places days stored without a group with the current group map", () => {
+    const rows = sumStaff(
+      days,
+      new Map(),
+      new Map(),
+      new Map([["5", "Sales"]])
+    );
+    expect(rows.find((r) => r.id === "5")?.group).toBe("Sales");
+    expect(rows.find((r) => r.id === "1")?.group).toBe("Managers");
+  });
+
   it("totals, groups, per hour and hours text", () => {
     const rows = sumStaff(days, new Map(), new Map());
     const t = totalOf(rows.filter((r) => !r.generic));

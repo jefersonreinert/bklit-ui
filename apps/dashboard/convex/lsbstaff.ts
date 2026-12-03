@@ -67,12 +67,21 @@ async function barReport(
       .filter((s) => s.name)
       .map((s) => [String(s.id), s.name])
   );
+  const groupDoc = await ctx.db
+    .query("lsbReports")
+    .withIndex("by_key", (q) =>
+      q.eq("company", company).eq("period", "config").eq("kind", "staffGroupOf")
+    )
+    .unique();
+  const groupOf = new Map(
+    Object.entries((groupDoc?.data ?? {}) as Record<string, string>)
+  );
   const tags = await ctx.db
     .query("lsbStaffTags")
     .withIndex("by_company", (q) => q.eq("company", company))
     .collect();
   const generic = new Map(tags.map((t) => [t.staffId, t.generic]));
-  const rows: StaffRow[] = sumStaff(days, names, generic);
+  const rows: StaffRow[] = sumStaff(days, names, generic, groupOf);
   // Per day, per employee: the shifts behind the totals
   const daily = days.map((d) => ({
     day: d.day,

@@ -68,7 +68,7 @@ const EVERY = {
 };
 const PERIODS = ["today", "week", "month", "year", "yesterday"];
 /** History days of report breakdowns read per run (5 GETs per day). */
-const DAY_REPORTS_PER_RUN = 30;
+const DAY_REPORTS_PER_RUN = Number(process.env.LSB_DAY_REPORTS_PER_RUN) || 30;
 /** History days of product sales read per run (1–2 GETs per day). */
 const PRODUCT_DAYS_PER_RUN = 30;
 
@@ -392,15 +392,16 @@ async function syncBar(acc, get, t0) {
     done.push("config");
   }
   // Which staff group each employee is in (Managers, Sales…): one Staff
-  // performance read per group over the last 120 days, refreshed with the
-  // config. The per-employee rows do not say it themselves.
+  // performance read per group over the last 3 years, refreshed with the
+  // config (also posted, so the app can place older days). The
+  // per-employee rows do not say it themselves.
   let groupOf = state[key("staffGroupOf")];
   if (staffGroups.length && (done.includes("config") || !groupOf)) {
     groupOf = {};
     for (const g of staffGroups) {
       const q = new URLSearchParams({
         country_code: "MT",
-        range_start: addDays(today, -120),
+        range_start: addDays(today, -1095),
         range_end: today,
         interval: "month",
       });
@@ -418,16 +419,22 @@ async function syncBar(acc, get, t0) {
       }
     }
     state[key("staffGroupOf")] = groupOf;
+    snap.reports.push({
+      period: "config",
+      kind: "staffGroupOf",
+      from: today,
+      to: today,
+      data: groupOf,
+    });
   }
   groupOf ??= {};
-  // Staff rows gained group, VAT, refunds and losses (v2): read the last
-  // 90 days of report breakdowns again, a batch per run
-  if (state[key("staffV")] !== 2) {
-    const since = addDays(today, -90);
-    state[key("dayReportsDone")] = (state[key("dayReportsDone")] ?? []).filter(
-      (d) => d < since
-    );
-    state[key("staffV")] = 2;
+  // Staff rows gained group, VAT, refunds and losses (v3): read every
+  // day's report breakdowns again (a batch per run; a one-off run with
+  // LSB_FORCE=1 LSB_DAY_REPORTS_PER_RUN=1000 does the whole history)
+  if (state[key("staffV")] !== 3) {
+    state[key("dayReportsDone")] = [];
+    state[key("staffGroupOf")] = undefined;
+    state[key("staffV")] = 3;
   }
 
   /** Every product sold on one business day (paged, 100 at a time). */
