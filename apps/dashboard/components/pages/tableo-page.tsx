@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ChartCard } from "@/components/dashboard/chart-card";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Select,
@@ -23,11 +24,13 @@ import { usePosQuery } from "@/lib/pos/store";
 import type { Summary } from "@/lib/reservations/tableo-mirror";
 import { RangeBar } from "./overview-page";
 import {
+  CoversChart,
   dayLabel,
   type MirrorSync,
+  ReservationKpis,
+  ShareBars,
   SyncLine,
   TableoReservations,
-  Tile,
 } from "./tableo-reservations";
 
 /**
@@ -158,11 +161,8 @@ export function TableoPage() {
 
 function ReportBody({ data, multiDay }: { data: Report; multiDay: boolean }) {
   const s = data.summary;
-  const total = s.bookings + s.cancelled + s.noShows;
-  const pct = (n: number) =>
-    total ? `${Math.round((n / total) * 100)}%` : "—";
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4 md:gap-6">
       <SyncLine sync={data.sync} />
       {data.firstDay ? (
         <p className="text-muted-foreground text-xs">
@@ -175,151 +175,67 @@ function ReportBody({ data, multiDay }: { data: Report; multiDay: boolean }) {
           (o restante entra aos poucos, um mês por leitura).
         </p>
       ) : null}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        <Tile label="Pessoas" value={String(s.covers)} />
-        <Tile label="Reservas" value={String(s.bookings)} />
-        <Tile label="Média por mesa" value={String(s.avgParty || "—")} />
-        <Tile
-          label="Canceladas"
-          sub={`${pct(s.cancelled)} · ${s.cancelledCovers} pessoas`}
-          value={String(s.cancelled)}
-        />
-        <Tile
-          label="No-shows"
-          sub={`${pct(s.noShows)} · ${s.noShowCovers} pessoas`}
-          value={String(s.noShows)}
-        />
-        <Tile
-          label="Clientes que voltaram"
-          sub={`${s.firstTime} primeira vez`}
-          value={String(s.returning)}
-        />
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      {multiDay ? <ReservationKpis s={s} /> : null}
+      <section className="grid gap-4 xl:grid-cols-3">
         {multiDay ? (
-          <Panel title="Pessoas por dia">
-            <Bars
+          <ChartCard
+            className="xl:col-span-2"
+            description="Confirmadas, chegadas e pendentes"
+            title="Pessoas por dia"
+          >
+            <CoversChart
               rows={s.byDay.map((d) => ({
                 label: dayLabel(d.day, { day: "2-digit", month: "2-digit" }),
-                value: d.covers,
+                covers: d.covers,
+                bookings: d.bookings,
               }))}
             />
-          </Panel>
+          </ChartCard>
         ) : null}
-        <Panel title="Canais">
-          <Shares
-            rows={s.byChannel.map((c) => ({
-              label: c.channel,
+        <ChartCard description="Pessoas por canal da reserva" title="Canais">
+          <ShareBars
+            items={s.byChannel.map((c) => ({
+              name: c.channel,
               value: c.covers,
-              sub: `${c.bookings} reservas`,
+              note: `${c.bookings} reservas`,
             }))}
           />
-        </Panel>
+        </ChartCard>
+      </section>
+      <section className="grid gap-4 xl:grid-cols-3">
         {multiDay ? (
-          <Panel title="Dia da semana · pessoas">
-            <Bars
+          <ChartCard
+            description="Pessoas em cada dia da semana"
+            title="Dia da semana"
+          >
+            <CoversChart
               rows={s.byWeekday.map((w) => ({
                 label: WEEKDAYS[w.weekday] ?? "",
-                value: w.covers,
+                covers: w.covers,
+                bookings: w.bookings,
               }))}
             />
-          </Panel>
+          </ChartCard>
         ) : null}
-        <Panel title="Horário · pessoas">
-          <Bars
+        <ChartCard
+          description="Pessoas pelo horário da reserva"
+          title="Horário"
+        >
+          <CoversChart
             rows={s.byHour.map((h) => ({
               label: `${String(h.hour).padStart(2, "0")}h`,
-              value: h.covers,
+              covers: h.covers,
             }))}
           />
-        </Panel>
-        <Panel title="Áreas · pessoas">
-          <Shares
-            rows={s.byArea.map((a) => ({ label: a.area, value: a.covers }))}
+        </ChartCard>
+        <ChartCard description="Pessoas por área do salão" title="Áreas">
+          <ShareBars
+            items={s.byArea.map((a) => ({ name: a.area, value: a.covers }))}
           />
-        </Panel>
-      </div>
+        </ChartCard>
+      </section>
       {data.insights.length ? <Insights months={data.insights} /> : null}
     </div>
-  );
-}
-
-function Panel({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <Card>
-      <CardContent className="space-y-3 p-4">
-        <p className="font-medium text-sm">{title}</p>
-        {children}
-      </CardContent>
-    </Card>
-  );
-}
-
-function Bars({ rows }: { rows: { label: string; value: number }[] }) {
-  const max = Math.max(1, ...rows.map((r) => r.value));
-  if (!rows.length) {
-    return <p className="text-muted-foreground text-sm">Sem reservas.</p>;
-  }
-  return (
-    <div className="flex h-36 items-end gap-1 overflow-x-auto">
-      {rows.map((r) => (
-        <div
-          className="flex min-w-6 flex-1 flex-col items-center gap-1"
-          key={r.label}
-        >
-          <span className="text-[10px] tabular-nums">{r.value}</span>
-          <div
-            className="w-full rounded-t bg-emerald-500/80"
-            style={{ height: `${(r.value / max) * 90}px` }}
-          />
-          <span className="text-[10px] text-muted-foreground">{r.label}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Shares({
-  rows,
-}: {
-  rows: { label: string; value: number; sub?: string }[];
-}) {
-  const total = rows.reduce((a, r) => a + r.value, 0) || 1;
-  if (!rows.length) {
-    return <p className="text-muted-foreground text-sm">Sem reservas.</p>;
-  }
-  return (
-    <ul className="space-y-2 text-sm">
-      {rows.map((r) => (
-        <li className="space-y-1" key={r.label}>
-          <div className="flex justify-between gap-2">
-            <span className="truncate">
-              {r.label}
-              {r.sub ? (
-                <span className="ml-1.5 text-muted-foreground text-xs">
-                  {r.sub}
-                </span>
-              ) : null}
-            </span>
-            <span className="tabular-nums">
-              {r.value} · {Math.round((r.value / total) * 100)}%
-            </span>
-          </div>
-          <div className="h-1.5 rounded-full bg-muted">
-            <div
-              className="h-full rounded-full bg-emerald-500"
-              style={{ width: `${(r.value / total) * 100}%` }}
-            />
-          </div>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -336,18 +252,18 @@ function change(
 /** Tableo's own Booking Insights for the months in the period. */
 function Insights({ months }: { months: Insight[] }) {
   return (
-    <Card>
-      <CardContent className="space-y-3 p-4">
-        <p className="font-medium text-sm">
-          Booking Insights do Tableo, por mês
-        </p>
+    <ChartCard
+      description="Os números do próprio Tableo, com países e comparação com o mês anterior"
+      title="Booking Insights do Tableo"
+    >
+      <div className="space-y-3">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {[...months].reverse().map((m) => {
             const o = m.overview ?? {};
             const d = m.details ?? {};
             return (
               <div
-                className="space-y-2 rounded-xl border p-3 text-sm"
+                className="space-y-2 rounded-lg border bg-muted/30 p-3 text-sm"
                 key={m.month}
               >
                 <p className="font-medium">{m.period?.label ?? m.month}</p>
@@ -377,7 +293,7 @@ function Insights({ months }: { months: Insight[] }) {
             );
           })}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </ChartCard>
   );
 }
