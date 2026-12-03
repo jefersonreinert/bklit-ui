@@ -95,6 +95,21 @@ async function xdotool(args) {
   await run("xdotool", args, { env: { ...process.env, DISPLAY: ":7" } });
 }
 
+/** Whether the remote screen still shows a Lightspeed ID window. */
+async function stillOnLogin() {
+  try {
+    const { stdout } = await run("xdotool", ["search", "--name", "Lightspeed ID"], { env: { ...process.env, DISPLAY: ":7" } });
+    return stdout.trim() !== "";
+  } catch {
+    return false;
+  }
+}
+
+/** Screenshot of the remote screen, kept for troubleshooting. */
+async function snap(name) {
+  await run("import", ["-window", "root", `/var/log/lightspeed-login-${name}.png`], { env: { ...process.env, DISPLAY: ":7" } }).catch(() => undefined);
+}
+
 async function serve(req) {
   const acc = accounts.find((a) => a.company === req.company);
   if (!acc?.profile) {
@@ -147,12 +162,15 @@ async function serve(req) {
   if (/Lightspeed ID/i.test(title) && acc.secrets && fs.existsSync(acc.secrets)) {
     try {
       const s = readSecrets(acc.secrets);
-      await xdotool(["mousemove", "440", "578", "click", "1"]);
+      // Click inside each field (900 px wide screen: the form is x 49–414,
+      // Username at y≈599, Password at y≈660) rather than relying on Tab:
+      // a click that misses left the password in the Username field
+      await xdotool(["mousemove", "230", "599", "click", "1"]);
       await wait(600);
       await xdotool(["key", "ctrl+a", "BackSpace"]);
       await xdotool(["type", "--delay", "40", s.LSK_EMAIL || ""]);
       await wait(400);
-      await xdotool(["key", "Tab"]);
+      await xdotool(["mousemove", "230", "660", "click", "1"]);
       await wait(600);
       await xdotool(["key", "ctrl+a", "BackSpace"]);
       await xdotool(["type", "--delay", "40", s.LSK_PASSWORD || ""]);
@@ -164,13 +182,24 @@ async function serve(req) {
   log(`${req.company}: login screen open`);
   const t0 = Date.now();
   let finished = "closed";
+  let sawLogin = false;
   while (Date.now() - t0 < OPEN_MS) {
     await wait(5000);
     if ((await loginCreatedAt(renew)) > before) {
-      finished = "done";
       await wait(6000); // let the Backoffice finish its redirects
+      // Still on a Lightspeed ID page (an error after Log in): keep the
+      // screen open so the person can read it and try again
+      if (await stillOnLogin()) {
+        sawLogin = true;
+        await snap(`${req.company}-after-login`);
+        continue;
+      }
+      finished = "done";
       break;
     }
+  }
+  if (finished !== "done" && sawLogin) {
+    finished = "done"; // a login did happen: keep it, as before
   }
   await run(LOGIN, ["stop"]).catch(() => undefined);
   if (finished === "done") {
