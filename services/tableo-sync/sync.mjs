@@ -5,7 +5,7 @@
 // X-Inertia header returns the page props). Every request except GET is
 // blocked, apart from the login form itself when the session ran out.
 // Nothing is ever changed at Tableo. Posts the bookings of a moving window
-// (yesterday … +60 days), today's capacity, the monthly Booking Insights
+// (1st of this month … +60 days), today's capacity, the monthly Booking Insights
 // and, a month per run, the history, to the Convex HTTP route
 // POST /tableo-bo/sync.
 //
@@ -269,7 +269,10 @@ for (const r of failed ? [] : RESTAURANTS) {
   const k = (s) => `${r.slug}:${s}`;
   const body = { slug: r.slug, company: r.company, takenAt: t0, ok: true, bookings: [], insights: [], history: [] };
   try {
-    body.windowFrom = addDays(today, -1);
+    // From the 1st of this month (yesterday on the 1st): the history
+    // backfill covers the months before, so no day is left out
+    const first = `${today.slice(0, 7)}-01`;
+    body.windowFrom = first < addDays(today, -1) ? first : addDays(today, -1);
     body.windowTo = addDays(today, AHEAD_DAYS);
     body.bookings = await bookings(r.slug, body.windowFrom, body.windowTo);
     body.kpis = await dayKpis(r.slug);
