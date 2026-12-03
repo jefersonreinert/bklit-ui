@@ -225,10 +225,18 @@ async function ensureLoggedIn(page, get) {
   // The Backoffice's own session (~2 h) ran out: renew it the way the app
   // does, through Lightspeed ID single sign-on (redirects only, no form).
   // Only when that lands on the login form is a person needed.
-  await page.goto(`${BASE}/api/oauth/login?returnTo=%2F`, {
-    waitUntil: "domcontentloaded",
-    timeout: 90_000,
-  });
+  // When single sign-on needs a person, its form POST is blocked (read-only)
+  // and the navigation aborts: that also means "log in again".
+  try {
+    await page.goto(`${BASE}/api/oauth/login?returnTo=%2F`, {
+      waitUntil: "domcontentloaded",
+      timeout: 90_000,
+    });
+  } catch (err) {
+    throw loginError(
+      `Lightspeed session expired: log in again (${String(err.message || err).split("\n")[0].slice(0, 120)})`
+    );
+  }
   if (!(await settle())) {
     throw loginError("Lightspeed session expired: log in again (login.sh)");
   }
