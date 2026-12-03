@@ -35,6 +35,64 @@ export interface StaffRow extends StaffTotals {
   generic: boolean;
 }
 
+/** What an employee took with one payment method (Cash, Visa, Wolt…). */
+export interface StaffPayment {
+  code: string;
+  name: string;
+  /** Tickets paid this way. */
+  checks: number;
+  total: number;
+  tips: number;
+}
+
+/** Payment methods of each employee on one business day. */
+export interface StaffPaymentsDay {
+  day: string;
+  rows: { id?: unknown; methods?: unknown }[];
+}
+
+/** Sums the payment methods of each employee over the days. */
+export function sumPayments(days: StaffPaymentsDay[]) {
+  const out = new Map<string, Map<string, StaffPayment>>();
+  for (const d of days) {
+    for (const r of d.rows) {
+      const id = String(r.id ?? "");
+      const methods = (Array.isArray(r.methods) ? r.methods : []) as Record<
+        string,
+        unknown
+      >[];
+      const mine = out.get(id) ?? new Map<string, StaffPayment>();
+      for (const m of methods) {
+        const key = String(m.code || m.name || "?");
+        const p = mine.get(key) ?? {
+          code: String(m.code ?? ""),
+          name: String(m.name ?? m.code ?? ""),
+          checks: 0,
+          total: 0,
+          tips: 0,
+        };
+        p.checks += num(m.checks);
+        p.total += num(m.total);
+        p.tips += num(m.tips);
+        mine.set(key, p);
+      }
+      out.set(id, mine);
+    }
+  }
+  return new Map(
+    [...out].map(([id, m]) => [
+      id,
+      [...m.values()].sort((a, b) => b.total - a.total),
+    ])
+  );
+}
+
+const CASH = /^(cash|contanti|dinheiro|efectivo)$/i;
+
+/** Cash or card/other: the cash drawer vs everything else. */
+export const isCash = (p: Pick<StaffPayment, "code" | "name">) =>
+  CASH.test(p.code) || CASH.test(p.name);
+
 export interface StaffDay {
   day: string;
   rows: Record<string, unknown>[];

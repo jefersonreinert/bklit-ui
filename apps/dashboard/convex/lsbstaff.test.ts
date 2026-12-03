@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   byGroup,
   hoursText,
+  isCash,
   looksGeneric,
   perHour,
+  sumPayments,
   sumStaff,
   totalOf,
 } from "../lib/lightspeed/staff-report";
@@ -93,5 +95,45 @@ describe("staff report", () => {
       "Sem grupo",
     ]);
     expect(hoursText(452)).toBe("7h32");
+  });
+
+  it("sums payments per employee and method over days", () => {
+    const m = sumPayments([
+      {
+        day: "a",
+        rows: [
+          {
+            id: "1",
+            methods: [
+              { code: "CASH", name: "Cash", checks: 2, total: 1605, tips: 0 },
+              {
+                code: "VISA",
+                name: "Visa",
+                checks: 12,
+                total: 134_383,
+                tips: 50,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        day: "b",
+        rows: [
+          {
+            id: "1",
+            methods: [
+              { code: "CASH", name: "Cash", checks: 1, total: 500, tips: 100 },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(m.get("1")).toEqual([
+      { code: "VISA", name: "Visa", checks: 12, total: 134_383, tips: 50 },
+      { code: "CASH", name: "Cash", checks: 3, total: 2105, tips: 100 },
+    ]);
+    expect(isCash({ code: "CASH", name: "Cash" })).toBe(true);
+    expect(isCash({ code: "VISA", name: "Visa" })).toBe(false);
   });
 });

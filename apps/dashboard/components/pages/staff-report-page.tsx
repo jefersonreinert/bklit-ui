@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -26,9 +26,11 @@ import {
 import {
   byGroup,
   hoursText,
+  isCash,
   perCover,
   perHour,
   perOrder,
+  type StaffPayment,
   type StaffRow,
   type StaffTotals,
   totalOf,
@@ -68,9 +70,11 @@ interface BarReport {
   ok: boolean;
   needsLogin: boolean;
   reportDays: number;
-  rows: StaffRow[];
+  rows: Row[];
   daily: Daily[];
 }
+
+type Row = StaffRow & { payments?: StaffPayment[] };
 
 type Fmt = (cents: number) => string;
 
@@ -218,7 +222,7 @@ export function StaffReportPage() {
   );
 }
 
-const counted = (rows: StaffRow[], shared: boolean) =>
+const counted = <T extends StaffRow>(rows: T[], shared: boolean) =>
   rows.filter((r) => shared || !r.generic);
 
 function Kpis({ t, fmt }: { t: StaffTotals; fmt: Fmt }) {
@@ -325,218 +329,283 @@ function BarSection({
   const people = bar.rows.filter((r) => !r.generic);
   const logins = bar.rows.filter((r) => r.generic);
   const t = totalOf(counted(bar.rows, shared));
+  const pay = payTotals(counted(bar.rows, shared));
   return (
-    <Card className="break-inside-avoid">
-      <CardContent className="space-y-4 p-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold text-lg">{bar.name}</h2>
-          <span
-            className={cn(
-              "text-xs",
-              bar.needsLogin ? "text-destructive" : "text-muted-foreground"
-            )}
-          >
-            {syncText(bar)}
-          </span>
-        </div>
-        <Kpis fmt={fmt} t={t} />
-        {bar.rows.length ? (
-          <StaffTable
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-semibold text-xl">{bar.name}</h2>
+        <span
+          className={cn(
+            "text-xs",
+            bar.needsLogin ? "text-destructive" : "text-muted-foreground"
+          )}
+        >
+          {syncText(bar)}
+        </span>
+      </div>
+      <Kpis fmt={fmt} t={t} />
+      <PayStrip fmt={fmt} pay={pay} />
+      <Groups fmt={fmt} rows={counted(bar.rows, shared)} />
+      {bar.rows.length ? null : (
+        <p className="rounded-xl border py-6 text-center text-muted-foreground text-sm">
+          Sem turnos neste período.
+        </p>
+      )}
+      <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        {people.map((r) => (
+          <PersonCard
             company={bar.company}
             daily={multiDay ? bar.daily : []}
             fmt={fmt}
-            logins={logins}
-            people={people}
-            shared={shared}
+            key={r.id}
+            r={r}
           />
-        ) : (
-          <p className="py-6 text-center text-muted-foreground text-sm">
-            Sem turnos neste período.
+        ))}
+      </div>
+      {logins.length ? (
+        <>
+          <p className="pt-2 text-muted-foreground text-sm">
+            Logins compartilhados
+            {shared ? "" : " · fora dos totais e médias"}
           </p>
-        )}
-        <Groups fmt={fmt} rows={counted(bar.rows, shared)} />
-      </CardContent>
-    </Card>
+          <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+            {logins.map((r) => (
+              <PersonCard
+                company={bar.company}
+                daily={multiDay ? bar.daily : []}
+                fmt={fmt}
+                key={r.id}
+                r={r}
+              />
+            ))}
+          </div>
+        </>
+      ) : null}
+    </section>
   );
 }
 
-const COLS: { label: string; title?: string }[] = [
-  { label: "Horas" },
-  { label: "Contas" },
-  { label: "Pessoas", title: "Covers" },
-  { label: "Bruto" },
-  { label: "Líquido", title: "Sem IVA, descontos e cortesias" },
-  { label: "Descontos" },
-  { label: "Cortesias" },
-  { label: "Anulações" },
-  { label: "Recebeu", title: "O que cobrou no caixa" },
-  { label: "Ticket", title: "Bruto por conta" },
-  { label: "Por pessoa", title: "Bruto por cover" },
-  { label: "Líq./hora", title: "Líquido por hora trabalhada" },
-];
+interface PayTotals {
+  cash: number;
+  cashChecks: number;
+  other: number;
+  otherChecks: number;
+  tips: number;
+}
 
-function cells(t: StaffTotals, fmt: Fmt): string[] {
-  return [
-    hoursText(t.minutes),
-    String(t.orders),
-    String(t.covers),
-    fmt(t.gross),
-    fmt(t.net),
-    fmt(t.discounts),
-    fmt(t.comps),
-    fmt(t.voids),
-    fmt(t.paid),
-    fmt(perOrder(t)),
-    fmt(perCover(t)),
-    fmt(perHour(t)),
+function payTotals(rows: Row[]): PayTotals {
+  const t = { cash: 0, cashChecks: 0, other: 0, otherChecks: 0, tips: 0 };
+  for (const r of rows) {
+    for (const p of r.payments ?? []) {
+      if (isCash(p)) {
+        t.cash += p.total;
+        t.cashChecks += p.checks;
+      } else {
+        t.other += p.total;
+        t.otherChecks += p.checks;
+      }
+      t.tips += p.tips;
+    }
+  }
+  return t;
+}
+
+function PayStrip({ pay, fmt }: { pay: PayTotals; fmt: Fmt }) {
+  if (!(pay.cash || pay.other || pay.tips)) {
+    return null;
+  }
+  const items: [string, string, string][] = [
+    ["Dinheiro", fmt(pay.cash), `${pay.cashChecks} tickets`],
+    ["Cartão e outros", fmt(pay.other), `${pay.otherChecks} tickets`],
+    ["Gorjetas", fmt(pay.tips), ""],
   ];
-}
-
-function StaffTable({
-  company,
-  people,
-  logins,
-  daily,
-  fmt,
-  shared,
-}: {
-  company: string;
-  people: StaffRow[];
-  logins: StaffRow[];
-  daily: Daily[];
-  fmt: Fmt;
-  shared: boolean;
-}) {
-  const [open, setOpen] = useState<string | null>(null);
-  const total = totalOf(shared ? [...people, ...logins] : people);
-  const row = (r: StaffRow) => (
-    <Fragment key={r.id}>
-      <PersonRow
-        company={company}
-        expandable={daily.length > 0}
-        fmt={fmt}
-        onToggle={() => setOpen(open === r.id ? null : r.id)}
-        open={open === r.id}
-        r={r}
-      />
-      {open === r.id ? <DailyRows daily={daily} fmt={fmt} id={r.id} /> : null}
-    </Fragment>
-  );
   return (
-    <div className="-mx-4 overflow-x-auto px-4">
-      <table className="w-full min-w-[1080px] text-sm">
-        <thead className="text-muted-foreground text-xs">
-          <tr>
-            <th className="sticky left-0 bg-card py-1 pr-2 text-left font-normal">
-              Funcionário
-            </th>
-            {COLS.map((c) => (
-              <th
-                className="py-1 text-right font-normal"
-                key={c.label}
-                title={c.title}
-              >
-                {c.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {people.map(row)}
-          {logins.length ? (
-            <tr>
-              <td
-                className="pt-3 pb-1 text-muted-foreground text-xs"
-                colSpan={13}
-              >
-                Logins compartilhados
-                {shared ? "" : " (fora dos totais e médias)"}
-              </td>
-            </tr>
+    <div className="grid grid-cols-3 gap-2">
+      {items.map(([label, value, sub]) => (
+        <div className="rounded-xl border bg-card px-3 py-2" key={label}>
+          <p className="text-muted-foreground text-xs">{label}</p>
+          <p className="font-semibold tabular-nums">{value}</p>
+          {sub ? (
+            <p className="text-muted-foreground text-xs tabular-nums">{sub}</p>
           ) : null}
-          {logins.map(row)}
-          <tr className="border-t-2 font-semibold">
-            <td className="sticky left-0 bg-card py-1.5 pr-2">Total</td>
-            {cells(total, fmt).map((c, i) => (
-              <td
-                className="py-1.5 text-right tabular-nums"
-                key={COLS[i]?.label}
-              >
-                {c}
-              </td>
-            ))}
-          </tr>
-        </tbody>
-      </table>
+        </div>
+      ))}
     </div>
   );
 }
 
-function PersonRow({
+function Stat({
+  label,
+  value,
+  strong = false,
+}: {
+  label: string;
+  value: string;
+  strong?: boolean;
+}) {
+  return (
+    <div className="min-w-0">
+      <p className="truncate text-muted-foreground text-xs">{label}</p>
+      <p
+        className={cn(
+          "truncate tabular-nums",
+          strong ? "font-semibold text-lg" : "font-medium"
+        )}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function PersonCard({
   r,
   company,
   fmt,
-  open,
-  expandable,
-  onToggle,
+  daily,
 }: {
-  r: StaffRow;
+  r: Row;
   company: string;
   fmt: Fmt;
-  open: boolean;
-  expandable: boolean;
-  onToggle: () => void;
+  daily: Daily[];
 }) {
+  const [open, setOpen] = useState(false);
   const toggleShared = () =>
     sendPos(api.lsbstaff.setGeneric, {
       company,
       staffId: r.id,
       generic: !r.generic,
     }).catch(() => null);
+  const payments = r.payments ?? [];
+  const tips = payments.reduce((a, p) => a + p.tips, 0) || r.tips;
+  const reductions: [string, number][] = [
+    ["Descontos", r.discounts],
+    ["Cortesias", r.comps],
+    ["Anulações", r.voids],
+    ["Reembolsos", r.refunds],
+    ["Perdas", r.losses],
+  ];
+  const anyReduction = reductions.some(([, v]) => v);
   return (
-    <tr className={cn("border-t", r.generic && "text-muted-foreground")}>
-      <td className="sticky left-0 bg-card py-1.5 pr-2">
-        <div className="flex items-center gap-1.5">
-          {expandable ? (
+    <Card className={cn("break-inside-avoid", r.generic && "opacity-70")}>
+      <CardContent className="space-y-4 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-lg">{r.name}</p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs">
+              {r.group ? (
+                <Badge className="text-[10px]" variant="secondary">
+                  {r.group}
+                </Badge>
+              ) : null}
+              <span>{hoursText(r.minutes)} de turno</span>
+              {r.days > 1 ? <span>· {r.days} dias</span> : null}
+            </div>
+          </div>
+          <div className="text-right">
+            <p className="font-semibold text-xl tabular-nums">{fmt(r.net)}</p>
+            <p className="text-muted-foreground text-xs tabular-nums">
+              {fmt(perHour(r))}/h líquido
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-3 rounded-xl bg-muted/50 p-3">
+          <Stat label="Contas" value={String(r.orders)} />
+          <Stat label="Pessoas" value={String(r.covers)} />
+          <Stat label="Bruto" value={fmt(r.gross)} />
+          <Stat label="Ticket médio" value={fmt(perOrder(r))} />
+          <Stat label="Por pessoa" value={fmt(perCover(r))} />
+          <Stat label="IVA" value={fmt(r.taxes)} />
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-baseline justify-between">
+            <p className="font-medium text-sm">Recebimentos</p>
+            <p className="text-muted-foreground text-xs tabular-nums">
+              total {fmt(r.paid)}
+            </p>
+          </div>
+          {payments.length ? (
+            <ul className="divide-y rounded-xl border">
+              {payments.map((p) => (
+                <li
+                  className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
+                  key={p.code || p.name}
+                >
+                  <span className="flex items-center gap-2">
+                    <span
+                      className={cn(
+                        "size-2 rounded-full",
+                        isCash(p) ? "bg-emerald-500" : "bg-sky-500"
+                      )}
+                    />
+                    {p.name || p.code}
+                    <span className="text-muted-foreground text-xs">
+                      {p.checks} {p.checks === 1 ? "ticket" : "tickets"}
+                    </span>
+                  </span>
+                  <span className="font-medium tabular-nums">
+                    {fmt(p.total)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground text-xs">
+              {r.paid
+                ? "Detalhe por forma de pagamento ainda sincronizando."
+                : "Não recebeu pagamentos."}
+            </p>
+          )}
+          <div className="flex justify-between px-1 text-sm">
+            <span className="text-muted-foreground">Gorjetas</span>
+            <span className="font-medium tabular-nums">{fmt(tips)}</span>
+          </div>
+        </div>
+
+        {anyReduction ? (
+          <div className="flex flex-wrap gap-1.5">
+            {reductions
+              .filter(([, v]) => v)
+              .map(([label, v]) => (
+                <span
+                  className="rounded-full border px-2 py-0.5 text-xs tabular-nums"
+                  key={label}
+                >
+                  {label} {fmt(v)}
+                </span>
+              ))}
+          </div>
+        ) : null}
+
+        <div className="flex items-center justify-between gap-2 print:hidden">
+          {daily.length ? (
             <button
-              aria-label={open ? "Fechar dias" : "Ver dias"}
-              className="w-4 text-muted-foreground"
-              onClick={onToggle}
+              className="text-sm underline underline-offset-2"
+              onClick={() => setOpen(!open)}
               type="button"
             >
-              {open ? "▾" : "▸"}
+              {open ? "Esconder dias" : "Ver dia a dia"}
             </button>
-          ) : null}
-          <span className="font-medium">{r.name}</span>
-          {r.group ? (
-            <Badge className="text-[10px]" variant="secondary">
-              {r.group}
-            </Badge>
-          ) : null}
+          ) : (
+            <span />
+          )}
           <button
-            className="ml-1 text-[11px] text-muted-foreground underline underline-offset-2 print:hidden"
+            className="text-muted-foreground text-xs underline underline-offset-2"
             onClick={toggleShared}
-            title={
-              r.generic
-                ? "Contar como pessoa"
-                : "Marcar como login compartilhado"
-            }
             type="button"
           >
-            {r.generic ? "é pessoa" : "compartilhado?"}
+            {r.generic ? "Contar como pessoa" : "É um login compartilhado?"}
           </button>
         </div>
-      </td>
-      {cells(r, fmt).map((c, i) => (
-        <td className="py-1.5 text-right tabular-nums" key={COLS[i]?.label}>
-          {c}
-        </td>
-      ))}
-    </tr>
+        {open ? <DailyList daily={daily} fmt={fmt} id={r.id} /> : null}
+      </CardContent>
+    </Card>
   );
 }
 
-function DailyRows({
+function DailyList({
   daily,
   id,
   fmt,
@@ -547,36 +616,31 @@ function DailyRows({
 }) {
   const days = daily
     .map((d) => ({ day: d.day, r: d.rows.find((x) => x.id === id) }))
-    .filter((d) => d.r);
+    .filter((d) => d.r)
+    .reverse();
   return (
-    <>
+    <ul className="divide-y rounded-xl border text-sm">
       {days.map(({ day, r }) =>
         r ? (
-          <tr className="bg-muted/40 text-xs" key={day}>
-            <td className="sticky left-0 bg-muted/40 py-1 pr-2 pl-6">
+          <li
+            className="flex items-center justify-between gap-2 px-3 py-2"
+            key={day}
+          >
+            <span>
               {new Date(`${day}T12:00:00Z`).toLocaleDateString(appLocale(), {
                 weekday: "short",
                 day: "2-digit",
                 month: "2-digit",
               })}
-            </td>
-            <td className="py-1 text-right tabular-nums">
-              {hoursText(r.minutes)}
-            </td>
-            <td className="py-1 text-right tabular-nums">{r.orders}</td>
-            <td className="py-1 text-right tabular-nums">{r.covers}</td>
-            <td className="py-1 text-right tabular-nums">{fmt(r.gross)}</td>
-            <td className="py-1 text-right tabular-nums">{fmt(r.net)}</td>
-            <td colSpan={3} />
-            <td className="py-1 text-right tabular-nums">{fmt(r.paid)}</td>
-            <td colSpan={2} />
-            <td className="py-1 text-right tabular-nums">
-              {fmt(perHour({ net: r.net, minutes: r.minutes }))}
-            </td>
-          </tr>
+              <span className="ml-2 text-muted-foreground text-xs">
+                {hoursText(r.minutes)} · {r.orders} contas
+              </span>
+            </span>
+            <span className="font-medium tabular-nums">{fmt(r.net)}</span>
+          </li>
         ) : null
       )}
-    </>
+    </ul>
   );
 }
 
@@ -633,11 +697,17 @@ function downloadCsv(bars: BarReport[], range: DayRange) {
     "perdas",
     "recebeu",
     "gorjetas",
+    "dinheiro",
+    "tickets_dinheiro",
+    "cartao_outros",
+    "tickets_cartao_outros",
+    "formas_pagamento",
     "liquido_hora",
   ];
   const lines = [head.join(",")];
   for (const b of bars) {
     for (const r of b.rows) {
+      const pay = payTotals([r]);
       lines.push(
         [
           b.name,
@@ -657,7 +727,14 @@ function downloadCsv(bars: BarReport[], range: DayRange) {
           e(r.refunds),
           e(r.losses),
           e(r.paid),
-          e(r.tips),
+          e(pay.tips || r.tips),
+          e(pay.cash),
+          pay.cashChecks,
+          e(pay.other),
+          pay.otherChecks,
+          (r.payments ?? [])
+            .map((p) => `${p.name} ${p.checks}x ${e(p.total)}`)
+            .join(" | "),
           e(perHour(r)),
         ]
           .map(csvCell)

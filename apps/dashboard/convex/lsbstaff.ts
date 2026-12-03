@@ -1,8 +1,10 @@
 import { ConvexError, v } from "convex/values";
 import {
   type StaffDay,
+  type StaffPayment,
   type StaffRow,
   staffName,
+  sumPayments,
   sumStaff,
 } from "../lib/lightspeed/staff-report";
 import { mutation, type QueryCtx, query } from "./_generated/server";
@@ -56,6 +58,17 @@ async function barReport(
       rows: (Array.isArray(r.data) ? r.data : []) as Record<string, unknown>[],
     }))
     .sort((a, b) => a.day.localeCompare(b.day));
+  const payments = sumPayments(
+    reports
+      .filter((r) => r.kind === "staffPayments" && r.day <= to)
+      .map((r) => ({
+        day: r.day,
+        rows: (Array.isArray(r.data) ? r.data : []) as {
+          id?: unknown;
+          methods?: unknown;
+        }[],
+      }))
+  );
   const config = await ctx.db
     .query("lsbReports")
     .withIndex("by_key", (q) =>
@@ -81,7 +94,12 @@ async function barReport(
     .withIndex("by_company", (q) => q.eq("company", company))
     .collect();
   const generic = new Map(tags.map((t) => [t.staffId, t.generic]));
-  const rows: StaffRow[] = sumStaff(days, names, generic, groupOf);
+  const rows: (StaffRow & { payments: StaffPayment[] })[] = sumStaff(
+    days,
+    names,
+    generic,
+    groupOf
+  ).map((r) => ({ ...r, payments: payments.get(r.id) ?? [] }));
   // Per day, per employee: the shifts behind the totals
   const daily = days.map((d) => ({
     day: d.day,
@@ -113,6 +131,9 @@ async function barReport(
     ok: sync.ok,
     needsLogin: sync.needsLogin,
     reportDays: days.length,
+    paymentDays: new Set(
+      reports.filter((r) => r.kind === "staffPayments").map((r) => r.day)
+    ).size,
     rows,
     daily,
   };
