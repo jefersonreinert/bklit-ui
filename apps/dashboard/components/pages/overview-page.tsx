@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 import { LightspeedLogin } from "./lightspeed-login";
 import { ProductSales } from "./overview-products";
 import { GoogleReviews } from "./overview-reviews";
+import { TableoReservations } from "./tableo-reservations";
 
 /**
  * Dashboard: the bar's real numbers from the Lightspeed K-Series Backoffice
@@ -340,7 +341,13 @@ export function OverviewPage() {
           </CardContent>
         </Card>
       ) : (
-        <Body company={company} data={data} money={money} period={mode} />
+        <>
+          <Body company={company} data={data} money={money} period={mode} />
+          <TableoReservations
+            company={company}
+            day={range.from === range.to ? range.from : today}
+          />
+        </>
       )}
     </div>
   );

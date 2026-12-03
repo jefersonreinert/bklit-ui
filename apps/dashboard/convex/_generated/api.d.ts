@@ -56,6 +56,7 @@ import type * as sommelier from "../sommelier.js";
 import type * as staff from "../staff.js";
 import type * as stores from "../stores.js";
 import type * as tableo from "../tableo.js";
+import type * as tbmirror from "../tbmirror.js";
 import type * as team from "../team.js";
 import type * as telegram from "../telegram.js";
 import type * as tgmedia from "../tgmedia.js";
@@ -117,6 +118,7 @@ declare const fullApi: ApiFromModules<{
   staff: typeof staff;
   stores: typeof stores;
   tableo: typeof tableo;
+  tbmirror: typeof tbmirror;
   team: typeof team;
   telegram: typeof telegram;
   tgmedia: typeof tgmedia;
