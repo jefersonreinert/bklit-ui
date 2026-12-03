@@ -428,13 +428,14 @@ async function syncBar(acc, get, t0) {
     });
   }
   groupOf ??= {};
-  // Staff rows gained group, VAT, refunds and losses (v3): read every
+  // Staff rows gained group, VAT, refunds and losses (v3) and payments
+  // per employee (v4): read every
   // day's report breakdowns again (a batch per run; a one-off run with
   // LSB_FORCE=1 LSB_DAY_REPORTS_PER_RUN=1000 does the whole history)
-  if (state[key("staffV")] !== 3) {
+  if (state[key("staffV")] !== 4) {
     state[key("dayReportsDone")] = [];
     state[key("staffGroupOf")] = undefined;
-    state[key("staffV")] = 3;
+    state[key("staffV")] = 4;
   }
 
   /** Every product sold on one business day (paged, 100 at a time). */
@@ -564,6 +565,44 @@ async function syncBar(acc, get, t0) {
       (await ins("time_of_day_multi_location", loc)).data?.[BLID] ?? []
     );
     return out;
+  }
+
+  /**
+   * What each employee took per payment method (Cash, Visa, Wolt…):
+   * tickets, amount and tips — the Sales report's payments by POS user.
+   */
+  async function staffPayments(from, to) {
+    if (!staffGroups.length) {
+      return [];
+    }
+    const q = new URLSearchParams({
+      country_code: "MT",
+      range_start: from,
+      range_end: to,
+      interval: "month",
+    });
+    let qs = `${q}&location_ids%5B%5D=${BLID}`;
+    for (const g of staffGroups) {
+      qs += `&server_group_ids%5B%5D=${g}`;
+    }
+    const j = await get(
+      `/api/insights-service/sales/payment_methods/detailed?${qs}`
+    );
+    const per = j.data?.[BLID]?.individual_servers ?? {};
+    return Object.entries(per)
+      .map(([id, rows]) => ({
+        id,
+        methods: (rows ?? [])
+          .map((m) => ({
+            code: String(m.code ?? ""),
+            name: String(m.name ?? ""),
+            checks: num(m.guest_checks),
+            total: num(m.total),
+            tips: num(m.tips),
+          }))
+          .filter((m) => m.total || m.checks || m.tips),
+      }))
+      .filter((r) => r.methods.length);
   }
 
   /** Sales per employee (Staff performance), summed over the period. */
@@ -737,8 +776,14 @@ async function syncBar(acc, get, t0) {
       dayWant.add(addDays(today, -i));
     }
   }
-  const missing = snap.days
-    .map((d) => d.day)
+  // Every day with sales seen so far (the full list only comes with the
+  // history read every 6 h), so the backfill goes on between those reads
+  const known = new Set([
+    ...(state[key("knownDays")] ?? []),
+    ...snap.days.filter((d) => d.gross || d.orders).map((d) => d.day),
+  ]);
+  state[key("knownDays")] = [...known].sort();
+  const missing = [...known]
     .filter((d) => !(have.has(d) || dayWant.has(d)))
     .sort()
     .reverse()
@@ -764,6 +809,7 @@ async function syncBar(acc, get, t0) {
     push("taxes", totals(await ins("sales/tax_types", loc)));
     push("profiles", totals(await ins("sales/account_profiles", loc)));
     push("staff", await staff(day, day));
+    push("staffPayments", await staffPayments(day, day));
     if (day < today && closedOf.get(day) !== false) {
       fetched.push(day);
     }
