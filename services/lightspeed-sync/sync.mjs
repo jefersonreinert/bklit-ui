@@ -391,6 +391,44 @@ async function syncBar(acc, get, t0) {
     state[key("staffGroups")] = staffGroups;
     done.push("config");
   }
+  // Which staff group each employee is in (Managers, Sales…): one Staff
+  // performance read per group over the last 120 days, refreshed with the
+  // config. The per-employee rows do not say it themselves.
+  let groupOf = state[key("staffGroupOf")];
+  if (staffGroups.length && (done.includes("config") || !groupOf)) {
+    groupOf = {};
+    for (const g of staffGroups) {
+      const q = new URLSearchParams({
+        country_code: "MT",
+        range_start: addDays(today, -120),
+        range_end: today,
+        interval: "month",
+      });
+      const j = await get(
+        `/api/insights-service/sales/shifts/detailed?${q}&location_ids%5B%5D=${BLID}&server_group_ids%5B%5D=${g}`
+      );
+      const title =
+        j.data?.[BLID]?.server_groups?.[g]?.[0]?.title ?? String(g);
+      for (const [id, rows] of Object.entries(
+        j.data?.[BLID]?.individual_servers ?? {}
+      )) {
+        if ((rows ?? []).length && !groupOf[id]) {
+          groupOf[id] = title;
+        }
+      }
+    }
+    state[key("staffGroupOf")] = groupOf;
+  }
+  groupOf ??= {};
+  // Staff rows gained group, VAT, refunds and losses (v2): read the last
+  // 90 days of report breakdowns again, a batch per run
+  if (state[key("staffV")] !== 2) {
+    const since = addDays(today, -90);
+    state[key("dayReportsDone")] = (state[key("dayReportsDone")] ?? []).filter(
+      (d) => d < since
+    );
+    state[key("staffV")] = 2;
+  }
 
   /** Every product sold on one business day (paged, 100 at a time). */
   async function productDay(day) {
@@ -552,7 +590,12 @@ async function syncBar(acc, get, t0) {
           minutes: 0,
           paid: 0,
           tips: 0,
+          taxes: 0,
+          refunds: 0,
+          losses: 0,
+          surcharges: 0,
           title: "",
+          group: groupOf[id] ?? "",
         };
         for (const s of rows ?? []) {
           t.gross += num(s.gross_sales);
@@ -565,6 +608,10 @@ async function syncBar(acc, get, t0) {
           t.minutes += num(s.staff_worked_minutes);
           t.paid += num(s.earned_payments);
           t.tips += num(s.earned_tips);
+          t.taxes += num(s.taxes);
+          t.refunds += num(s.refunds);
+          t.losses += num(s.losses);
+          t.surcharges += num(s.surcharges);
           t.title ||= String(s.title ?? "").replace(/^,\s*/, "");
         }
         return t;

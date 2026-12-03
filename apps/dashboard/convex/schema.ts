@@ -2272,6 +2272,16 @@ export default defineSchema({
    * One report breakdown of one business day (payments, reductions, taxes,
    * profiles, staff), so any date range can be summed.
    */
+  /**
+   * Staff report: an employee's Lightspeed login marked as shared (delivery
+   * app, "STAFF", the company) or as a person, overriding the guess by name.
+   */
+  lsbStaffTags: defineTable({
+    company: v.string(),
+    staffId: v.string(),
+    generic: v.boolean(),
+    updatedAt: v.number(),
+  }).index("by_company", ["company", "staffId"]),
   lsbDayReports: defineTable({
     company: v.string(),
     day: v.string(),

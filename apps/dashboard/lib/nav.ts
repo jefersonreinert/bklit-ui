@@ -21,6 +21,12 @@ export const navItems: NavItem[] = [
     icon: "IconLayoutDashboard",
   },
   {
+    href: "/staff",
+    label: "Staff report",
+    description: "Desempenho de cada funcionário na Lightspeed, por dia",
+    icon: "IconUserGroup",
+  },
+  {
     href: "/ia",
     label: "Assistente IA",
     description: "Converse com o Claude sobre o seu restaurante",

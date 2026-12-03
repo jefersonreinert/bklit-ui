@@ -1,6 +1,5 @@
 "use client";
 
-import { appLocale } from "@/lib/i18n/locale";
 import {
   Bar,
   BarChart,
@@ -22,15 +21,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { api } from "@/convex/_generated/api";
+import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
 import {
   businessToday,
   type DayRange,
   daysIn,
   fixedPeriod,
+  monthName,
   PRESETS,
   type Preset,
-  monthName,
   rangeOf,
   stepRange,
   weekdayName,
@@ -264,8 +264,8 @@ export function OverviewPage() {
             >
               <SelectTrigger className="min-w-44" size="sm">
                 <BarOption
-                  company={all ? ALL : company}
                   companies={(companies ?? []).map((c) => c.company)}
+                  company={all ? ALL : company}
                   label={
                     barItems.find((b) => b.value === (all ? ALL : company))
                       ?.label ?? company
@@ -276,8 +276,8 @@ export function OverviewPage() {
                 {barItems.map((b) => (
                   <SelectItem key={b.value} value={b.value}>
                     <BarOption
-                      company={b.value}
                       companies={(companies ?? []).map((c) => c.company)}
+                      company={b.value}
                       label={b.label}
                     />
                   </SelectItem>
@@ -347,7 +347,7 @@ export function OverviewPage() {
 }
 
 /** Period presets, arrows to move a period back/forward, custom dates. */
-function RangeBar({
+export function RangeBar({
   preset,
   range,
   today,
@@ -825,6 +825,12 @@ function Body({
           description="Vendas, pedidos e horas por funcionário (Staff performance)"
           title="Equipe"
         >
+          <a
+            className="mb-2 inline-block text-sm underline underline-offset-2"
+            href={`${BASE}/staff/`}
+          >
+            Abrir staff report completo ›
+          </a>
           <Staff
             config={data.config.staff}
             data={data.reports.staff?.data as Row[] | undefined}
