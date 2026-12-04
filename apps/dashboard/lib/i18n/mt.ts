@@ -196,4 +196,7 @@ export const MT: Dict = {
   Fechada: "Magħluq",
   "Sem área": "Ebda żona",
   Tabela: "Tabella",
+  "{n} cheias": "{n} mimlijin",
+  "{n} abertas": "{n} miftuħin",
+  "peso estimado": "piż stmat",
 };
