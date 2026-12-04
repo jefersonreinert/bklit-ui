@@ -14,6 +14,8 @@ import {
   downloadXlsx,
   type ExportTable,
 } from "@/lib/export/table-export";
+import { tx } from "@/lib/i18n";
+import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
 import {
   buildCountRows,
@@ -154,7 +156,7 @@ export function CountTable({
       onClose={onClose}
       open
       subtitle={`${isOpen ? "Em andamento" : "Fechada"} · ${summary}`}
-      title={`Tabela · ${count.name}`}
+      title={`${tx("Tabela")} · ${countName(count.name)}`}
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Input
@@ -373,31 +375,32 @@ function exportOf({
   const totalValue = rows.reduce((s, r) => s + (r.value ?? 0), 0);
   const totalBottles = rows.reduce((s, r) => s + (r.containers ?? 0), 0);
   const headers = [
-    "Item",
-    "Categoria",
-    "Áreas",
-    "Cheias",
-    "Abertas",
-    "Quantidade",
-    "Garrafas",
-    "Total",
-    "Unid.",
-    ...(showValue ? ["Valor"] : []),
+    tx("Item"),
+    tx("Categoria"),
+    tx("Áreas"),
+    tx("Cheias"),
+    tx("Abertas"),
+    tx("Quantidade"),
+    tx("Garrafas"),
+    tx("Total"),
+    tx("Unid."),
+    ...(showValue ? [tx("Valor")] : []),
   ];
   const body: Cell[][] = rows.map((r) => [
     r.name,
-    invCategoryLabel(r.category),
-    r.areas.map((a) => a.area).join(", "),
+    tx(invCategoryLabel(r.category)),
+    r.areas.map((a) => areaName(a.area)).join(", "),
     r.counted ? r.full : null,
     r.counted ? r.open : null,
-    r.counted ? qtyOf(r) : "não contado",
+    r.counted ? qtyOf(r) : tx("não contado"),
     r.containers,
     r.qty,
     r.unit,
     ...(showValue ? [r.value] : []),
   ]);
+  const itemsText = tx("{n} itens contados", { n: counted.length });
   const total: Cell[] = [
-    `${counted.length} itens contados`,
+    itemsText,
     "",
     "",
     rows.reduce((s, r) => s + r.full, 0),
@@ -408,15 +411,19 @@ function exportOf({
     "",
     ...(showValue ? [Math.round(totalValue * 100) / 100] : []),
   ];
-  const slug = `${count.company}-${count.name}`
+  const name = countName(count.name);
+  const slug = `${tx("Contagem")}-${count.company}-${name}`
     .toLowerCase()
     .normalize("NFD")
     .replace(SLUG, "-")
     .replace(EDGES, "");
+  const state = isOpen ? tx("Em andamento") : tx("Fechada");
+  const value = showValue ? ` · ${tx("Valor")} ${fmt(totalValue)}` : "";
   return {
-    file: `contagem-${slug}-${new Date().toISOString().slice(0, 10)}`,
-    title: `${count.name} · ${count.company}`,
-    subtitle: `${isOpen ? "Em andamento, aberta" : "Fechada"} ${dateText(count.closedAt ?? count.startedAt)} · ${counted.length} itens contados · ${Math.round(totalBottles)} garrafas${showValue ? ` · valor ${fmt(totalValue)}` : ""}`,
+    file: `${slug}-${new Date().toISOString().slice(0, 10)}`,
+    locale: appLocale(),
+    title: `${name} · ${count.company}`,
+    subtitle: `${state} · ${dateText(count.closedAt ?? count.startedAt)} · ${itemsText} · ${tx("{n} garrafas", { n: Math.round(totalBottles).toLocaleString(appLocale()) })}${value}`,
     headers,
     rows: body,
     total,
@@ -433,6 +440,17 @@ function exportOf({
       ...(showValue ? [1.4] : []),
     ],
   };
+}
+
+/** Areas are the bar's own names; only the fallback is a text of ours. */
+const areaName = (a: string) => (a === "Sem área" ? tx("Sem área") : a);
+
+const COUNT_N = /^Contagem (\d+)$/;
+
+/** "Contagem 3" (the default name) in the language on screen. */
+function countName(name: string) {
+  const n = COUNT_N.exec(name)?.[1];
+  return n ? `${tx("Contagem")} ${n}` : name;
 }
 
 function sortArrow(active: boolean, desc: boolean) {
