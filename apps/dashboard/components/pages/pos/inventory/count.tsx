@@ -19,6 +19,7 @@ import { onScan } from "@/lib/scan/hub";
 import { cn } from "@/lib/utils";
 import { BarcodeScanner } from "../scan/barcode-scanner";
 import { BarHoursStatus, ScanHistory, useBipar } from "./count-scan";
+import { CountTable } from "./count-table";
 import { BigStepper, ConfirmLink, Progress } from "./count-ui";
 import {
   CARD,
@@ -48,6 +49,7 @@ export function CountSection({ data }: { data: InvOverview }) {
   const fmt = useMoney();
   const list = usePosQuery(api.inv.counts, { company });
   const [busy, setBusy] = useState(false);
+  const [table, setTable] = useState<Id<"invCounts"> | null>(null);
   if (list === undefined) {
     return (
       <div className="flex justify-center py-10">
@@ -96,24 +98,41 @@ export function CountSection({ data }: { data: InvOverview }) {
                   {c.closedBy ?? c.startedBy}
                 </p>
               </div>
-              {data.seeCosts && c.value !== undefined ? (
-                <div className="text-right text-sm tabular-nums">
-                  <p>{fmt(c.value)}</p>
-                  <p
-                    className={cn(
-                      "text-xs",
-                      (c.diffValue ?? 0) < 0
-                        ? "text-destructive"
-                        : "text-muted-foreground"
-                    )}
-                  >
-                    diferença {fmt(c.diffValue ?? 0)}
-                  </p>
-                </div>
-              ) : null}
+              <div className="flex items-center gap-3">
+                {data.seeCosts && c.value !== undefined ? (
+                  <div className="text-right text-sm tabular-nums">
+                    <p>{fmt(c.value)}</p>
+                    <p
+                      className={cn(
+                        "text-xs",
+                        (c.diffValue ?? 0) < 0
+                          ? "text-destructive"
+                          : "text-muted-foreground"
+                      )}
+                    >
+                      diferença {fmt(c.diffValue ?? 0)}
+                    </p>
+                  </div>
+                ) : null}
+                <Button
+                  onClick={() => setTable(c._id)}
+                  size="sm"
+                  variant="outline"
+                >
+                  <Icon className="size-4" name="IconTable" />
+                  Tabela
+                </Button>
+              </div>
             </li>
           ))}
         </ul>
+      ) : null}
+      {table ? (
+        <CountTable
+          countId={table}
+          data={data}
+          onClose={() => setTable(null)}
+        />
       ) : null}
     </div>
   );
@@ -138,6 +157,7 @@ function CountRunner({
   // "Bipar": each scan registers the item once (convex/invscan.ts)
   const [biparOn, setBiparOn] = useState(false);
   const [history, setHistory] = useState(false);
+  const [table, setTable] = useState(false);
   const [show, setShow] = useState<Show>("todo");
   const bipar = useBipar(countId, area || undefined);
 
@@ -237,13 +257,24 @@ function CountRunner({
               {detail.count.startedBy}
             </p>
           </div>
-          <Button
-            disabled={!byItem.size}
-            onClick={() => setReviewing(true)}
-            size="sm"
-          >
-            Revisar e fechar
-          </Button>
+          <div className="flex shrink-0 gap-2">
+            <Button
+              aria-label="Tabela da contagem"
+              onClick={() => setTable(true)}
+              size="sm"
+              variant="outline"
+            >
+              <Icon className="size-4" name="IconTable" />
+              Tabela
+            </Button>
+            <Button
+              disabled={!byItem.size}
+              onClick={() => setReviewing(true)}
+              size="sm"
+            >
+              Revisar e fechar
+            </Button>
+          </div>
         </div>
         <Progress done={byItem.size} total={activeCount} />
       </div>
@@ -363,6 +394,13 @@ function CountRunner({
       ) : null}
       {history ? (
         <ScanHistory countId={countId} onClose={() => setHistory(false)} />
+      ) : null}
+      {table ? (
+        <CountTable
+          countId={countId}
+          data={data}
+          onClose={() => setTable(false)}
+        />
       ) : null}
       {reviewing ? (
         <Review
