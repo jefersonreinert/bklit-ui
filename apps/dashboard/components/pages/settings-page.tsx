@@ -29,9 +29,9 @@ import {
 } from "@/lib/preferences-fonts";
 import { cn } from "@/lib/utils";
 import { AiProvidersCard } from "./settings-ai-providers";
-import { ChartsCard } from "./settings-charts";
-import { LightspeedCard } from "./settings-lightspeed";
+import { CalendarCard, ChartsCard } from "./settings-charts";
 import { IconCard, PhotoPicker } from "./settings-images";
+import { LightspeedCard } from "./settings-lightspeed";
 import { SaveStatus } from "./settings-status";
 
 function ProfileCard() {
@@ -304,8 +304,8 @@ function RadiusCard() {
           Arredondamento
         </CardTitle>
         <CardDescription>
-          Quão redondos são os cantos de botões, cards, campos e menus em todo o app. A mudança é
-          imediata e fica salva.
+          Quão redondos são os cantos de botões, cards, campos e menus em todo o
+          app. A mudança é imediata e fica salva.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -318,7 +318,8 @@ function RadiusCard() {
                 aria-pressed={active}
                 className={cn(
                   "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors hover:bg-muted/50",
-                  active && "border-foreground bg-muted/40 ring-1 ring-foreground"
+                  active &&
+                    "border-foreground bg-muted/40 ring-1 ring-foreground"
                 )}
                 key={p.label}
                 onClick={() => change(p.px, true)}
@@ -359,12 +360,16 @@ function RadiusCard() {
               <Button type="button" variant="outline">
                 Secundário
               </Button>
-              <span className="rounded-md bg-muted px-2 py-1 text-xs">Etiqueta</span>
+              <span className="rounded-md bg-muted px-2 py-1 text-xs">
+                Etiqueta
+              </span>
             </div>
           </div>
           <div className="flex w-full flex-col justify-between gap-2 rounded-xl border bg-card p-3 sm:w-44">
             <span className="text-muted-foreground text-xs">Card</span>
-            <span className="font-semibold text-lg tabular-nums">€ 1.607,80</span>
+            <span className="font-semibold text-lg tabular-nums">
+              € 1.607,80
+            </span>
           </div>
         </div>
       </CardContent>
@@ -378,7 +383,9 @@ export function SettingsPage() {
       <div>
         <h2 className="font-semibold text-xl tracking-tight">Configurações</h2>
         <p className="text-muted-foreground text-sm">
-          Personalize o seu nome, o ícone, o tema, a tipografia, o arredondamento e os gráficos do painel, e configure os provedores de IA.
+          Personalize o seu nome, o ícone, o tema, a tipografia, o
+          arredondamento e os gráficos do painel, e configure os provedores de
+          IA.
         </p>
       </div>
       <ProfileCard />
@@ -396,6 +403,7 @@ export function SettingsPage() {
       <TypographyCard />
       <RadiusCard />
       <ChartsCard />
+      <CalendarCard />
       <AiProvidersCard />
       <LightspeedCard />
     </div>

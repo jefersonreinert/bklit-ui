@@ -9,6 +9,8 @@ export interface StoredSettings {
   radius?: number;
   /** Chart fill look; absent = each chart's own. */
   chartFill?: ChartFillPrefs;
+  /** How today is marked on calendars (default: like the charts). */
+  calendarFill?: ChartFillPrefs;
   /** App name in the sidebar; absent = the restaurant name. */
   appName?: string;
   /** Line under the app name; absent = "Gestão do restaurante". */

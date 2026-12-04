@@ -1,18 +1,18 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
 import {
   DEFAULT_CHART_FILL_STYLE,
   resolvePatternPresetId,
   setChartFillStyle,
 } from "@bklitui/ui/charts";
+import { useEffect, useSyncExternalStore } from "react";
 import {
   type ChartFillPrefs,
   DEFAULT_PREFERENCES,
   DEFAULT_RADIUS,
   FONTS,
-  MAX_RADIUS,
   type FontOption,
+  MAX_RADIUS,
   type Preferences,
 } from "./preferences-fonts";
 import {
@@ -99,6 +99,7 @@ function adopt(server: StoredSettings) {
     font: server.font,
     radius: server.radius,
     chartFill: server.chartFill,
+    calendarFill: server.calendarFill,
     appName: server.appName,
     tagline: server.tagline,
     icon: server.icon,
@@ -138,15 +139,40 @@ export async function savePreferences(
   patch: Partial<
     Pick<
       Preferences,
-      "name" | "role" | "font" | "radius" | "chartFill" | "appName" | "tagline"
+      | "name"
+      | "role"
+      | "font"
+      | "radius"
+      | "chartFill"
+      | "calendarFill"
+      | "appName"
+      | "tagline"
     >
   >
 ): Promise<SaveResult> {
   setPreferences({ ...patch, updatedAt: Date.now() });
-  const { name, role, font, radius, chartFill, appName, tagline } = read();
+  const {
+    name,
+    role,
+    font,
+    radius,
+    chartFill,
+    calendarFill,
+    appName,
+    tagline,
+  } = read();
   const { result, settings } = await send(API, {
     method: "POST",
-    body: JSON.stringify({ name, role, font, radius, chartFill, appName, tagline }),
+    body: JSON.stringify({
+      name,
+      role,
+      font,
+      radius,
+      chartFill,
+      calendarFill,
+      appName,
+      tagline,
+    }),
   });
   if (settings) {
     adopt(settings);
@@ -276,7 +302,10 @@ export function applyRadius(px: number | undefined) {
     root.removeProperty("--app-radius");
     return;
   }
-  root.setProperty("--app-radius", `${Math.min(MAX_RADIUS, Math.max(0, px))}px`);
+  root.setProperty(
+    "--app-radius",
+    `${Math.min(MAX_RADIUS, Math.max(0, px))}px`
+  );
 }
 
 /** Fill look of every chart area and bar (@bklitui/ui/charts store). */

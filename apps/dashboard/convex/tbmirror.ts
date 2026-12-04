@@ -383,3 +383,30 @@ export const companies = query({
     return out;
   },
 });
+
+/** Reservations per day of a month (for the calendar). */
+export const month = query({
+  args: {
+    session: v.optional(v.string()),
+    company: v.string(),
+    month: v.string(),
+  },
+  handler: async (ctx, { session, company, month: m }) => {
+    await requireStaff(ctx, session, [...PERMS], company);
+    if (!MONTH.test(m)) {
+      throw new ConvexError("Mês inválido.");
+    }
+    const list = await bookingsIn(ctx, company, `${m}-01`, `${m}-31`);
+    const days: Record<string, { bookings: number; covers: number }> = {};
+    for (const b of list) {
+      if (!isActive(b)) {
+        continue;
+      }
+      const d = days[b.day] ?? { bookings: 0, covers: 0 };
+      d.bookings += 1;
+      d.covers += b.covers;
+      days[b.day] = d;
+    }
+    return days;
+  },
+});

@@ -184,6 +184,7 @@ function ReportBody({ data, multiDay }: { data: Report; multiDay: boolean }) {
             title="Pessoas por dia"
           >
             <CoversChart
+              maxLabels={6}
               rows={s.byDay.map((d) => ({
                 label: dayLabel(d.day, { day: "2-digit", month: "2-digit" }),
                 covers: d.covers,

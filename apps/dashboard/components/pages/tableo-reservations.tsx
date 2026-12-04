@@ -7,13 +7,14 @@ import {
   ChartTooltip,
   Grid,
 } from "@bklitui/ui/charts";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChartCard } from "@/components/dashboard/chart-card";
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
 import { appLocale } from "@/lib/i18n/locale";
+import { businessToday } from "@/lib/lightspeed/ranges";
 import { usePosQuery } from "@/lib/pos/store";
 import {
   type MirrorBooking,
@@ -22,6 +23,7 @@ import {
   statusGroup,
 } from "@/lib/reservations/tableo-mirror";
 import { cn } from "@/lib/utils";
+import { ReservationsCalendar } from "./reservations-calendar";
 
 /**
  * Reservations read from Tableo (read-only mirror, convex/tbmirror.ts),
@@ -191,7 +193,10 @@ export function ReservationKpis({ s, seats }: { s: Summary; seats?: number }) {
 export function CoversChart({
   rows,
   label = "Pessoas",
+  maxLabels = 7,
 }: {
+  /** Labels shown under the bars (the rest only in the tooltip). */
+  maxLabels?: number;
   rows: { label: string; covers: number; bookings?: number; prev?: number }[];
   label?: string;
 }) {
@@ -210,7 +215,7 @@ export function CoversChart({
         <Bar dataKey="prev" fill="var(--chart-5)" lineCap={4} />
       ) : null}
       <Bar dataKey="covers" fill="var(--chart-1)" lineCap={4} />
-      <BarXAxis maxLabels={12} />
+      <BarXAxis maxLabels={maxLabels} />
       <ChartTooltip
         rows={(r) => [
           { color: "var(--chart-1)", label, value: String(r.covers ?? 0) },
@@ -442,15 +447,29 @@ export function BookingCards({
 /** Dashboard section: the day's reservations of one bar from Tableo. */
 export function TableoReservations({
   company,
-  day,
+  day: initial,
 }: {
   company: string;
   day: string;
 }) {
-  const data = usePosQuery(api.tbmirror.board, { company, day }) as
+  const today = businessToday();
+  const [day, setDay] = useState(initial);
+  const [month, setMonth] = useState(initial.slice(0, 7));
+  // Follow the Dashboard's period when it changes
+  useEffect(() => {
+    setDay(initial);
+    setMonth(initial.slice(0, 7));
+  }, [initial]);
+  const fresh = usePosQuery(api.tbmirror.board, { company, day }) as
     | Board
     | null
     | undefined;
+  // Keep showing the last day while the picked one loads (no flicker)
+  const last = useRef<Board | null>(null);
+  if (fresh) {
+    last.current = fresh;
+  }
+  const data = fresh ?? (fresh === undefined ? last.current : null);
   if (!data) {
     return null;
   }
@@ -473,6 +492,17 @@ export function TableoReservations({
         </a>
       </div>
       <SyncLine sync={data.sync} />
+      <ReservationsCalendar
+        company={company}
+        month={month}
+        onChange={(d) => {
+          setDay(d);
+          setMonth(d.slice(0, 7));
+        }}
+        onMonth={setMonth}
+        today={today}
+        value={day}
+      />
       <ReservationKpis s={s} seats={seats} />
       <section className="grid gap-4 xl:grid-cols-2">
         <ChartCard
@@ -492,7 +522,8 @@ export function TableoReservations({
         >
           <CoversChart
             rows={data.next.map((d) => ({
-              label: dayLabel(d.day, { weekday: "short", day: "2-digit" }),
+              // Short, so 7 fit side by side on a phone: "Q 3"
+              label: `${dayLabel(d.day, { weekday: "narrow" })} ${Number(d.day.slice(8))}`,
               covers: d.covers,
               bookings: d.bookings,
               prev: d.prevCovers,
