@@ -139,6 +139,15 @@ async function useFonts(pdf: Pdf) {
   }
 }
 
+/**
+ * Embeds Geist (Latin, Maltese, Greek, Cyrillic) in any jsPDF document;
+ * false when the font files could not be loaded (keep Helvetica).
+ */
+export async function embedGeist(pdf: Pdf) {
+  await useFonts(pdf);
+  return hasGeist;
+}
+
 function font(pdf: Pdf, w: Weight, size: number) {
   if (hasGeist) {
     pdf.setFont(`Geist-${w}`, "normal");

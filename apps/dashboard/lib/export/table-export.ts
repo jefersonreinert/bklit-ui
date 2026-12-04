@@ -10,6 +10,11 @@ export type Cell = string | number | null;
 export interface ExportTable {
   /** File name without extension. */
   file: string;
+  /**
+   * Language of the numbers (BCP 47, "pt-BR", "en"): decimal comma or
+   * point in the CSV and the PDF. Defaults to Portuguese.
+   */
+  locale?: string;
   title: string;
   subtitle?: string;
   headers: string[];
@@ -41,19 +46,31 @@ const DASHES = /[\u2013\u2014]/g;
 const SHEET_BAD = /[\\/?*[\]:]/g;
 
 /** CSV text (semicolon, BOM) that Excel in Europe opens in columns. */
+/** "," in pt/es/it…, "." in en/mt: what the spreadsheet app expects. */
+export function decimalOf(locale = "pt-BR") {
+  return (
+    new Intl.NumberFormat(locale)
+      .formatToParts(1.5)
+      .find((p) => p.type === "decimal")?.value ?? ","
+  );
+}
+
 export function csvText(t: ExportTable) {
+  const dec = decimalOf(t.locale);
+  // Excel splits on ";" where the decimal is a comma, on "," elsewhere
+  const sep = dec === "," ? ";" : ",";
   const cell = (v: Cell) => {
     if (v === null || v === undefined) {
       return "";
     }
     const s =
       typeof v === "number"
-        ? String(v).replace(".", ",")
+        ? String(v).replace(".", dec)
         : `"${v.replace(QUOTE, '""')}"`;
     return s;
   };
   const all = [t.headers, ...t.rows, ...(t.total ? [t.total] : [])];
-  return `﻿${all.map((r) => r.map(cell).join(";")).join("\r\n")}`;
+  return `﻿${all.map((r) => r.map(cell).join(sep)).join("\r\n")}`;
 }
 
 export function downloadCsv(t: ExportTable) {
@@ -146,10 +163,10 @@ export async function downloadXlsx(t: ExportTable) {
 }
 
 /** jsPDF's built-in fonts are Latin-1: swap the few characters they lack. */
-const pdfText = (v: Cell) =>
+const pdfText = (v: Cell, locale = "pt-PT") =>
   v === null || v === undefined
     ? ""
-    : (typeof v === "number" ? v.toLocaleString("pt-PT") : v)
+    : (typeof v === "number" ? v.toLocaleString(locale) : v)
         .replace(MINUS, "-")
         .replace(SQUOTES, "'")
         .replace(DQUOTES, '"')
@@ -159,6 +176,14 @@ const pdfText = (v: Cell) =>
 export async function downloadPdf(t: ExportTable) {
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape" });
+  // Geist carries the accents of every Latin language (Maltese ħ ġ ż ċ
+  // too), Greek and Cyrillic; Helvetica only Western Latin
+  const { embedGeist } = await import("@/lib/ops/sheet-pdf");
+  const geist = await embedGeist(pdf).catch(() => false);
+  const setFont = (bold: boolean) =>
+    geist
+      ? pdf.setFont(bold ? "Geist-bold" : "Geist-regular", "normal")
+      : pdf.setFont("helvetica", bold ? "bold" : "normal");
   const pageW = pdf.internal.pageSize.getWidth();
   const pageH = pdf.internal.pageSize.getHeight();
   const m = 10;
@@ -177,14 +202,16 @@ export async function downloadPdf(t: ExportTable) {
     return lines.slice(0, 3);
   };
   const drawRow = (cells: Cell[], bold: boolean, shade: boolean) => {
-    pdf.setFont("helvetica", bold ? "bold" : "normal");
-    const parts = cells.map((v, c) => wrap(pdfText(v), cols[c] ?? 20));
+    setFont(bold);
+    const parts = cells.map((v, c) =>
+      wrap(pdfText(v, t.locale), cols[c] ?? 20)
+    );
     const h = Math.max(1, ...parts.map((p) => p.length)) * lineH + 2;
     if (y + h > pageH - m) {
       pdf.addPage();
       y = m;
       header();
-      pdf.setFont("helvetica", bold ? "bold" : "normal");
+      setFont(bold);
     }
     if (shade) {
       pdf.setFillColor(242, 242, 242);
@@ -209,13 +236,13 @@ export async function downloadPdf(t: ExportTable) {
     drawRowRaw();
   }
   function drawRowRaw() {
-    pdf.setFont("helvetica", "bold");
+    setFont(true);
     pdf.setFillColor(225, 225, 225);
     pdf.rect(m, y, pageW - 2 * m, lineH + 2, "F");
     let x = m;
     t.headers.forEach((h, c) => {
       const w = cols[c] ?? 20;
-      const s = wrap(pdfText(h), w)[0] ?? "";
+      const s = wrap(pdfText(h, t.locale), w)[0] ?? "";
       if (numeric[c]) {
         pdf.text(s, x + w - 1, y + lineH, { align: "right" });
       } else {
@@ -226,14 +253,14 @@ export async function downloadPdf(t: ExportTable) {
     y += lineH + 2;
   }
 
-  pdf.setFont("helvetica", "bold");
+  setFont(true);
   pdf.setFontSize(14);
-  pdf.text(pdfText(t.title), m, y + 5);
+  pdf.text(pdfText(t.title, t.locale), m, y + 5);
   y += 8;
   if (t.subtitle) {
-    pdf.setFont("helvetica", "normal");
+    setFont(false);
     pdf.setFontSize(9);
-    pdf.text(pdfText(t.subtitle), m, y + 3);
+    pdf.text(pdfText(t.subtitle, t.locale), m, y + 3);
     y += 6;
   }
   y += 2;
@@ -247,7 +274,7 @@ export async function downloadPdf(t: ExportTable) {
   const pages = pdf.getNumberOfPages();
   for (let p = 1; p <= pages; p++) {
     pdf.setPage(p);
-    pdf.setFont("helvetica", "normal");
+    setFont(false);
     pdf.setFontSize(7);
     pdf.text(`${p} / ${pages}`, pageW - m, pageH - 4, { align: "right" });
   }
