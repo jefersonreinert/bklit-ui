@@ -178,7 +178,7 @@ export async function downloadPdf(t: ExportTable) {
   const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape" });
   // Geist carries the accents of every Latin language (Maltese ħ ġ ż ċ
   // too), Greek and Cyrillic; Helvetica only Western Latin
-  const { embedGeist } = await import("@/lib/ops/sheet-pdf");
+  const { embedGeist } = await import("../ops/sheet-pdf");
   const geist = await embedGeist(pdf).catch(() => false);
   const setFont = (bold: boolean) =>
     geist

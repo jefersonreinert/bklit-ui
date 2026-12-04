@@ -2310,6 +2310,20 @@ export default defineSchema({
   })
     .index("by_tid", ["company", "tid"])
     .index("by_company_day", ["company", "day"]),
+  /** Stock logos (SVG) by ticker key, served at /logos/<KEY>.svg. */
+  symbolLogos: defineTable({
+    key: v.string(),
+    mic: v.string(),
+    svg: v.string(),
+    bytes: v.number(),
+    updatedAt: v.number(),
+  }).index("by_key", ["key"]),
+  /** The keys with a logo, space separated (one document). */
+  symbolLogoKeys: defineTable({
+    keys: v.string(),
+    count: v.number(),
+    updatedAt: v.number(),
+  }),
   /** Last Tableo read of a bar: when, whether it worked, today's capacity. */
   tbmSync: defineTable({
     company: v.string(),
