@@ -16,7 +16,9 @@ import {
   DEFAULT_ITEMS,
   DEFAULT_SECTIONS,
   guessSection,
+  isCrypto,
   normalizeSections,
+  SECTION_CRYPTO,
   SECTION_OTHER,
 } from "./sections";
 import { parseTimeframe, tfLabel, tfName } from "./timeframe";
@@ -53,6 +55,8 @@ export interface TradingData {
   drawings: Record<string, Drawing[]>;
   /** Candle palette the saved colors belong to (see CANDLE_PALETTE). */
   palette?: number;
+  /** Crypto was taken out of the watchlist once (see withoutCrypto). */
+  cryptoRemoved?: boolean;
 }
 
 export type Timeframe =
@@ -154,6 +158,28 @@ const DEFAULT_DATA: TradingData = {
 
 /* --------------------------------- Store --------------------------------- */
 
+/**
+ * Takes the coins (and the Cripto section) out of a saved watchlist, once:
+ * later the user may add a coin again and it stays.
+ */
+function withoutCrypto(saved: Partial<TradingData>): Partial<TradingData> {
+  if (saved.cryptoRemoved || !saved.watchlist) {
+    return saved;
+  }
+  const next = {
+    ...saved,
+    watchlist: saved.watchlist.filter((w) => !isCrypto(w.symbol)),
+    sections: saved.sections?.filter((s) => s !== SECTION_CRYPTO),
+    cryptoRemoved: true,
+  };
+  try {
+    localStorage.setItem(TRADING_KEY, JSON.stringify(next));
+  } catch {
+    // private mode: filtered again next time
+  }
+  return next;
+}
+
 let cache: TradingData | null = null;
 const listeners = new Set<() => void>();
 
@@ -163,7 +189,9 @@ function read(): TradingData {
   }
   try {
     const raw = localStorage.getItem(TRADING_KEY);
-    const saved = raw ? (JSON.parse(raw) as Partial<TradingData>) : {};
+    const saved = withoutCrypto(
+      raw ? (JSON.parse(raw) as Partial<TradingData>) : {}
+    );
     const { items, sections } = normalizeSections(
       saved.watchlist ?? DEFAULT_WATCHLIST,
       saved.sections

@@ -4,6 +4,7 @@ import { useQuery } from "convex/react";
 import { useMemo } from "react";
 import { api } from "@/convex/_generated/api";
 import { MT5_PREFIX, MT5_SECTION, matchFeedSymbol } from "./mt5-candles";
+import { isCrypto } from "./sections";
 import type { Quote, WatchItem } from "./trading";
 
 /**
@@ -59,7 +60,8 @@ export function mergeEaQuotes(
   }
   const extra: WatchItem[] = [];
   for (const q of ea) {
-    if (used.has(q.symbol)) {
+    // Crypto is left out of the watchlist (the user's choice)
+    if (used.has(q.symbol) || isCrypto(q.symbol)) {
       continue;
     }
     const symbol = `${MT5_PREFIX}${q.symbol}`;

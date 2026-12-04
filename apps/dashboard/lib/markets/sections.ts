@@ -26,7 +26,6 @@ export const DEFAULT_SECTIONS = [
   SECTION_FOREX,
   SECTION_COMMODITIES,
   SECTION_RATES,
-  SECTION_CRYPTO,
   SECTION_STOCKS,
 ];
 
@@ -56,8 +55,6 @@ export const DEFAULT_ITEMS: SectionedItem[] = [
   it("^FVX", "US05Y", "Juros EUA 5 anos", SECTION_RATES),
   it("^TNX", "US10Y", "Juros EUA 10 anos", SECTION_RATES),
   it("^TYX", "US30Y", "Juros EUA 30 anos", SECTION_RATES),
-  it("BTC-USD", "BTCUSD", "Bitcoin", SECTION_CRYPTO),
-  it("ETH-USD", "ETHUSD", "Ethereum", SECTION_CRYPTO),
   it("AAPL", "AAPL", "Apple", SECTION_STOCKS),
   it("MSFT", "MSFT", "Microsoft", SECTION_STOCKS),
   it("NVDA", "NVDA", "NVIDIA", SECTION_STOCKS),
@@ -72,6 +69,14 @@ const FUTURE = /=F$/;
 const PAIR = /=X$/;
 const CRYPTO = /-USD$|-USDT$|-BTC$/;
 const INDEX = /^\^|^DX-Y/;
+/** Coins as brokers name them ("BTCUSD", "XRPUSD", "mt5:SOLUSD.r"). */
+const COIN =
+  /^(?:MT5:)?(BTC|ETH|SOL|XRP|LTC|ADA|DOGE|BNB|DOT|AVAX|LINK|MATIC|POL|TRX|XLM|BCH|SHIB|UNI|ATOM|TON|NEAR|APT|ARB|OP|PEPE|ETC|XMR|FIL|ALGO|HBAR|ICP|SUI|AAVE|EOS|XTZ|DASH|ZEC|BAT|MANA|SAND|AXS|CRV|COMP|MKR|SNX|YFI|KSM|EGLD|FTM|IMX|INJ|RNDR|RENDER|SEI|TIA|WIF|BONK|FLOKI|JUP|PYTH|STX|KAS|LDO|GRT|QNT|VET|THETA|FLOW|CHZ|NEO|IOTA|XEM|ZIL|ONE|CELO|ENJ|LRC|1INCH|USDT|USDC|DAI)[-/]?(USDT?|USDC|EUR|GBP|JPY|BTC|ETH)(?:[._].*)?$/i;
+
+/** A cryptocurrency, in Yahoo ("BTC-USD") or broker ("mt5:XRPUSD") names. */
+export function isCrypto(symbol: string) {
+  return CRYPTO.test(symbol) || COIN.test(symbol.trim());
+}
 
 /** Where a symbol goes when nobody chose a section. */
 export function guessSection(symbol: string, type?: string) {
