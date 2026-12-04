@@ -14,6 +14,7 @@ import {
   downloadXlsx,
   type ExportTable,
 } from "@/lib/export/table-export";
+import { Icon } from "@/lib/icons";
 import {
   buildCountRows,
   type CountRow,
@@ -97,7 +98,9 @@ export function CountTable({
   }
   const count = detail.count;
   const counted = rows.filter((r) => r.counted);
-  const totalValue = data.seeCosts
+  // No value column while no item has a cost yet (it would be all zeros)
+  const showValue = data.seeCosts && rows.some((r) => (r.value ?? 0) > 0);
+  const totalValue = showValue
     ? rows.reduce((s, r) => s + (r.value ?? 0), 0)
     : null;
   const totalBottles = rows.reduce((s, r) => s + (r.containers ?? 0), 0);
@@ -106,19 +109,10 @@ export function CountTable({
     const item = itemOf.get(r.itemId);
     return item ? qtyText(r.qty, item) : num(r.qty);
   };
-  const table = () =>
-    exportOf({
-      rows,
-      isOpen,
-      seeCosts: data.seeCosts,
-      count,
-      qtyOf,
-      fmt,
-    });
   const run = async (kind: string, fn: (t: ExportTable) => unknown) => {
     setBusy(kind);
     try {
-      await fn(table());
+      await fn(exportOf({ rows, isOpen, showValue, count, qtyOf, fmt }));
     } finally {
       setBusy("");
     }
@@ -131,6 +125,7 @@ export function CountTable({
       setDesc(s === "qty" || s === "value");
     }
   };
+  const summary = `${counted.length} itens · ${num(totalBottles)} garrafas${totalValue === null ? "" : ` · ${fmt(totalValue)}`}`;
 
   return (
     <FullPage
@@ -150,6 +145,7 @@ export function CountTable({
               onClick={() => run(k, fn)}
               variant={k === "Excel" ? "default" : "outline"}
             >
+              <Icon className="size-4" name="IconFileDownload" />
               {busy === k ? "Gerando…" : k}
             </Button>
           ))}
@@ -157,7 +153,7 @@ export function CountTable({
       }
       onClose={onClose}
       open
-      subtitle={`${isOpen ? "Em andamento" : "Fechada"} · ${counted.length} itens contados${totalValue === null ? "" : ` · ${fmt(totalValue)}`}`}
+      subtitle={`${isOpen ? "Em andamento" : "Fechada"} · ${summary}`}
       title={`Tabela · ${count.name}`}
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -179,73 +175,166 @@ export function CountTable({
               </Pill>
             </>
           ) : null}
+          <span className="mx-1 h-5 w-px shrink-0 self-center bg-border sm:hidden" />
+          {(
+            [
+              ["name", "A–Z"],
+              ["category", "Categoria"],
+              ["qty", "Quantidade"],
+              ...(showValue ? [["value", "Valor"]] : []),
+            ] as [CountSort, string][]
+          ).map(([k, label]) => (
+            <Pill active={sort === k} key={k} onClick={() => sortBy(k)}>
+              <span className="sm:hidden">
+                {label} {sortArrow(sort === k, desc)}
+              </span>
+              <span className="hidden sm:inline">{label}</span>
+            </Pill>
+          ))}
         </div>
       </div>
-      <div className="overflow-x-auto rounded-2xl border bg-card">
-        <table className="w-full min-w-[640px] text-sm">
-          <thead className="bg-muted/50 text-muted-foreground text-xs">
-            <tr>
-              <Th
-                active={sort === "name"}
-                desc={desc}
-                onClick={() => sortBy("name")}
-              >
-                Item
-              </Th>
-              <Th
-                active={sort === "category"}
-                desc={desc}
-                onClick={() => sortBy("category")}
-              >
-                Categoria
-              </Th>
-              <th className="px-3 py-2 text-left font-medium">Áreas</th>
-              <Th
-                active={sort === "qty"}
-                align="right"
-                desc={desc}
-                onClick={() => sortBy("qty")}
-              >
-                Quantidade
-              </Th>
-              {isOpen ? (
-                <th className="px-3 py-2 text-right font-medium">Sistema</th>
-              ) : null}
-              {data.seeCosts ? (
+
+      {rows.length ? null : (
+        <p className="rounded-2xl border bg-card py-10 text-center text-muted-foreground text-sm">
+          {q ? "Nada encontrado." : "Nenhum item contado ainda."}
+        </p>
+      )}
+
+      {/* Phone: one line per item, quantity on the right */}
+      {rows.length ? (
+        <ul className="divide-y overflow-hidden rounded-2xl border bg-card sm:hidden">
+          {rows.map((r) => (
+            <li
+              className={cn(
+                "flex items-start justify-between gap-3 px-3 py-2.5",
+                !r.counted && "text-muted-foreground"
+              )}
+              key={r.itemId}
+            >
+              <div className="min-w-0">
+                <p className="font-medium text-sm leading-snug">{r.name}</p>
+                <p className="text-muted-foreground text-xs">
+                  {[
+                    invCategoryLabel(r.category),
+                    areasText(r, itemOf.get(r.itemId)),
+                  ]
+                    .filter((x) => x && x !== "—")
+                    .join(" · ")}
+                </p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="font-semibold text-sm tabular-nums">
+                  {r.counted ? qtyOf(r) : "não contado"}
+                </p>
+                <p className="text-muted-foreground text-xs tabular-nums">
+                  {[detailText(r), r.value && showValue ? fmt(r.value) : ""]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+            </li>
+          ))}
+          <li className="flex justify-between gap-3 bg-muted/40 px-3 py-2.5 font-medium text-sm">
+            <span>Total</span>
+            <span className="tabular-nums">{summary}</span>
+          </li>
+        </ul>
+      ) : null}
+
+      {/* Tablet / computer: the table */}
+      {rows.length ? (
+        <div className="hidden overflow-x-auto rounded-2xl border bg-card sm:block">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/50 text-muted-foreground text-xs">
+              <tr>
                 <Th
-                  active={sort === "value"}
+                  active={sort === "name"}
+                  desc={desc}
+                  onClick={() => sortBy("name")}
+                >
+                  Item
+                </Th>
+                <Th
+                  active={sort === "category"}
+                  desc={desc}
+                  onClick={() => sortBy("category")}
+                >
+                  Categoria
+                </Th>
+                <th className="px-3 py-2 text-left font-medium">Áreas</th>
+                <th className="px-3 py-2 text-right font-medium">Cheias</th>
+                <th className="px-3 py-2 text-right font-medium">Abertas</th>
+                <Th
+                  active={sort === "qty"}
                   align="right"
                   desc={desc}
-                  onClick={() => sortBy("value")}
+                  onClick={() => sortBy("qty")}
                 >
-                  Valor
+                  Quantidade
                 </Th>
-              ) : null}
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {rows.map((r) => (
-              <Row
-                fmt={fmt}
-                isOpen={isOpen}
-                item={itemOf.get(r.itemId)}
-                key={r.itemId}
-                qty={r.counted ? qtyOf(r) : "—"}
-                row={r}
-                seeCosts={data.seeCosts}
-              />
-            ))}
-          </tbody>
-          {rows.length ? (
+                {showValue ? (
+                  <Th
+                    active={sort === "value"}
+                    align="right"
+                    desc={desc}
+                    onClick={() => sortBy("value")}
+                  >
+                    Valor
+                  </Th>
+                ) : null}
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {rows.map((r) => (
+                <tr
+                  className={cn(!r.counted && "text-muted-foreground")}
+                  key={r.itemId}
+                >
+                  <td className="px-3 py-2 font-medium">
+                    {r.name}
+                    {r.estimated ? (
+                      <span className="ml-1 font-normal text-muted-foreground text-xs">
+                        (peso estimado)
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="px-3 py-2 text-xs">
+                    {invCategoryLabel(r.category)}
+                  </td>
+                  <td className="px-3 py-2 text-xs">
+                    {areasText(r, itemOf.get(r.itemId))}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {r.counted ? r.full : "—"}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {r.counted ? r.open : "—"}
+                  </td>
+                  <td className="px-3 py-2 text-right font-medium tabular-nums">
+                    {r.counted ? qtyOf(r) : "não contado"}
+                  </td>
+                  {showValue ? (
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {r.value === null ? "—" : fmt(r.value)}
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
             <tfoot className="border-t bg-muted/30 font-medium">
               <tr>
                 <td className="px-3 py-2" colSpan={3}>
                   {counted.length} itens contados
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums">
+                  {rows.reduce((s, r) => s + r.full, 0)}
+                </td>
+                <td className="px-3 py-2 text-right tabular-nums">
+                  {rows.reduce((s, r) => s + r.open, 0)}
+                </td>
+                <td className="px-3 py-2 text-right tabular-nums">
                   {num(totalBottles)} garrafas
                 </td>
-                {isOpen ? <td /> : null}
                 {totalValue === null ? null : (
                   <td className="px-3 py-2 text-right tabular-nums">
                     {fmt(totalValue)}
@@ -253,14 +342,9 @@ export function CountTable({
                 )}
               </tr>
             </tfoot>
-          ) : null}
-        </table>
-        {rows.length ? null : (
-          <p className="py-10 text-center text-muted-foreground text-sm">
-            {q ? "Nada encontrado." : "Nenhum item contado ainda."}
-          </p>
-        )}
-      </div>
+          </table>
+        </div>
+      ) : null}
     </FullPage>
   );
 }
@@ -268,14 +352,14 @@ export function CountTable({
 function exportOf({
   rows,
   isOpen,
-  seeCosts,
+  showValue,
   count,
   qtyOf,
   fmt,
 }: {
   rows: CountRow[];
   isOpen: boolean;
-  seeCosts: boolean;
+  showValue: boolean;
   count: {
     company: string;
     name: string;
@@ -286,9 +370,7 @@ function exportOf({
   fmt: (v: number) => string;
 }): ExportTable {
   const counted = rows.filter((r) => r.counted);
-  const totalValue = seeCosts
-    ? rows.reduce((s, r) => s + (r.value ?? 0), 0)
-    : null;
+  const totalValue = rows.reduce((s, r) => s + (r.value ?? 0), 0);
   const totalBottles = rows.reduce((s, r) => s + (r.containers ?? 0), 0);
   const headers = [
     "Item",
@@ -297,12 +379,10 @@ function exportOf({
     "Cheias",
     "Abertas",
     "Quantidade",
+    "Garrafas",
     "Total",
-    "Unidade",
-    "Garrafas / recipientes",
-    ...(isOpen ? ["Estoque no sistema", "Diferença"] : []),
-    ...(seeCosts ? ["Valor"] : []),
-    "Contado por",
+    "Unid.",
+    ...(showValue ? ["Valor"] : []),
   ];
   const body: Cell[][] = rows.map((r) => [
     r.name,
@@ -311,12 +391,10 @@ function exportOf({
     r.counted ? r.full : null,
     r.counted ? r.open : null,
     r.counted ? qtyOf(r) : "não contado",
+    r.containers,
     r.qty,
     r.unit,
-    r.containers,
-    ...(isOpen ? [r.system, Math.round((r.qty - r.system) * 1000) / 1000] : []),
-    ...(seeCosts ? [r.value] : []),
-    r.by.join(", "),
+    ...(showValue ? [r.value] : []),
   ]);
   const total: Cell[] = [
     `${counted.length} itens contados`,
@@ -325,12 +403,10 @@ function exportOf({
     rows.reduce((s, r) => s + r.full, 0),
     rows.reduce((s, r) => s + r.open, 0),
     "",
+    Math.round(totalBottles * 100) / 100,
     null,
     "",
-    Math.round(totalBottles * 100) / 100,
-    ...(isOpen ? [null, null] : []),
-    ...(seeCosts ? [Math.round((totalValue ?? 0) * 100) / 100] : []),
-    "",
+    ...(showValue ? [Math.round(totalValue * 100) / 100] : []),
   ];
   const slug = `${count.company}-${count.name}`
     .toLowerCase()
@@ -340,32 +416,23 @@ function exportOf({
   return {
     file: `contagem-${slug}-${new Date().toISOString().slice(0, 10)}`,
     title: `${count.name} · ${count.company}`,
-    subtitle: `${isOpen ? "Aberta" : "Fechada"} ${dateText(count.closedAt ?? count.startedAt)} · ${counted.length} itens contados${totalValue === null ? "" : ` · valor ${fmt(totalValue)}`}`,
+    subtitle: `${isOpen ? "Em andamento, aberta" : "Fechada"} ${dateText(count.closedAt ?? count.startedAt)} · ${counted.length} itens contados · ${Math.round(totalBottles)} garrafas${showValue ? ` · valor ${fmt(totalValue)}` : ""}`,
     headers,
     rows: body,
     total,
     widths: [
-      5,
-      2.4,
+      6,
       2.6,
-      1.1,
-      1.1,
-      3,
-      1.4,
-      1,
-      1.6,
-      ...(isOpen ? [1.5, 1.4] : []),
-      ...(seeCosts ? [1.4] : []),
       2,
+      1.1,
+      1.1,
+      3.2,
+      1.3,
+      1.4,
+      0.9,
+      ...(showValue ? [1.4] : []),
     ],
   };
-}
-
-function sortAria(active: boolean, desc: boolean) {
-  if (!active) {
-    return undefined;
-  }
-  return desc ? "descending" : "ascending";
 }
 
 function sortArrow(active: boolean, desc: boolean) {
@@ -373,6 +440,13 @@ function sortArrow(active: boolean, desc: boolean) {
     return "";
   }
   return desc ? "▼" : "▲";
+}
+
+function sortAria(active: boolean, desc: boolean) {
+  if (!active) {
+    return undefined;
+  }
+  return desc ? "descending" : "ascending";
 }
 
 function Th({
@@ -411,42 +485,6 @@ function Th({
   );
 }
 
-function Row({
-  row: r,
-  item,
-  qty,
-  isOpen,
-  seeCosts,
-  fmt,
-}: {
-  row: CountRow;
-  item: InvItem | undefined;
-  qty: string;
-  isOpen: boolean;
-  seeCosts: boolean;
-  fmt: (v: number) => string;
-}) {
-  return (
-    <tr className={cn(!r.counted && "text-muted-foreground")}>
-      <td className="px-3 py-2">
-        <p className="font-medium">{r.name}</p>
-        {r.counted ? (
-          <p className="text-muted-foreground text-xs">{detailText(r)}</p>
-        ) : null}
-      </td>
-      <td className="px-3 py-2 text-xs">{invCategoryLabel(r.category)}</td>
-      <td className="px-3 py-2 text-xs">{areasText(r, item)}</td>
-      <td className="px-3 py-2 text-right tabular-nums">{qty}</td>
-      {isOpen ? <SystemCell item={item} row={r} /> : null}
-      {seeCosts ? (
-        <td className="px-3 py-2 text-right tabular-nums">
-          {r.value === null ? "—" : fmt(r.value)}
-        </td>
-      ) : null}
-    </tr>
-  );
-}
-
 function detailText(r: CountRow) {
   const parts = [
     r.full ? `${r.full} cheias` : "",
@@ -461,25 +499,4 @@ function areasText(r: CountRow, item: InvItem | undefined) {
     return r.areas.map((a) => `${a.area}: ${qtyText(a.qty, item)}`).join(" · ");
   }
   return r.areas.map((a) => a.area).join(", ") || "—";
-}
-
-function SystemCell({ row: r, item }: { row: CountRow; item?: InvItem }) {
-  const diff = r.qty - r.system;
-  const text = (v: number) => (item ? qtyText(v, item) : num(v));
-  return (
-    <td className="px-3 py-2 text-right text-xs tabular-nums">
-      {text(r.system)}
-      {r.counted && Math.abs(diff) > 0.001 ? (
-        <span
-          className={cn(
-            "block",
-            diff < 0 ? "text-destructive" : "text-emerald-600"
-          )}
-        >
-          {diff > 0 ? "+" : ""}
-          {text(diff)}
-        </span>
-      ) : null}
-    </td>
-  );
 }
