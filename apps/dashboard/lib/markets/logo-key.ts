@@ -11,12 +11,18 @@ export const LOGO_MICS = ["XNYS", "XNAS", "OTCM"] as const;
 const NOT_STOCK = /[=^]|-USDT?$/;
 const BROKER_SUFFIX =
   /[.](US|USA|NAS|NASDAQ|NYSE|NYS|OQ|N|OTC|PINK|R|M|PRO|CASH|STP|ECN)$|[#!]$/;
+/** Broker contract/series tag after the exchange: "META.NAS-24". */
+const CONTRACT = /[.][A-Z]{1,6}-\d{1,3}$/;
+const TRAIL_NUM = /-\d{1,3}$/;
 const SEP = /[./_ ]+/g;
 const SVG_EXT = /\.svg$/i;
 const SVG_TAG = /<svg[\s>]/i;
 const VALID = /^[A-Z0-9][A-Z0-9-]{0,11}$/;
 
-/** "BRK.B" / "brk-b" / "mt5:BRK.B.US" → "BRK-B"; null when not a stock. */
+/**
+ * "BRK.B" / "brk-b" / "mt5:BRK.B.US" → "BRK-B", "mt5:META.NAS-24" → "META";
+ * null when not a stock.
+ */
 export function logoKey(symbol: string): string | null {
   let s = symbol.trim().toUpperCase();
   if (s.startsWith("MT5:")) {
@@ -24,6 +30,9 @@ export function logoKey(symbol: string): string | null {
   }
   if (!s || NOT_STOCK.test(s)) {
     return null;
+  }
+  if (CONTRACT.test(s)) {
+    s = s.replace(TRAIL_NUM, "");
   }
   s = s.replace(BROKER_SUFFIX, "");
   s = s.replace(SEP, "-");

@@ -26,3 +26,38 @@ describe("stock logo keys", () => {
     expect(safeSvg("<html></html>")).toBe(false);
   });
 });
+
+describe("broker names and crypto", () => {
+  test("MT5 stock names find their logo", async () => {
+    const { logoKey } = await import("../lib/markets/logo-key");
+    expect(logoKey("mt5:META.NAS-24")).toBe("META");
+    expect(logoKey("mt5:GOOG.NAS")).toBe("GOOG");
+    expect(logoKey("mt5:AAPL.NAS")).toBe("AAPL");
+  });
+
+  test("coins are told apart from stocks", async () => {
+    const { isCrypto } = await import("../lib/markets/sections");
+    for (const s of [
+      "BTC-USD",
+      "ETH-USD",
+      "BTCUSD",
+      "mt5:XRPUSD",
+      "mt5:SOLUSD",
+      "ETHUSD.r",
+    ]) {
+      expect(isCrypto(s)).toBe(true);
+    }
+    for (const s of [
+      "AAPL",
+      "S",
+      "ONE",
+      "mt5:EURUSD",
+      "mt5:XAUUSD",
+      "mt5:US500",
+      "DOT",
+      "mt5:META.NAS-24",
+    ]) {
+      expect(isCrypto(s)).toBe(false);
+    }
+  });
+});
