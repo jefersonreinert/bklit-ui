@@ -44,6 +44,6 @@ const UNSAFE =
 export function safeSvg(svg: string): boolean {
   const s = svg.trim();
   return (
-    s.length > 0 && s.length < 400_000 && SVG_TAG.test(s) && !UNSAFE.test(s)
+    s.length > 0 && s.length < 900_000 && SVG_TAG.test(s) && !UNSAFE.test(s)
   );
 }
