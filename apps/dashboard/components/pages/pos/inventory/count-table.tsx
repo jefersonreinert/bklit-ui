@@ -23,7 +23,7 @@ import {
   type CountSort,
   sortCountRows,
 } from "@/lib/inventory/count-table";
-import { invCategoryLabel } from "@/lib/inventory/units";
+import { invCategoryLabel as categoryPt } from "@/lib/inventory/units";
 import { usePosQuery } from "@/lib/pos/store";
 import { cn } from "@/lib/utils";
 import {
@@ -41,6 +41,9 @@ import {
  * in each area, the total and its value; search, sort, and export to
  * CSV, Excel or PDF. Read-only.
  */
+
+/** Category name in the language on screen. */
+const invCategoryLabel = (c: string) => tx(categoryPt(c));
 
 const SLUG = /[^a-z0-9]+/g;
 const EDGES = /^-|-$/g;
@@ -301,7 +304,7 @@ export function CountTable({
                     ) : null}
                   </td>
                   <td className="px-3 py-2 text-xs">
-                    {tx(invCategoryLabel(r.category))}
+                    {invCategoryLabel(r.category)}
                   </td>
                   <td className="px-3 py-2 text-xs">
                     {areasText(r, itemOf.get(r.itemId))}
@@ -388,7 +391,7 @@ function exportOf({
   ];
   const body: Cell[][] = rows.map((r) => [
     r.name,
-    tx(invCategoryLabel(r.category)),
+    invCategoryLabel(r.category),
     r.areas.map((a) => areaName(a.area)).join(", "),
     r.counted ? r.full : null,
     r.counted ? r.open : null,
