@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+import { useLogoUrl } from "@/lib/markets/logo-index";
 import { cn } from "@/lib/utils";
 
 /**
@@ -239,6 +243,8 @@ export function SymbolIcon({
   label: string;
   className?: string;
 }) {
+  const dbLogo = useLogoUrl(symbol);
+  const [broken, setBroken] = useState<string | null>(null);
   const box = cn("relative inline-flex size-10 shrink-0", className);
   const pair = pairOf(symbol);
   if (pair) {
@@ -256,7 +262,9 @@ export function SymbolIcon({
       </span>
     );
   }
-  const logo = stockLogoSrc(symbol);
+  // The logo from the database first, then the few bundled ones
+  const logo =
+    (dbLogo && broken !== dbLogo ? dbLogo : null) ?? stockLogoSrc(symbol);
   if (logo) {
     return (
       <span
@@ -266,13 +274,15 @@ export function SymbolIcon({
           "overflow-hidden rounded-full bg-muted ring-1 ring-border"
         )}
       >
-        {/* biome-ignore lint/performance/noImgElement: static SVG logo */}
+        {/* biome-ignore lint/performance/noImgElement: SVG logo from the database */}
+        {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: onError falls back to the badge */}
         <img
           alt=""
           className="size-full"
           decoding="async"
           height={56}
           loading="lazy"
+          onError={() => setBroken(logo)}
           src={logo}
           width={56}
         />

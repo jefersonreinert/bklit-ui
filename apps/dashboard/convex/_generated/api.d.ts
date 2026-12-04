@@ -55,6 +55,7 @@ import type * as sales from "../sales.js";
 import type * as sommelier from "../sommelier.js";
 import type * as staff from "../staff.js";
 import type * as stores from "../stores.js";
+import type * as symbollogos from "../symbollogos.js";
 import type * as tableo from "../tableo.js";
 import type * as tbmirror from "../tbmirror.js";
 import type * as team from "../team.js";
@@ -117,6 +118,7 @@ declare const fullApi: ApiFromModules<{
   sommelier: typeof sommelier;
   staff: typeof staff;
   stores: typeof stores;
+  symbollogos: typeof symbollogos;
   tableo: typeof tableo;
   tbmirror: typeof tbmirror;
   team: typeof team;

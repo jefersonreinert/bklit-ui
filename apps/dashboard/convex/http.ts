@@ -17,6 +17,7 @@ import { syncArgs } from "./eatrade";
 import { callback as lightspeedCallback } from "./lightspeed";
 import { webhook as lightspeedWebhook } from "./lightspeedops";
 import { ingestOhlc } from "./ohlc";
+import { serve as serveSymbolLogo } from "./symbollogos";
 import { webhook as tableoWebhook } from "./tableo";
 
 /**
@@ -643,6 +644,13 @@ http.route({
   path: "/lightspeed/webhook",
   method: "POST",
   handler: lightspeedWebhook,
+});
+
+/** Stock logos for the charts and watchlist (convex/symbollogos.ts). */
+http.route({
+  pathPrefix: "/logos/",
+  method: "GET",
+  handler: serveSymbolLogo,
 });
 
 export default http;
