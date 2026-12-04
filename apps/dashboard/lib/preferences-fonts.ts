@@ -90,6 +90,8 @@ export interface Preferences {
   radius?: number;
   /** Fill style of chart areas and bars (Configurações → Gráficos). */
   chartFill?: ChartFillPrefs;
+  /** How today is marked on calendars (Configurações → Calendário). */
+  calendarFill?: ChartFillPrefs;
   /** App name in the sidebar; empty = the restaurant name. */
   appName?: string;
   /** Line under the app name; empty = "Gestão do restaurante". */
@@ -116,7 +118,12 @@ export interface ChartFillPrefs {
   tint: boolean;
 }
 
-export const CHART_FILL_MODES = ["default", "gradient", "solid", "pattern"] as const;
+export const CHART_FILL_MODES = [
+  "default",
+  "gradient",
+  "solid",
+  "pattern",
+] as const;
 
 /** Default corner roundness (px), the app's original look. */
 export const DEFAULT_RADIUS = 12;

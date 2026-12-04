@@ -89,7 +89,14 @@ export async function POST(request: NextRequest) {
         typeof body.radius === "number" && Number.isFinite(body.radius)
           ? Math.min(MAX_RADIUS, Math.max(0, Math.round(body.radius)))
           : current?.radius,
-      chartFill: body.chartFill === undefined ? current?.chartFill : chartFillOf(body.chartFill),
+      chartFill:
+        body.chartFill === undefined
+          ? current?.chartFill
+          : chartFillOf(body.chartFill),
+      calendarFill:
+        body.calendarFill === undefined
+          ? current?.calendarFill
+          : chartFillOf(body.calendarFill),
       appName: text(body.appName, 40) || undefined,
       tagline: text(body.tagline, 60) || undefined,
       updatedAt: Date.now(),
