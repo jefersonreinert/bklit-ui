@@ -127,7 +127,7 @@ export function CountTable({
       setDesc(s === "qty" || s === "value");
     }
   };
-  const summary = `${counted.length} itens · ${num(totalBottles)} garrafas${totalValue === null ? "" : ` · ${fmt(totalValue)}`}`;
+  const summary = `${tx("{n} itens", { n: counted.length })} · ${tx("{n} garrafas", { n: num(totalBottles) })}${totalValue === null ? "" : ` · ${fmt(totalValue)}`}`;
 
   return (
     <FullPage
@@ -155,7 +155,7 @@ export function CountTable({
       }
       onClose={onClose}
       open
-      subtitle={`${isOpen ? "Em andamento" : "Fechada"} · ${summary}`}
+      subtitle={`${isOpen ? tx("Em andamento") : tx("Fechada")} · ${summary}`}
       title={`${tx("Tabela")} · ${countName(count.name)}`}
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -226,7 +226,7 @@ export function CountTable({
               </div>
               <div className="shrink-0 text-right">
                 <p className="font-semibold text-sm tabular-nums">
-                  {r.counted ? qtyOf(r) : "não contado"}
+                  {r.counted ? qtyOf(r) : tx("não contado")}
                 </p>
                 <p className="text-muted-foreground text-xs tabular-nums">
                   {[detailText(r), r.value && showValue ? fmt(r.value) : ""]
@@ -301,7 +301,7 @@ export function CountTable({
                     ) : null}
                   </td>
                   <td className="px-3 py-2 text-xs">
-                    {invCategoryLabel(r.category)}
+                    {tx(invCategoryLabel(r.category))}
                   </td>
                   <td className="px-3 py-2 text-xs">
                     {areasText(r, itemOf.get(r.itemId))}
@@ -313,7 +313,7 @@ export function CountTable({
                     {r.counted ? r.open : "—"}
                   </td>
                   <td className="px-3 py-2 text-right font-medium tabular-nums">
-                    {r.counted ? qtyOf(r) : "não contado"}
+                    {r.counted ? qtyOf(r) : tx("não contado")}
                   </td>
                   {showValue ? (
                     <td className="px-3 py-2 text-right tabular-nums">
@@ -326,7 +326,7 @@ export function CountTable({
             <tfoot className="border-t bg-muted/30 font-medium">
               <tr>
                 <td className="px-3 py-2" colSpan={3}>
-                  {counted.length} itens contados
+                  {tx("{n} itens contados", { n: counted.length })}
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums">
                   {rows.reduce((s, r) => s + r.full, 0)}
@@ -335,7 +335,7 @@ export function CountTable({
                   {rows.reduce((s, r) => s + r.open, 0)}
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums">
-                  {num(totalBottles)} garrafas
+                  {tx("{n} garrafas", { n: num(totalBottles) })}
                 </td>
                 {totalValue === null ? null : (
                   <td className="px-3 py-2 text-right tabular-nums">
@@ -505,9 +505,9 @@ function Th({
 
 function detailText(r: CountRow) {
   const parts = [
-    r.full ? `${r.full} cheias` : "",
-    r.open ? `${r.open} abertas` : "",
-    r.estimated ? "peso estimado" : "",
+    r.full ? tx("{n} cheias", { n: r.full }) : "",
+    r.open ? tx("{n} abertas", { n: r.open }) : "",
+    r.estimated ? tx("peso estimado") : "",
   ];
   return parts.filter(Boolean).join(" · ");
 }
@@ -516,5 +516,5 @@ function areasText(r: CountRow, item: InvItem | undefined) {
   if (r.areas.length > 1 && item) {
     return r.areas.map((a) => `${a.area}: ${qtyText(a.qty, item)}`).join(" · ");
   }
-  return r.areas.map((a) => a.area).join(", ") || "—";
+  return r.areas.map((a) => areaName(a.area)).join(", ") || "—";
 }

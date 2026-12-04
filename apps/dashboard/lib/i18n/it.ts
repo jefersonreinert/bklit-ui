@@ -196,4 +196,7 @@ export const IT: Dict = {
   Fechada: "Chiusa",
   "Sem área": "Senza area",
   Tabela: "Tabella",
+  "{n} cheias": "{n} piene",
+  "{n} abertas": "{n} aperte",
+  "peso estimado": "peso stimato",
 };
