@@ -388,12 +388,66 @@ const loadRuntime = () => {
   return runtime;
 };
 
+const IMPORTS = /^\s*import\s+([\w-]+\/[\w-]+\/\d+)/gm;
+
 export function pineErrorOf(e: unknown): PineError {
-  const message = e instanceof Error ? e.message : String(e);
+  const raw = e instanceof Error ? e.message : String(e);
+  if (raw.includes("no import resolver")) {
+    const libs = [...raw.matchAll(/"([^"]+\/[^"]+\/\d+)"/g)].map((m) => m[1]);
+    return {
+      message: `Este script usa bibliotecas publicadas no TradingView (${libs.join(", ") || "import"}). O código delas fica nos servidores do TradingView e ainda não pode ser carregado aqui.`,
+    };
+  }
+  const message = raw;
   const at = message.match(ERROR_AT);
   return at
     ? { message, line: Number(at[1]), col: Number(at[2]) }
     : { message };
+}
+
+/** request.* that read data only TradingView has */
+const TV_ONLY: [RegExp, string][] = [
+  [
+    /\brequest\.seed\s*\(/,
+    "request.seed: dados (Pine Seeds) que só existem no TradingView; aqui chegam vazios.",
+  ],
+  [
+    /\brequest\.financial\s*\(/,
+    "request.financial: dados financeiros do TradingView; aqui chegam vazios.",
+  ],
+  [
+    /\brequest\.economic\s*\(/,
+    "request.economic: dados econômicos do TradingView; aqui chegam vazios.",
+  ],
+  [
+    /\brequest\.quandl\s*\(/,
+    "request.quandl: fonte do TradingView; aqui chega vazia.",
+  ],
+  [
+    /\brequest\.(dividends|earnings|splits)\s*\(/,
+    "request.dividends/earnings/splits: eventos corporativos do TradingView; aqui chegam vazios.",
+  ],
+  [
+    /\brequest\.security(_lower_tf)?\s*\(/,
+    "request.security: outro ativo ou tempo gráfico ainda não é carregado aqui (próxima fase).",
+  ],
+  [/\bvolume\b/, "volume: as velas deste gráfico não trazem volume (fica 0)."],
+];
+
+/**
+ * Parts of the script that won't behave as on TradingView here, in plain
+ * words for the editor's console.
+ */
+export function pineWarnings(source: string): string[] {
+  const code = source.replace(/\/\/[^\n]*/g, "");
+  const out = TV_ONLY.filter(([re]) => re.test(code)).map(([, msg]) => msg);
+  const libs = [...code.matchAll(IMPORTS)].map((m) => m[1]);
+  if (libs.length > 0) {
+    out.unshift(
+      `import ${libs.join(", ")}: bibliotecas do TradingView ainda não podem ser carregadas aqui.`
+    );
+  }
+  return out;
 }
 
 /**
