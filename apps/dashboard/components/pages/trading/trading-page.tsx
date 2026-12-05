@@ -47,6 +47,7 @@ import {
   ChartToolbar,
   type MobileView,
   type MoreAction,
+  type MoreSection,
   TabBar,
 } from "./mobile-chrome";
 import type { Candle } from "./mt5/engine/ChartEngine";
@@ -936,79 +937,132 @@ function moreActions({
   onJournal: (tab: JournalTab) => void;
   onDraw: () => void;
   onReplay: () => void;
-}): MoreAction[] {
+}): MoreSection[] {
+  const soon = (label: string, icon: MoreAction["icon"]): MoreAction => ({
+    label,
+    icon,
+    disabled: true,
+  });
   return [
     {
-      group: "top",
-      label: "Configurações do gráfico",
-      icon: "IconSettingsGear1",
-      onClick: () => setPanel("settings"),
+      cols: 3,
+      look: "outline",
+      items: [
+        soon("Layout", "layout"),
+        soon("Gerenciar layout", "manage"),
+        {
+          label: "Configurações do gráfico",
+          icon: "settings",
+          onClick: () => setPanel("settings"),
+        },
+      ],
     },
     {
-      group: "top",
-      label: "Buscar ativo",
-      icon: "IconMagnifyingGlass",
-      onClick: () => setPanel("search"),
+      cols: 3,
+      look: "outline",
+      divider: true,
+      items: [
+        soon("Novo", "new"),
+        soon("Salvar", "save"),
+        soon("Abrir", "open"),
+      ],
     },
     {
-      group: "top",
-      label: "Ir para data",
-      icon: "IconCalendarClock",
-      onClick: () => setPanel("goto"),
+      cols: 1,
+      look: "hero",
+      items: [
+        {
+          label: "Operar no MT5",
+          icon: "trade",
+          onClick: () => setView("trade"),
+        },
+      ],
     },
     {
-      group: "hero",
-      label: "Operar no MT5",
-      icon: "IconCalculator",
-      onClick: () => setView("trade"),
+      title: "Ferramentas",
+      cols: 2,
+      items: [
+        soon("Indicadores", "indicators"),
+        soon("Comparar", "compare"),
+        soon("Alertas", "alerts"),
+        { label: "Replay de barras", icon: "replay", onClick: onReplay },
+      ],
     },
     {
-      group: "tools",
-      label: "Desenhar",
-      icon: "IconPencil",
-      onClick: onDraw,
+      cols: 3,
+      items: [
+        soon("Modelos de indicadores", "templates"),
+        soon("Tipo de gráfico", "chartType"),
+        soon("Árvore de objetos", "objectTree"),
+      ],
     },
     {
-      group: "tools",
-      label: "Replay de barras",
-      icon: "IconReplay",
-      onClick: onReplay,
+      cols: 3,
+      items: [
+        { label: "Desenhar", icon: "IconPencil", onClick: onDraw },
+        {
+          label: "Buscar ativo",
+          icon: "IconMagnifyingGlass",
+          onClick: () => setPanel("search"),
+        },
+        {
+          label: "Ir para data",
+          icon: "IconCalendarClock",
+          onClick: () => setPanel("goto"),
+        },
+      ],
     },
     {
-      group: "tools",
-      label: "Conector TradingView → MT5",
-      icon: "IconArrowsRepeat",
-      onClick: () => onJournal("connector"),
+      cols: 2,
+      items: [
+        {
+          label: "Conector TradingView → MT5",
+          icon: "IconArrowsRepeat",
+          onClick: () => onJournal("connector"),
+        },
+        {
+          label: "Guardião de risco",
+          icon: "IconShieldCheck",
+          onClick: () => setView("guard"),
+        },
+      ],
     },
     {
-      group: "tools",
-      label: "Guardião de risco",
-      icon: "IconShieldCheck",
-      onClick: () => setView("guard"),
+      title: "Informações",
+      cols: 2,
+      items: [
+        {
+          label: "Detalhes do ativo",
+          icon: "info",
+          onClick: () => setOverview(symbol),
+        },
+        soon("Financeiro", "financials"),
+        soon("Previsão", "forecast"),
+        {
+          label: "Análise técnica",
+          icon: "technicals",
+          onClick: () => setOverview(symbol),
+        },
+        {
+          label: "Diário de trades",
+          icon: "IconNotebook",
+          onClick: () => onJournal("summary"),
+        },
+        {
+          label: "Explorar mercados",
+          icon: "IconCompassRound",
+          onClick: () => setView("explore"),
+        },
+      ],
     },
     {
-      group: "info",
-      label: "Visão geral do ativo",
-      icon: "IconChart1",
-      onClick: () => setOverview(symbol),
+      title: "Mais",
+      cols: 2,
+      items: [soon("Pine Editor", "pine"), soon("Atalho de voz", "voice")],
     },
     {
-      group: "info",
-      label: "Análise técnica",
-      icon: "IconGauge",
-      onClick: () => setOverview(symbol),
-    },
-    {
-      group: "info",
-      label: "Diário de trades",
-      icon: "IconNotebook",
-      onClick: () => onJournal("summary"),
-    },
-    {
-      group: "info",
-      label: "Explorar mercados",
-      icon: "IconCompassRound",
-      onClick: () => setView("explore"),
+      cols: 1,
+      items: [soon("Publicar ideia", "idea")],
     },
   ];
 }
