@@ -269,8 +269,10 @@ plot(ta.ema(close, len), "EMA", color.orange, 2)
     name: "Cruzamento de médias",
     source: `//@version=6
 indicator("Cruzamento de médias", overlay=true)
-fast = ta.ema(close, 9)
-slow = ta.ema(close, 21)
+fastLen = input.int(9, "Rápida", minval=1)
+slowLen = input.int(21, "Lenta", minval=1)
+fast = ta.ema(close, fastLen)
+slow = ta.ema(close, slowLen)
 plot(fast, "Rápida", color.teal, 2)
 plot(slow, "Lenta", color.red, 2)
 plotshape(ta.crossover(fast, slow), "Compra", shape.triangleup, location.belowbar, color.teal)
@@ -316,7 +318,10 @@ hline(30, "Sobrevenda", color.green)
     name: "MACD",
     source: `//@version=6
 indicator("MACD", overlay=false)
-[macdLine, signalLine, hist] = ta.macd(close, 12, 26, 9)
+fastLen = input.int(12, "Rápida", minval=1)
+slowLen = input.int(26, "Lenta", minval=1)
+signalLen = input.int(9, "Sinal", minval=1)
+[macdLine, signalLine, hist] = ta.macd(close, fastLen, slowLen, signalLen)
 plot(hist, "Histograma", hist >= 0 ? color.teal : color.red, style=plot.style_histogram)
 plot(macdLine, "MACD", color.blue, 2)
 plot(signalLine, "Sinal", color.orange, 2)
@@ -327,8 +332,11 @@ hline(0, "Zero", color.gray)
     name: "Estocástico",
     source: `//@version=6
 indicator("Estocástico", overlay=false)
-k = ta.sma(ta.stoch(close, high, low, 14), 3)
-d = ta.sma(k, 3)
+kLen = input.int(14, "%K período", minval=1)
+kSmooth = input.int(3, "%K suavização", minval=1)
+dLen = input.int(3, "%D período", minval=1)
+k = ta.sma(ta.stoch(close, high, low, kLen), kSmooth)
+d = ta.sma(k, dLen)
 plot(k, "%K", color.blue, 2)
 plot(d, "%D", color.orange, 2)
 hline(80, "Alto", color.red)
@@ -339,7 +347,8 @@ hline(20, "Baixo", color.green)
     name: "ATR",
     source: `//@version=6
 indicator("ATR", overlay=false)
-plot(ta.atr(14), "ATR", color.red, 2)
+len = input.int(14, "Período", minval=1)
+plot(ta.atr(len), "ATR", color.red, 2)
 `,
   },
 ];
