@@ -22,7 +22,7 @@ import {
   mergeEaQuotes,
   useEaQuotes,
 } from "@/lib/markets/mt5-quotes";
-import { useLiveQuotes } from "@/lib/markets/live-quotes";
+import { useLiveQuotes, useTickDelay } from "@/lib/markets/live-quotes";
 import { usePineOutputs } from "@/lib/markets/pine";
 import {
   autoDigits,
@@ -1186,6 +1186,7 @@ function ChartViewport({
         ea={feed.ea}
         error={feed.error}
         loading={feed.candles === null}
+        liveSymbol={feed.liveSymbol}
         onRetry={feed.reload}
         source={feed.source}
       />
@@ -1371,6 +1372,7 @@ function ChartStatus({
   error,
   loading,
   source,
+  liveSymbol,
   onRetry,
 }: {
   candles: Candle[];
@@ -1378,8 +1380,10 @@ function ChartStatus({
   error: string | null;
   loading: boolean;
   source: FeedSource;
+  liveSymbol?: string | null;
   onRetry: () => void;
 }) {
+  const delay = useTickDelay(liveSymbol);
   if (error) {
     return (
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
@@ -1406,6 +1410,21 @@ function ChartStatus({
   return (
     <span className="pointer-events-none absolute bottom-9 left-2 text-[10px] text-muted-foreground/70">
       {SOURCE_LABEL[source]}
+      {liveSymbol && delay !== null && delay > -500 && delay < 60_000 ? (
+        <span
+          className={cn(
+            "ml-1.5 font-medium tabular-nums",
+            delay < 250
+              ? "text-emerald-600 dark:text-emerald-400"
+              : delay < 1000
+                ? "text-amber-600 dark:text-amber-400"
+                : "text-red-600 dark:text-red-400"
+          )}
+          title="Atraso do último tick: do MT5 até este aparelho (mediana dos últimos 30)"
+        >
+          ⚡ {Math.max(0, delay)} ms
+        </span>
+      ) : null}
     </span>
   );
 }

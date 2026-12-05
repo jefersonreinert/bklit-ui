@@ -1,4 +1,5 @@
 import { useChart } from "./chart-context";
+import { dateFormat } from "@/lib/intl-cache";
 
 export function Crosshair() {
   const { tooltipData, innerWidth, innerHeight, margin, xAccessor, yScale } = useChart();
@@ -71,12 +72,12 @@ export function Crosshair() {
             border: "1px solid var(--chart-grid)"
           }}
         >
-          {date.toLocaleTimeString("en-US", {
+          {dateFormat("en-US", {
             hour: "2-digit",
             minute: "2-digit",
             second: "2-digit",
             hour12: false
-          })}
+          }).format(date)}
         </div>
       </foreignObject>
     </g>

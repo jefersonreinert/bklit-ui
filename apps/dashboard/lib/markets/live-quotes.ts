@@ -78,6 +78,7 @@ function onMessage(m: any) {
     if (bid <= 0) {
       return;
     }
+    noteLag(m.s, Date.now() - (Number(m.m) || Date.now()));
     live.set(m.s, {
       bid,
       ask: Number(m.a) || 0,
@@ -107,6 +108,51 @@ function stop() {
     clearInterval(refresh);
     refresh = null;
   }
+}
+
+/* ------------------------- Tick delay (⚡ ms meter) ------------------------ */
+
+/** Last delays per symbol: phone clock − MT5 tick time (ms). */
+const lags = new Map<string, number[]>();
+
+function noteLag(sym: string, ms: number) {
+  const list = lags.get(sym) ?? [];
+  list.push(ms);
+  if (list.length > 30) {
+    list.shift();
+  }
+  lags.set(sym, list);
+}
+
+/**
+ * Typical delay of this symbol's ticks (median of the last 30), or null
+ * without recent ticks. Phone and server clocks are NTP-synced; a skew of
+ * a few ms shows up here too.
+ */
+export function tickDelay(sym: string): number | null {
+  const list = lags.get(sym);
+  if (!list?.length) {
+    return null;
+  }
+  const sorted = [...list].sort((a, b) => a - b);
+  return Math.round(sorted[Math.floor(sorted.length / 2)] ?? 0);
+}
+
+/** The delay meter, refreshed once a second. */
+export function useTickDelay(sym: string | null | undefined): number | null {
+  const [ms, setMs] = useState<number | null>(null);
+  useEffect(() => {
+    if (!sym) {
+      setMs(null);
+      return;
+    }
+    start();
+    const read = () => setMs(tickDelay(sym));
+    read();
+    const id = setInterval(read, 1000);
+    return () => clearInterval(id);
+  }, [sym]);
+  return ms;
 }
 
 function useLiveVersion() {

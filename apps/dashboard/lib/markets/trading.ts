@@ -24,6 +24,7 @@ import {
 import { brokerAsset } from "./broker-asset";
 import { parseTimeframe, tfLabel, tfName } from "./timeframe";
 
+import { numberFormat } from "@/lib/intl-cache";
 /**
  * Charting platform: watchlist, chart settings and drawings (saved on the
  * device and synced through lib/sync/stores.ts), candles from Yahoo Finance
@@ -800,8 +801,8 @@ export function useSymbolSearch(q: string) {
 
 /** Price with fixed decimals and thousands separators. */
 export function formatPx(v: number, digits: number) {
-  return v.toLocaleString("en-US", {
+  return numberFormat("en-US", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
-  });
+  }).format(v);
 }
