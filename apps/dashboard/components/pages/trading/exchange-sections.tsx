@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { tx } from "@/lib/i18n";
 import {
@@ -114,6 +114,8 @@ function Exchange({
   );
   // MT5 live price + change when the broker has the stock
   const quotes = useLiveQuotes(items, yahoo);
+  // Stable row objects: a row redraws only when its own price moves
+  const rowItems = useRef(new Map<string, WatchItem>());
   return (
     <section>
       <SectionHeader
@@ -140,14 +142,15 @@ function Exchange({
               value={filter}
             />
           </div>
-          {visible.map((symbol) => {
+          {visible.map((symbol, n) => {
             const quote = quotes[symbol];
-            const item: WatchItem = {
-              symbol,
-              label: symbol,
-              name: quote?.name ?? "",
-              section: list.name,
-            };
+            const base = items[n];
+            const name = quote?.name ?? base?.name ?? "";
+            let item = rowItems.current.get(symbol);
+            if (!item || item.name !== name) {
+              item = { symbol, label: symbol, name, section: list.name };
+              rowItems.current.set(symbol, item);
+            }
             return (
               <Row
                 active={symbol === active}

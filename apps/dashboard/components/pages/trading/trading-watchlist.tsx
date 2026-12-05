@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import {
   Sheet,
@@ -81,7 +81,7 @@ export function PriceText({
 
 const MAX_CHANGE_DIGITS = 5;
 
-export function Row({
+function RowView({
   item,
   quote,
   active,
@@ -165,6 +165,9 @@ export function Row({
     </button>
   );
 }
+
+/** A watchlist row; redraws only when its own quote or item changes. */
+export const Row = memo(RowView);
 
 function EditRow({
   item,
