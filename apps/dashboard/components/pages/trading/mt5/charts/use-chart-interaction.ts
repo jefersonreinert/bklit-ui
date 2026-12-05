@@ -28,6 +28,8 @@ interface UseChartInteractionParams {
   ) => number;
   canInteract: boolean;
   onPan?: (candlesDelta: number) => void;
+  /** Vertical drag in pixels while panning (moves a manually scaled price axis). */
+  onPanY?: (dyPixels: number) => void;
   /** Pinch zoom: factor > 1 shows more candles, anchored at fraction (0..1). */
   onZoom?: (factor: number, fraction: number) => void;
   innerWidth?: number;
@@ -60,6 +62,7 @@ export function useChartInteraction({
   bisectDate,
   canInteract,
   onPan,
+  onPanY,
   onZoom,
   innerWidth = 1,
 }: UseChartInteractionParams): ChartInteractionResult {
@@ -70,6 +73,7 @@ export function useChartInteraction({
   const dragStartXRef = useRef<number>(0);
   const isPanningRef = useRef(false);
   const panLastXRef = useRef<number>(0);
+  const panLastYRef = useRef<number>(0);
   const panAccumulatorRef = useRef<number>(0);
   // Touch: long press → crosshair mode; two fingers → pinch zoom
   const pinchDistRef = useRef<number>(0);
@@ -170,6 +174,8 @@ export function useChartInteraction({
           panAccumulatorRef.current -= candlesMoved * pixelsPerCandle;
         }
         panLastXRef.current = pt.x;
+        onPanY?.(pt.y - panLastYRef.current);
+        panLastYRef.current = pt.y;
         return;
       }
 
@@ -178,7 +184,7 @@ export function useChartInteraction({
         setTooltipData(tooltip);
       }
     },
-    [getChartPoint, resolveTooltip, onPan, pixelsPerCandle]
+    [getChartPoint, resolveTooltip, onPan, onPanY, pixelsPerCandle]
   );
 
   const handleMouseLeave = useCallback(() => {
@@ -197,6 +203,7 @@ export function useChartInteraction({
       if (onPan) {
         isPanningRef.current = true;
         panLastXRef.current = pt.x;
+        panLastYRef.current = pt.y;
         panAccumulatorRef.current = 0;
         setTooltipData(null);
       }
@@ -232,6 +239,7 @@ export function useChartInteraction({
         if (onPan) {
           isPanningRef.current = true;
           panLastXRef.current = pt.x;
+          panLastYRef.current = pt.y;
           panAccumulatorRef.current = 0;
         }
         // Hold still for 350ms → crosshair (like MT5 / TradingView mobile)
@@ -286,6 +294,8 @@ export function useChartInteraction({
             panAccumulatorRef.current -= candlesMoved * pixelsPerCandle;
           }
           panLastXRef.current = pt.x;
+          onPanY?.(pt.y - panLastYRef.current);
+          panLastYRef.current = pt.y;
         }
       } else if (event.touches.length === 2) {
         cancelLongPress();
@@ -303,7 +313,7 @@ export function useChartInteraction({
         }
       }
     },
-    [getChartPoint, onPan, onZoom, innerWidth, pixelsPerCandle, resolveTooltip]
+    [getChartPoint, onPan, onPanY, onZoom, innerWidth, pixelsPerCandle, resolveTooltip]
   );
 
   const handleTouchEnd = useCallback(() => {

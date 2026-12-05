@@ -69,6 +69,12 @@ function ChartInner({
     return [start, end];
   });
 
+  // Price axis: auto-fit (scale 1, shift 0) until the user drags the axis.
+  // scale > 1 squeezes candles, < 1 stretches them; shift moves the centre
+  // (as a fraction of the auto-fit span).
+  const [yView, setYView] = useState({ scale: 1, shift: 0 });
+  const manualY = yView.scale !== 1 || yView.shift !== 0;
+
   const innerWidth = Math.max(0, width - margin.left - margin.right);
   const innerHeight = Math.max(0, height - margin.top - margin.bottom);
 
@@ -109,6 +115,7 @@ function ChartInner({
         const end = Math.max(0, fullData.length - 1);
         const start = Math.max(0, end - DEFAULT_VISIBLE);
         setViewRange([start, end]);
+        setYView({ scale: 1, shift: 0 });
       } else if (fullData.length > prevLength.current) {
         // New candle: auto-scroll if user is near the end
         setViewRange(([start, end]) => {
@@ -178,12 +185,16 @@ function ChartInner({
       if (d.high > maxVal) maxVal = d.high;
     }
     const diff = maxVal - minVal || 1;
-    return scaleLinear({
-      range: [innerHeight, 0],
-      domain: [minVal - diff * 0.05, maxVal + diff * 0.05],
-      nice: true,
-    });
-  }, [innerHeight, data]);
+    const lo = minVal - diff * 0.05;
+    const hi = maxVal + diff * 0.05;
+    if (!manualY) {
+      return scaleLinear({ range: [innerHeight, 0], domain: [lo, hi], nice: true });
+    }
+    const span = hi - lo;
+    const centre = (lo + hi) / 2 + yView.shift * span;
+    const half = (span * yView.scale) / 2;
+    return scaleLinear({ range: [innerHeight, 0], domain: [centre - half, centre + half] });
+  }, [innerHeight, data, manualY, yView]);
 
   const columnWidth = innerWidth / Math.max(data.length, 1);
   const bandWidth = columnWidth * (1 - candleGap);
@@ -244,10 +255,8 @@ function ChartInner({
   );
 
   // Zoom: factor > 1 shows more candles, anchored at fraction (0..1) of width
-  const zoomBy = useCallback(
-    (factor: number, fraction: number) => {
-      if (!zoomable || fullData.length <= minVisibleCandles) return;
-      setViewRange(([prevStart, prevEnd]) => {
+  const zoomRange = useCallback(
+    ([prevStart, prevEnd]: [number, number], factor: number, fraction: number): [number, number] => {
         const visibleCount = prevEnd - prevStart + 1;
         const nextCount = Math.round(
           Math.max(minVisibleCandles, Math.min(maxVisibleCandles, visibleCount * factor))
@@ -265,10 +274,63 @@ function ChartInner({
           newEnd = fullData.length - 1;
         }
         return [newStart, newEnd];
-      });
     },
-    [zoomable, fullData.length, minVisibleCandles, maxVisibleCandles]
+    [fullData.length, minVisibleCandles, maxVisibleCandles]
   );
+  const zoomBy = useCallback(
+    (factor: number, fraction: number) => {
+      if (!zoomable || fullData.length <= minVisibleCandles) return;
+      setViewRange((prev) => zoomRange(prev, factor, fraction));
+    },
+    [zoomable, fullData.length, minVisibleCandles, zoomRange]
+  );
+
+  // Manually scaled price axis: dragging the chart also moves it up/down
+  const handlePanY = useCallback(
+    (dy: number) => {
+      if (!manualY || innerHeight <= 0 || dy === 0) return;
+      setYView((v) => ({ ...v, shift: v.shift + (dy / innerHeight) * v.scale }));
+    },
+    [manualY, innerHeight]
+  );
+
+  // Drag on the price axis (TradingView): down squeezes, up stretches.
+  // Double tap puts it back on auto.
+  const axisDrag = useRef<{ y: number; x: number; scale: number; range: [number, number] } | null>(null);
+  const lastAxisTap = useRef(0);
+  const onPriceAxisDown = (e: React.PointerEvent<SVGRectElement>) => {
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const now = Date.now();
+    if (now - lastAxisTap.current < 300) {
+      setYView({ scale: 1, shift: 0 });
+      axisDrag.current = null;
+      lastAxisTap.current = 0;
+      return;
+    }
+    lastAxisTap.current = now;
+    axisDrag.current = { y: e.clientY, x: e.clientX, scale: yView.scale, range: viewRange };
+  };
+  const onPriceAxisMove = (e: React.PointerEvent<SVGRectElement>) => {
+    const d = axisDrag.current;
+    if (!d) return;
+    const scale = Math.min(50, Math.max(0.05, d.scale * Math.exp((e.clientY - d.y) / 200)));
+    setYView((v) => ({ ...v, scale }));
+  };
+  // Drag on the time axis: right widens candles, left fits more of them
+  const onTimeAxisDown = (e: React.PointerEvent<SVGRectElement>) => {
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    axisDrag.current = { y: e.clientY, x: e.clientX, scale: yView.scale, range: viewRange };
+  };
+  const onTimeAxisMove = (e: React.PointerEvent<SVGRectElement>) => {
+    const d = axisDrag.current;
+    if (!d || !zoomable || fullData.length <= minVisibleCandles) return;
+    setViewRange(zoomRange(d.range, Math.exp(-(e.clientX - d.x) / 150), 1));
+  };
+  const onAxisUp = () => {
+    axisDrag.current = null;
+  };
 
   const interaction = useChartInteraction({
     xScale,
@@ -280,6 +342,7 @@ function ChartInner({
     bisectDate: () => 0,
     canInteract: true,
     onPan: handlePan,
+    onPanY: handlePanY,
     onZoom: zoomBy,
     innerWidth,
   });
@@ -333,6 +396,54 @@ function ChartInner({
           />
           {children}
         </g>
+        {/* Axis drag zones (on top of the chart, below nothing) */}
+        <rect
+          x={margin.left + innerWidth}
+          y={margin.top}
+          width={Math.max(0, width - margin.left - innerWidth)}
+          height={innerHeight}
+          fill="transparent"
+          style={{ cursor: "ns-resize", touchAction: "none" }}
+          onPointerDown={onPriceAxisDown}
+          onPointerMove={onPriceAxisMove}
+          onPointerUp={onAxisUp}
+          onPointerCancel={onAxisUp}
+        />
+        <rect
+          x={margin.left}
+          y={margin.top + innerHeight}
+          width={innerWidth}
+          height={Math.max(0, height - margin.top - innerHeight)}
+          fill="transparent"
+          style={{ cursor: "ew-resize", touchAction: "none" }}
+          onPointerDown={onTimeAxisDown}
+          onPointerMove={onTimeAxisMove}
+          onPointerUp={onAxisUp}
+          onPointerCancel={onAxisUp}
+        />
+        {manualY ? (
+          <g
+            transform={`translate(${margin.left + innerWidth + (width - margin.left - innerWidth) / 2}, ${margin.top + innerHeight + (height - margin.top - innerHeight) / 2})`}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              setYView({ scale: 1, shift: 0 });
+            }}
+            style={{ cursor: "pointer" }}
+          >
+            <title>Auto</title>
+            <circle r={11} fill="var(--primary)" />
+            <text
+              textAnchor="middle"
+              dy="0.35em"
+              fontSize={11}
+              fontWeight={700}
+              fill="var(--primary-foreground)"
+              className="select-none"
+            >
+              A
+            </text>
+          </g>
+        ) : null}
       </svg>
     </ChartProvider>
   );
