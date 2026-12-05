@@ -177,6 +177,8 @@ function handleClient(ws, raw) {
   } else if (msg.op === "sub" && typeof msg.s === "string") {
     if (!symbols.has(msg.s)) watch(msg.s);
     const e = symbols.get(msg.s);
+    // A chart opened this series: ask the EA for its history if we lack it
+    if (TF_SEC[msg.tf] && (e?.bars[msg.tf]?.length ?? 0) < 300) askHistory(msg.s, msg.tf);
     if (msg.tf === "ticks") {
       sub.ticks.add(msg.s);
       send(ws, { e: "ticks", s: msg.s, ticks: e ? e.ticks.slice(-(msg.limit ?? KEEP_TICKS)) : [] });
@@ -239,6 +241,16 @@ let eaSock = null;
 
 const inCatalog = (sym) => [...catalogs.values()].some((c) => c.symbols.has(sym));
 
+const asked = new Map();
+/** "H|SYM|TF" to the candle EA (once every 20 s per series). */
+function askHistory(sym, tf) {
+  const key = `${sym}|${tf}`;
+  const at = asked.get(key) ?? 0;
+  if (Date.now() - at < 20_000 || !eaSock) return;
+  asked.set(key, Date.now());
+  eaSock.write(`H|${sym}|${tf}\n`);
+}
+
 function watch(sym) {
   if (symbols.has(sym) || !inCatalog(sym)) return;
   if (!watched.includes(sym)) {
@@ -292,7 +304,9 @@ function handleLine(line) {
     const rows = (e.bars[f[2]] ??= []);
     const bar = [Number(f[3]) * 1000 - offsetMs, ...f.slice(4, 11).map(Number)];
     upsertBar(rows, bar);
-    if (bar[0] === rows.at(-1)[0]) onBar(f[1], f[2], bar);
+    // Only the forming candle goes out live (a history burst is not 2,000 updates)
+    const recent = Date.now() - bar[0] < (TF_SEC[f[2]] * 2 + 120) * 1000;
+    if (bar[0] === rows.at(-1)[0] && recent) onBar(f[1], f[2], bar);
   } else if (kind === "I" && f.length >= 4) {
     const e = entry(f[1]);
     e.info = { symbol: f[1], digits: Number(f[2]), chart: f[3] === "last" ? "last" : "bid", desc: f[4] ?? "", path: f[5] ?? "" };
@@ -306,9 +320,14 @@ createTcp((sock) => {
   sock.setNoDelay(true);
   let buf = "";
   console.log(`EA conectado (${sock.remoteAddress})`);
-  eaSock = sock;
-  // The EA forgets on restart what the app asked for: ask again
-  for (const sym of watched) sock.write(`W|${sym}\n`);
+  // Requests go to the candle EA, not to the ticks-only one ("R|ticks")
+  sock.isTicks = false;
+  setTimeout(() => {
+    if (sock.isTicks || sock.destroyed) return;
+    eaSock = sock;
+    // The EA forgets on restart what the app asked for: ask again
+    for (const sym of watched) sock.write(`W|${sym}\n`);
+  }, 1500);
   sock.on("data", (chunk) => {
     eaSeenAt = Date.now();
     buf += chunk.toString("utf8");
@@ -316,7 +335,8 @@ createTcp((sock) => {
     while (nl >= 0) {
       const line = buf.slice(0, nl).trim();
       buf = buf.slice(nl + 1);
-      if (line) handleLine(line);
+      if (line === "R|ticks") sock.isTicks = true;
+      else if (line) handleLine(line);
       nl = buf.indexOf("\n");
     }
   });

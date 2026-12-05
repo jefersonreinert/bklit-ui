@@ -14,7 +14,7 @@
 //|     Mercado; *,US500,XAUUSD = ela + extras.                       |
 //+------------------------------------------------------------------+
 #property copyright "Casa Brasa"
-#property version   "1.12"
+#property version   "1.30"
 #property strict
 #property description "Ticks de todos os ativos em tempo real para o relay local (WebSocket)."
 #property description "Só lê preços: nunca envia ordens."
@@ -25,6 +25,7 @@ input string InpSymbols     = "*";         // Ativos: * = Observação do Mercad
 input int    InpHistoryBars = 2000;        // Velas enviadas por tempo gráfico ao conectar
 input int    InpTimerMs     = 10;          // Verificação dos ticks (ms)
 input int    InpMaxSymbols  = 400;         // Máximo de ativos (pedidos pelo app incluídos)
+input bool   InpSendTicks   = true;        // Enviar ticks (false: só velas; ticks pelo CasaBrasaTickFeed)
 
 #define TF_COUNT 21
 #define D1_INDEX 18
@@ -52,12 +53,17 @@ int      g_histTry[];   // tentativas no tf atual (o MT5 ainda baixa as velas)
 ulong    g_histAt[];    // próxima tentativa
 string   g_in = "";
 ulong    g_d1Check = 0;     // retry of yesterday's close (D1 still loading)
-bool     g_d1Sent[];     // pedidos do relay ainda sem fim de linha
+bool     g_d1Sent[];
+// History asked by the relay when a chart opens ("H|SYMBOL|TF")
+int      g_reqSym[];
+int      g_reqTf[];
+int      g_reqTry[];
+ulong    g_reqAt[];     // pedidos do relay ainda sem fim de linha
 int      g_sock = INVALID_HANDLE;
 ulong    g_nextConnect = 0;
 ulong    g_lastBeat = 0;
 int      g_snap = 0;          // próxima série do envio inicial (ativo × tf)
-bool     g_snapDone = false;
+bool     g_snapDone = true;
 string   g_out = "";
 bool     g_warned = false;
 
@@ -207,9 +213,9 @@ bool Connect()
    for(int i = 0; i < ArraySize(g_syms); i++)
       g_d1Sent[i] = false;
    DailyStep();
-   // Reenvia as velas: o relay pode ter reiniciado
-   g_snap = 0;
-   g_snapDone = false;
+   // No start-up history any more: the relay asks for the series a chart
+   // opens ("H|SYM|TF"), so ticks never wait behind millions of candles
+   g_snapDone = true;
    for(int i = 0; i < ArraySize(g_syms); i++)
      {
       g_lastMsc[i] = 0;
@@ -254,7 +260,7 @@ void AddLive(const string s)
    g_lastBid[k] = 0;
    g_lastAsk[k] = 0;
    g_m1[k] = 0;
-   g_histTf[k] = 0;
+   g_histTf[k] = -1;
    g_histTry[k] = 0;
    g_histAt[k] = 0;
    g_out += InfoLine(k);
@@ -273,6 +279,7 @@ void ReadCommands()
    int got = SocketRead(g_sock, buf, n, 10);
    if(got <= 0)
       return;
+   int asked = 0;
    g_in += CharArrayToString(buf, 0, got, CP_UTF8);
    int nl = StringFind(g_in, "\n");
    while(nl >= 0)
@@ -281,8 +288,97 @@ void ReadCommands()
       g_in = StringSubstr(g_in, nl + 1);
       StringTrimRight(line);
       if(StringSubstr(line, 0, 2) == "W|")
+        {
          AddLive(StringSubstr(line, 2));
+         asked++;
+        }
+      else if(StringSubstr(line, 0, 2) == "H|")
+         Request(line);
       nl = StringFind(g_in, "\n");
+     }
+   if(asked > 1)
+      Log(IntegerToString(asked) + " pedidos do app recebidos (" + IntegerToString(ArraySize(g_syms)) + " ativos)");
+  }
+
+int SymIndex(const string s)
+  {
+   for(int i = 0; i < ArraySize(g_syms); i++)
+      if(g_syms[i] == s)
+         return i;
+   return -1;
+  }
+
+/** "H|SYMBOL|TF": a chart in the app opened this series. */
+void Request(const string line)
+  {
+   string f[];
+   if(StringSplit(line, '|', f) < 3)
+      return;
+   int i = SymIndex(f[1]);
+   if(i < 0)
+     {
+      AddLive(f[1]);
+      i = SymIndex(f[1]);
+      if(i < 0)
+         return;
+     }
+   int tf = -1;
+   for(int t = 0; t < TF_COUNT; t++)
+      if(TF_NAMES[t] == f[2])
+         tf = t;
+   if(tf < 0)
+      return;
+   for(int q = 0; q < ArraySize(g_reqSym); q++)
+      if(g_reqSym[q] == i && g_reqTf[q] == tf)
+         return;
+   int k = ArraySize(g_reqSym);
+   ArrayResize(g_reqSym, k + 1);
+   ArrayResize(g_reqTf, k + 1);
+   ArrayResize(g_reqTry, k + 1);
+   ArrayResize(g_reqAt, k + 1);
+   g_reqSym[k] = i;
+   g_reqTf[k] = tf;
+   g_reqTry[k] = 0;
+   g_reqAt[k] = 0;
+  }
+
+void DropRequest(const int q)
+  {
+   int last = ArraySize(g_reqSym) - 1;
+   g_reqSym[q] = g_reqSym[last];
+   g_reqTf[q] = g_reqTf[last];
+   g_reqTry[q] = g_reqTry[last];
+   g_reqAt[q] = g_reqAt[last];
+   ArrayResize(g_reqSym, last);
+   ArrayResize(g_reqTf, last);
+   ArrayResize(g_reqTry, last);
+   ArrayResize(g_reqAt, last);
+  }
+
+/** Series asked by the app's charts, one at a time (the MT5 may still be loading them). */
+void RequestStep()
+  {
+   ulong start = GetTickCount64();
+   for(int q = 0; q < ArraySize(g_reqSym) && GetTickCount64() - start < 25; )
+     {
+      if(GetTickCount64() < g_reqAt[q])
+        {
+         q++;
+         continue;
+        }
+      int i = g_reqSym[q];
+      int tf = g_reqTf[q];
+      if(Bars(g_syms[i], TFS[tf]) <= 0 && g_reqTry[q] < 40)
+        {
+         g_reqTry[q]++;
+         g_reqAt[q] = GetTickCount64() + 500;
+         q++;
+         continue;
+        }
+      BarLines(i, tf, InpHistoryBars);
+      DropRequest(q);
+      if(!Flush())
+         return;
      }
   }
 
@@ -327,12 +423,24 @@ void BarLines(const int sym, const int tf, const int count)
    MqlRates r[];
    int n = CopyRates(g_syms[sym], TFS[tf], 0, count, r);
    int d = g_digits[sym];
+   // Small pieces: MQL5 string += gets slow on big strings (a 2,000-candle
+   // block took seconds); sent every 200 lines instead
+   string part = "";
    for(int k = 0; k < n; k++)
-      g_out += "B|" + g_syms[sym] + "|" + TF_NAMES[tf] + "|" + IntegerToString((long)r[k].time) + "|" +
-               DoubleToString(r[k].open, d) + "|" + DoubleToString(r[k].high, d) + "|" +
-               DoubleToString(r[k].low, d) + "|" + DoubleToString(r[k].close, d) + "|" +
-               IntegerToString(r[k].tick_volume) + "|" + IntegerToString(r[k].real_volume) + "|" +
-               IntegerToString(r[k].spread) + "\n";
+     {
+      part += "B|" + g_syms[sym] + "|" + TF_NAMES[tf] + "|" + IntegerToString((long)r[k].time) + "|" +
+              DoubleToString(r[k].open, d) + "|" + DoubleToString(r[k].high, d) + "|" +
+              DoubleToString(r[k].low, d) + "|" + DoubleToString(r[k].close, d) + "|" +
+              IntegerToString(r[k].tick_volume) + "|" + IntegerToString(r[k].real_volume) + "|" +
+              IntegerToString(r[k].spread) + "\n";
+      if((k + 1) % 200 == 0 || k == n - 1)
+        {
+         g_out += part;
+         part = "";
+         if(n > 200 && !Flush())
+            return;
+        }
+     }
   }
 
 /** Envio inicial das velas, em pedaços de até ~25 ms por ciclo (os ticks vêm primeiro). */
@@ -377,7 +485,8 @@ void Poll()
       g_lastAsk[i] = t.ask;
       int d = g_digits[i];
       double vol = t.volume_real > 0 ? t.volume_real : (double)t.volume;
-      g_out += "T|" + g_syms[i] + "|" + IntegerToString(t.time_msc) + "|" + DoubleToString(t.bid, d) + "|" +
+      if(InpSendTicks)
+         g_out += "T|" + g_syms[i] + "|" + IntegerToString(t.time_msc) + "|" + DoubleToString(t.bid, d) + "|" +
                DoubleToString(t.ask, d) + "|" + DoubleToString(t.last, d) + "|" +
                DoubleToString(vol, 2) + "|" + IntegerToString(t.flags) + "\n";
       // Nova M1: confirma a vela que fechou e a nova, em todos os tempos gráficos
@@ -404,7 +513,8 @@ void Poll()
       DailyStep();
       g_d1Check = now;
      }
-   // What the app is waiting for first, then the start-up history
+   // What the app's charts are waiting for
+   RequestStep();
    HistoryStep();
    if(!g_snapDone)
       SnapshotStep();
@@ -414,7 +524,7 @@ int OnInit()
   {
    BuildSymbols();
    EventSetMillisecondTimer(MathMax(1, InpTimerMs));
-   Log(StringFormat("v1.12 | %d ativos | a cada %d ms | relay %s:%d", ArraySize(g_syms), InpTimerMs, InpHost, InpPort));
+   Log(StringFormat("v1.30 | %d ativos | a cada %d ms | relay %s:%d", ArraySize(g_syms), InpTimerMs, InpHost, InpPort));
    Poll();
    return INIT_SUCCEEDED;
   }
