@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import type { PineOutput } from "@/lib/markets/pine";
 import useMeasure from "react-use-measure";
 import {
   CandlestickChart,
@@ -12,6 +13,7 @@ import {
   useChart,
   useLastCandle,
 } from "./charts";
+import { type ChartView, PineLegend, PineOverlay, PinePane } from "./charts/pine-layer";
 import type { Candle, ChartSettings } from "./engine/ChartEngine";
 import { DrawingLayer, type DrawingLayerProps } from "./tv/drawing-layer";
 import { formatTooltipDate, tzShortLabel } from "./lib/timezone";
@@ -27,6 +29,8 @@ interface SVGChartProps {
   followLast?: boolean;
   /** Called when the view reaches the oldest candle (load more history). */
   onReachStart?: () => void;
+  /** Pine Script® indicators on the chart */
+  pine?: PineOutput[];
 }
 
 /** Phones: one line of OHLC at the top instead of the floating tooltip. */
@@ -54,8 +58,11 @@ function OhlcLegend({ precision }: { precision: number }) {
   );
 }
 
-export function SVGChart({ data, settings, drawingProps, goToDate, followLast, onReachStart }: SVGChartProps) {
+export function SVGChart({ data, settings, drawingProps, goToDate, followLast, onReachStart, pine = [] }: SVGChartProps) {
   const [ref, bounds] = useMeasure();
+  const [view, setView] = useState<ChartView | null>(null);
+  const panes = pine.filter((o) => o.result && !o.result.overlay);
+  const paneH = bounds.height > 0 ? Math.max(70, Math.min(130, bounds.height * 0.2)) : 110;
   // Convert MT5 Candle[] to OHLCDataPoint[]
   const ohlcData = useMemo(() =>
     data.map(c => ({
@@ -91,9 +98,10 @@ export function SVGChart({ data, settings, drawingProps, goToDate, followLast, o
   return (
     <div
       ref={ref}
-      className="w-full h-full select-none"
+      className="w-full h-full select-none flex flex-col"
       style={{ background: settings.background }}
     >
+      <div className="relative min-h-0 flex-1">
       <CandlestickChart
         data={ohlcData}
         animationDuration={0}
@@ -102,6 +110,7 @@ export function SVGChart({ data, settings, drawingProps, goToDate, followLast, o
         goToDate={goToDate}
         followLast={followLast}
         onReachStart={onReachStart}
+        onView={setView}
       >
         {settings.gridEnabled ? (
           <Grid stroke={settings.gridColor} strokeOpacity={0.3} vertical horizontal />
@@ -123,7 +132,13 @@ export function SVGChart({ data, settings, drawingProps, goToDate, followLast, o
           textColor="#000000"
         />
 
+        <PineOverlay outputs={pine} />
+
         <Crosshair />
+
+        <g transform="translate(0, 40)">
+          <PineLegend outputs={pine} precision={precision} />
+        </g>
 
         {compact ? (
           <OhlcLegend precision={precision} />
@@ -162,6 +177,18 @@ export function SVGChart({ data, settings, drawingProps, goToDate, followLast, o
           formatValue={(v) => v.toFixed(precision)}
         />
       </CandlestickChart>
+      </div>
+      {panes.map((o) => (
+        <PinePane
+          height={paneH}
+          key={o.script.id}
+          left={compact ? 4 : 10}
+          output={o}
+          right={right}
+          view={view}
+          width={bounds.width}
+        />
+      ))}
     </div>
   );
 }

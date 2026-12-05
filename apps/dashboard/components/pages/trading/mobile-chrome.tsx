@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { FloatingButton } from "@/components/dashboard/floating-button";
 import { Icon, type IconName } from "@/lib/icons";
 import { tfDisplay, tfOptions, useTrading } from "@/lib/markets/trading";
@@ -307,7 +308,7 @@ function AnalysisHub({
       setDrag(0);
     },
   };
-  return (
+  return createPortal(
     <>
       <button
         aria-label="Fechar menu"
@@ -395,7 +396,8 @@ function AnalysisHub({
           ))}
         </div>
       </div>
-    </>
+    </>,
+    document.body
   );
 }
 

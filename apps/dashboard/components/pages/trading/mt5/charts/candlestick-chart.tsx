@@ -37,6 +37,8 @@ export interface CandlestickChartProps {
   followLast?: boolean;
   /** Called when the view reaches the oldest candle (load more history). */
   onReachStart?: () => void;
+  /** Visible window, for panes drawn under the chart (Pine indicators). */
+  onView?: (view: { start: number; count: number }) => void;
   children: ReactNode;
 }
 
@@ -56,6 +58,7 @@ function ChartInner({
   goToDate,
   followLast,
   onReachStart,
+  onView,
   children,
   containerRef,
 }: any) {
@@ -163,6 +166,13 @@ function ChartInner({
     const [start, end] = viewRange;
     return fullData.slice(Math.max(0, Math.floor(start)), Math.min(fullData.length, Math.ceil(end) + 1));
   }, [fullData, viewRange]);
+
+  const viewRef = useRef(onView);
+  viewRef.current = onView;
+  const visibleStart = Math.max(0, Math.floor(viewRange[0]));
+  useEffect(() => {
+    viewRef.current?.({ start: visibleStart, count: data.length });
+  }, [visibleStart, data.length]);
 
   // X Scale: index-based for perfect spacing
   const xScale = useMemo(() => {
@@ -462,6 +472,7 @@ export function CandlestickChart({
   goToDate,
   followLast,
   onReachStart,
+  onView,
   children,
 }: CandlestickChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -488,6 +499,7 @@ export function CandlestickChart({
             goToDate={goToDate}
             followLast={followLast}
             onReachStart={onReachStart}
+            onView={onView}
             containerRef={containerRef}
           >
             {children}

@@ -22,6 +22,7 @@ import {
   mergeEaQuotes,
   useEaQuotes,
 } from "@/lib/markets/mt5-quotes";
+import { usePineOutputs } from "@/lib/markets/pine";
 import {
   autoDigits,
   type FeedSource,
@@ -64,6 +65,7 @@ import { GoToDateDialog } from "./mt5/tv/go-to-date-dialog";
 import { ReplayControls } from "./mt5/tv/replay-controls";
 import { useReplay } from "./mt5/tv/use-replay";
 import { TradePanel } from "./order/trade-panel";
+import { IndicatorsSheet, PineEditor } from "./pine/pine-editor";
 import { SymbolIcon } from "./symbol-icon";
 import { SymbolOverview } from "./symbol-overview";
 import { ToolRail, toolLabel } from "./trading-tools";
@@ -526,6 +528,12 @@ function TradingScreen({
   const [overview, setOverview] = useState<string | null>(null);
   const [rail, setRail] = useState(false);
   const [drawSettings, setDrawSettings] = useState(false);
+  const [indicators, setIndicators] = useState(false);
+  const [pineEdit, setPineEdit] = useState<{ id: string | null } | null>(null);
+  const openPine = (id: string | null) => {
+    setIndicators(false);
+    setPineEdit({ id });
+  };
   const [goTo, setGoTo] = useState<Date | null>(null);
   const candles = feed.candles ?? [];
   const replay = useReplay({ fullData: candles, activeTF: tf });
@@ -621,12 +629,14 @@ function TradingScreen({
             onCycle={nav.cycle}
             onExplore={() => setView("explore")}
             onGuard={() => setView("guard")}
+            onIndicators={() => setIndicators(true)}
             onJournal={(tab) => {
               setJournalTab(tab);
               setView("journal");
             }}
             onOverview={() => setOverview(symbol)}
             onPanel={setPanel}
+            onPine={() => openPine(null)}
             onReplay={toggleReplay}
             onTrade={() => setView("trade")}
             price={price}
@@ -662,6 +672,8 @@ function TradingScreen({
               symbol,
               onDraw: () => setRail(true),
               onReplay: toggleReplay,
+              onIndicators: () => setIndicators(true),
+              onPine: () => openPine(null),
               onJournal: (tab) => {
                 setJournalTab(tab);
                 setView("journal");
@@ -727,6 +739,17 @@ function TradingScreen({
         open={panel === "settings"}
         settings={settings}
       />
+      <IndicatorsSheet
+        onClose={() => setIndicators(false)}
+        onEdit={openPine}
+        open={indicators}
+      />
+      <PineEditor
+        candles={candles}
+        onClose={() => setPineEdit(null)}
+        open={pineEdit !== null}
+        startWith={pineEdit?.id ?? null}
+      />
       <GoToDateDialog
         onClose={() => setPanel(null)}
         onGoTo={(d) => {
@@ -762,7 +785,11 @@ function TopBar({
   onTrade,
   onGuard,
   onJournal,
+  onIndicators,
+  onPine,
 }: {
+  onIndicators: () => void;
+  onPine: () => void;
   onJournal: (tab: JournalTab) => void;
   onExplore: () => void;
   onTrade: () => void;
@@ -834,6 +861,12 @@ function TopBar({
       </div>
       <div className="hidden items-center px-2 md:flex md:flex-1">
         <div className="ml-auto hidden items-center gap-0.5 md:flex">
+          <BarButton
+            icon="IconLineChart2"
+            label="Indicadores"
+            onClick={onIndicators}
+          />
+          <BarButton icon="IconCode" label="Pine Editor" onClick={onPine} />
           <BarButton
             icon="IconChart1"
             label="Visão geral do ativo"
@@ -929,6 +962,8 @@ function moreActions({
   onJournal,
   onDraw,
   onReplay,
+  onIndicators,
+  onPine,
 }: {
   setPanel: (p: Panel) => void;
   setOverview: (s: string) => void;
@@ -937,6 +972,8 @@ function moreActions({
   onJournal: (tab: JournalTab) => void;
   onDraw: () => void;
   onReplay: () => void;
+  onIndicators: () => void;
+  onPine: () => void;
 }): MoreSection[] {
   const soon = (label: string, icon: MoreAction["icon"]): MoreAction => ({
     label,
@@ -982,7 +1019,7 @@ function moreActions({
       title: "Ferramentas",
       cols: 2,
       items: [
-        soon("Indicadores", "indicators"),
+        { label: "Indicadores", icon: "indicators", onClick: onIndicators },
         soon("Comparar", "compare"),
         soon("Alertas", "alerts"),
         { label: "Replay de barras", icon: "replay", onClick: onReplay },
@@ -991,7 +1028,11 @@ function moreActions({
     {
       cols: 3,
       items: [
-        soon("Modelos de indicadores", "templates"),
+        {
+          label: "Modelos de indicadores",
+          icon: "templates",
+          onClick: onIndicators,
+        },
         soon("Tipo de gráfico", "chartType"),
         soon("Árvore de objetos", "objectTree"),
       ],
@@ -1058,7 +1099,10 @@ function moreActions({
     {
       title: "Mais",
       cols: 2,
-      items: [soon("Pine Editor", "pine"), soon("Atalho de voz", "voice")],
+      items: [
+        { label: "Pine Editor", icon: "pine", onClick: onPine },
+        soon("Atalho de voz", "voice"),
+      ],
     },
     {
       cols: 1,
@@ -1100,6 +1144,7 @@ function ChartViewport({
 }) {
   const { tool, selectedId } = draw;
   const chartData = replay.active ? replay.replayData : candles;
+  const pine = usePineOutputs(chartData);
   return (
     <div
       className={cn(
@@ -1122,6 +1167,7 @@ function ChartViewport({
           goToDate={replay.active ? undefined : goTo}
           key={`${symbol}-${tf}`}
           onReachStart={replay.active ? undefined : feed.loadOlder}
+          pine={pine}
           settings={{ ...settings, precision: digits }}
         />
       ) : null}
