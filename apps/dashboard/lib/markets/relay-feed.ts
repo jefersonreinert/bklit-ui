@@ -8,6 +8,7 @@ import {
   type AlignOptions,
   createAggregator,
 } from "./aggregate";
+import { useBrokerCatalog } from "./broker-catalog";
 import { matchFeedSymbol, rowCandle, rowTick } from "./mt5-candles";
 import { siteUrl } from "./site-url";
 import { parseTimeframe, sourceFor } from "./timeframe";
@@ -262,16 +263,29 @@ export function useRelayCandles(
   enabled = true
 ): RelayCandles {
   const list = useRelayList();
+  const catalog = useBrokerCatalog();
+  // Live symbols first, then any symbol of the broker (the relay asks the
+  // EA to start sending it)
   const symbol = useMemo(() => {
     if (!(list && enabled)) {
       return null;
     }
-    return matchFeedSymbol(
-      label,
-      list.symbols.map((s) => s.s)
+    const live = list.symbols.map((s) => s.s);
+    if (live.includes(label)) {
+      return label;
+    }
+    if (catalog?.bySymbol.has(label)) {
+      return label;
+    }
+    return (
+      matchFeedSymbol(label, live) ??
+      (catalog ? matchFeedSymbol(label, [...catalog.bySymbol.keys()]) : null)
     );
-  }, [list, label, enabled]);
+  }, [list, catalog, label, enabled]);
   const info = list?.symbols.find((s) => s.s === symbol);
+  const catalogDigits = symbol
+    ? catalog?.bySymbol.get(symbol)?.digits
+    : undefined;
   const offsetSec = list?.offset ?? 0;
   const tf = useMemo(() => parseTimeframe(tfId), [tfId]);
   const src = tf ? sourceFor(tf) : null;
@@ -314,9 +328,22 @@ export function useRelayCandles(
       publish();
     };
     const ticks: OhlcTick[] = [];
+    // A symbol the EA was just asked for: its history takes a few seconds
+    let retries = 0;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    const askAgain = () => {
+      if (retries++ < 30) {
+        retry = setTimeout(() => {
+          relay().send({ op: "sub", s: symbol, tf: key, limit: 2000 });
+        }, 2000);
+      }
+    };
     const unsub = relay().subscribe(symbol, key, (m: Msg) => {
       if (m.e === "bars") {
         rows.current = sortRows((m.bars as Row[]).map(rowCandle));
+        if (rows.current.length === 0) {
+          askAgain();
+        }
         rebuild();
       } else if (m.e === "k" && agg) {
         const c = rowCandle(m.k as Row);
@@ -333,6 +360,9 @@ export function useRelayCandles(
           rebuild();
         }
       } else if (m.e === "ticks") {
+        if ((m.ticks as Row[]).length === 0) {
+          askAgain();
+        }
         ticks.length = 0;
         ticks.push(...(m.ticks as Row[]).map(rowTick));
         agg = createAggregator(tf, align, "bid", { ticks });
@@ -348,6 +378,9 @@ export function useRelayCandles(
     });
     return () => {
       unsub();
+      if (retry) {
+        clearTimeout(retry);
+      }
       if (frame.current !== null) {
         cancelAnimationFrame(frame.current);
         frame.current = null;
@@ -370,10 +403,13 @@ export function useRelayCandles(
   }, [symbol, key]);
 
   return {
-    available: list === undefined && enabled ? undefined : !!symbol,
+    available:
+      (list === undefined || catalog === undefined) && enabled
+        ? undefined
+        : !!symbol,
     symbol,
     candles,
-    digits: info?.d,
+    digits: info?.d ?? catalogDigits,
     online,
     loadOlder,
   };
