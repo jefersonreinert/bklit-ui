@@ -47,6 +47,7 @@ import type * as ops from "../ops.js";
 import type * as orders from "../orders.js";
 import type * as payroll from "../payroll.js";
 import type * as pos from "../pos.js";
+import type * as pinescripts from "../pinescripts.js";
 import type * as posapi from "../posapi.js";
 import type * as recipes from "../recipes.js";
 import type * as reservations from "../reservations.js";
@@ -110,6 +111,7 @@ declare const fullApi: ApiFromModules<{
   orders: typeof orders;
   payroll: typeof payroll;
   pos: typeof pos;
+  pinescripts: typeof pinescripts;
   posapi: typeof posapi;
   recipes: typeof recipes;
   reservations: typeof reservations;

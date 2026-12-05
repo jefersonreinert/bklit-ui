@@ -19,8 +19,10 @@ import {
   usePineScripts,
 } from "@/lib/markets/pine";
 import { cn } from "@/lib/utils";
+import { HubIcon } from "../hub-icons";
 import type { Candle } from "../mt5/engine/ChartEngine";
 import { PineCode } from "./pine-code";
+import { PineInputsDialog } from "./pine-inputs";
 
 /**
  * Pine Editor (TradingView style): write, compile and save Pine Script®
@@ -383,6 +385,7 @@ export function IndicatorsSheet({
 }) {
   const scripts = usePineScripts();
   const [tab, setTab] = useState<"mine" | "builtin">("builtin");
+  const [settingsFor, setSettingsFor] = useState<string | null>(null);
   if (!open) {
     return null;
   }
@@ -429,6 +432,14 @@ export function IndicatorsSheet({
                     key={s.id}
                   >
                     <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                    <button
+                      aria-label={`Configurações de ${s.name}`}
+                      className="flex size-8 items-center justify-center rounded-lg active:bg-muted"
+                      onClick={() => setSettingsFor(s.id)}
+                      type="button"
+                    >
+                      <HubIcon className="size-4" name="settings" />
+                    </button>
                     <button
                       aria-label={`Editar ${s.name}`}
                       className="flex size-8 items-center justify-center rounded-lg active:bg-muted"
@@ -501,6 +512,14 @@ export function IndicatorsSheet({
                   >
                     <span className="min-w-0 flex-1 truncate">{s.name}</span>
                     <button
+                      aria-label={`Configurações de ${s.name}`}
+                      className="flex size-8 items-center justify-center rounded-lg active:bg-muted"
+                      onClick={() => setSettingsFor(s.id)}
+                      type="button"
+                    >
+                      <HubIcon className="size-4" name="settings" />
+                    </button>
+                    <button
                       aria-label={`Editar ${s.name}`}
                       className="flex size-8 items-center justify-center rounded-lg active:bg-muted"
                       onClick={() => onEdit(s.id)}
@@ -536,6 +555,10 @@ export function IndicatorsSheet({
           </button>
         </div>
       </div>
+      <PineInputsDialog
+        onClose={() => setSettingsFor(null)}
+        script={scripts.find((s) => s.id === settingsFor) ?? null}
+      />
     </>,
     document.body
   );

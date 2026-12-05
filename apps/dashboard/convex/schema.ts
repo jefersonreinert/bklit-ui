@@ -2318,6 +2318,21 @@ export default defineSchema({
     bytes: v.number(),
     updatedAt: v.number(),
   }).index("by_key", ["key"]),
+  /**
+   * Pine Script® indicators of the trading chart, synced between devices
+   * (client id `sid`; deleted ones stay as tombstones so every device
+   * drops them).
+   */
+  pineScripts: defineTable({
+    sid: v.string(),
+    name: v.string(),
+    source: v.string(),
+    onChart: v.boolean(),
+    /** JSON { inputTitle: value }: the user's input values */
+    inputs: v.optional(v.string()),
+    deleted: v.optional(v.boolean()),
+    updatedAt: v.number(),
+  }).index("by_sid", ["sid"]),
   /** The keys with a logo, space separated (one document). */
   symbolLogoKeys: defineTable({
     keys: v.string(),
