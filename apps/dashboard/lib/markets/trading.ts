@@ -57,6 +57,17 @@ export interface TradingData {
   palette?: number;
   /** Crypto was taken out of the watchlist once (see withoutCrypto). */
   cryptoRemoved?: boolean;
+  /** Pine Script indicators written or added by the user (see pine.ts). */
+  pine?: PineScript[];
+}
+
+export interface PineScript {
+  id: string;
+  name: string;
+  source: string;
+  /** Drawn on the chart */
+  onChart: boolean;
+  updatedAt: number;
 }
 
 export type Timeframe =
