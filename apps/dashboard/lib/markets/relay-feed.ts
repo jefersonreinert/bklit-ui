@@ -1,0 +1,380 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Row } from "../metatrader/ohlc-archive";
+import type { OhlcCandle, OhlcTick } from "../metatrader/ohlc-feed";
+import {
+  type Aggregator,
+  type AlignOptions,
+  createAggregator,
+} from "./aggregate";
+import { matchFeedSymbol, rowCandle, rowTick } from "./mt5-candles";
+import { siteUrl } from "./site-url";
+import { parseTimeframe, sourceFor } from "./timeframe";
+
+/**
+ * Live MT5 prices straight from the relay on the server (services/mt5-relay):
+ * the CasaBrasaFastFeed EA streams every tick there, the browser gets them
+ * over one WebSocket — no database in between, so it is real time and costs
+ * nothing per tick. Any timeframe: the MT5 ones directly, custom minutes /
+ * hours / days built from them, seconds and tick charts from the ticks.
+ */
+
+const base = () => `${siteUrl()}/mt5`;
+const wsUrl = () => `${base().replace(/^http/, "ws")}/ws`;
+
+export interface RelaySymbol {
+  s: string;
+  /** digits */
+  d: number;
+  /** last tick time (ms) */
+  m: number;
+  b: number;
+  a: number;
+  n?: string;
+  path?: string;
+}
+
+interface RelayList {
+  /** broker clock − UTC (s) */
+  offset: number;
+  symbols: RelaySymbol[];
+}
+
+/* ------------------------------ Symbol list ------------------------------- */
+
+const LIST_TTL = 60_000;
+let listCache: { at: number; list: RelayList | null } | null = null;
+let listLoading: Promise<RelayList | null> | null = null;
+
+async function fetchList(): Promise<RelayList | null> {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const res = await fetch(`${base()}/symbols`, { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!res.ok) {
+      return null;
+    }
+    const data = (await res.json()) as {
+      offset?: number;
+      quotes?: (RelaySymbol | null)[];
+    };
+    return {
+      offset: data.offset ?? 0,
+      symbols: (data.quotes ?? []).filter((q): q is RelaySymbol => !!q?.s),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function loadList(): Promise<RelayList | null> {
+  if (listCache && Date.now() - listCache.at < LIST_TTL) {
+    return Promise.resolve(listCache.list);
+  }
+  listLoading ??= fetchList().then((list) => {
+    listCache = { at: Date.now(), list };
+    listLoading = null;
+    return list;
+  });
+  return listLoading;
+}
+
+/** Symbols the relay streams now (null: relay unreachable; undefined: loading). */
+export function useRelayList(): RelayList | null | undefined {
+  const [list, setList] = useState<RelayList | null | undefined>(
+    listCache?.list ?? undefined
+  );
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      loadList().then((l) => {
+        if (alive) {
+          setList(l);
+        }
+      });
+    load();
+    const id = setInterval(load, LIST_TTL);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, []);
+  return list;
+}
+
+/* --------------------------------- Socket --------------------------------- */
+
+// biome-ignore lint/suspicious/noExplicitAny: relay messages are plain JSON
+type Msg = any;
+type Listener = (m: Msg) => void;
+
+interface Sub {
+  msg: { op: "sub"; s: string; tf: string; limit: number };
+  listeners: Set<Listener>;
+}
+
+/** One WebSocket for the whole app, reconnecting and re-subscribing. */
+class RelaySocket {
+  private ws: WebSocket | null = null;
+  private subs = new Map<string, Sub>();
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  private idle: ReturnType<typeof setTimeout> | null = null;
+  offsetSec = 0;
+  online = false;
+  private statusListeners = new Set<() => void>();
+
+  onStatus(fn: () => void) {
+    this.statusListeners.add(fn);
+    return () => {
+      this.statusListeners.delete(fn);
+    };
+  }
+
+  private status(online: boolean) {
+    this.online = online;
+    for (const fn of this.statusListeners) {
+      fn();
+    }
+  }
+
+  private connect() {
+    if (this.ws || typeof WebSocket === "undefined") {
+      return;
+    }
+    const ws = new WebSocket(wsUrl());
+    this.ws = ws;
+    ws.onopen = () => {
+      for (const sub of this.subs.values()) {
+        ws.send(JSON.stringify(sub.msg));
+      }
+    };
+    ws.onmessage = (e) => {
+      let m: Msg;
+      try {
+        m = JSON.parse(String(e.data));
+      } catch {
+        return;
+      }
+      if (m.e === "hello") {
+        this.offsetSec = Number(m.offset) || 0;
+        this.status(true);
+        return;
+      }
+      const tf = m.e === "t" || m.e === "ticks" ? "ticks" : m.tf;
+      const sub = this.subs.get(`${m.s}|${tf}`);
+      if (sub) {
+        for (const fn of sub.listeners) {
+          fn(m);
+        }
+      }
+    };
+    ws.onclose = () => {
+      this.ws = null;
+      this.status(false);
+      if (this.subs.size > 0) {
+        this.retry = setTimeout(() => {
+          this.retry = null;
+          this.connect();
+        }, 2000);
+      }
+    };
+    ws.onerror = () => ws.close();
+  }
+
+  send(msg: object) {
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(msg));
+    }
+  }
+
+  subscribe(s: string, tf: string, fn: Listener, limit = 2000) {
+    const key = `${s}|${tf}`;
+    let sub = this.subs.get(key);
+    if (!sub) {
+      sub = { msg: { op: "sub", s, tf, limit }, listeners: new Set() };
+      this.subs.set(key, sub);
+    }
+    sub.listeners.add(fn);
+    if (this.idle) {
+      clearTimeout(this.idle);
+      this.idle = null;
+    }
+    // Every subscriber gets the history: ask again for the newcomer
+    this.send(sub.msg);
+    this.connect();
+    return () => {
+      const cur = this.subs.get(key);
+      cur?.listeners.delete(fn);
+      if (cur && cur.listeners.size === 0) {
+        this.subs.delete(key);
+        this.send({ op: "unsub", s, tf });
+      }
+      if (this.subs.size === 0) {
+        // Close after a while without charts (tab switches keep it)
+        this.idle = setTimeout(() => {
+          if (this.retry) {
+            clearTimeout(this.retry);
+            this.retry = null;
+          }
+          this.ws?.close();
+          this.ws = null;
+        }, 30_000);
+      }
+    };
+  }
+}
+
+let socket: RelaySocket | null = null;
+const relay = () => {
+  socket ??= new RelaySocket();
+  return socket;
+};
+
+/* --------------------------------- Candles -------------------------------- */
+
+export interface RelayCandles {
+  /** Undefined while asking the relay; false: it doesn't stream this symbol */
+  available: boolean | undefined;
+  symbol: string | null;
+  candles: OhlcCandle[] | null;
+  digits?: number;
+  online: boolean;
+  loadOlder: () => void;
+}
+
+const sortRows = (rows: OhlcCandle[]) => rows.sort((a, b) => a.time - b.time);
+
+/** Source candles upserted by time. */
+function upsert(rows: OhlcCandle[], add: OhlcCandle[]) {
+  const map = new Map(rows.map((r) => [r.time, r]));
+  for (const r of add) {
+    map.set(r.time, r);
+  }
+  return sortRows([...map.values()]);
+}
+
+export function useRelayCandles(
+  label: string,
+  tfId: string,
+  alignUtc = false,
+  enabled = true
+): RelayCandles {
+  const list = useRelayList();
+  const symbol = useMemo(() => {
+    if (!(list && enabled)) {
+      return null;
+    }
+    return matchFeedSymbol(
+      label,
+      list.symbols.map((s) => s.s)
+    );
+  }, [list, label, enabled]);
+  const info = list?.symbols.find((s) => s.s === symbol);
+  const offsetSec = list?.offset ?? 0;
+  const tf = useMemo(() => parseTimeframe(tfId), [tfId]);
+  const src = tf ? sourceFor(tf) : null;
+  const key = src ? (src.kind === "bars" ? src.tf : "ticks") : null;
+
+  const [candles, setCandles] = useState<OhlcCandle[] | null>(null);
+  const [online, setOnline] = useState(() => relay().online);
+  const rows = useRef<OhlcCandle[]>([]);
+  const more = useRef(true);
+  const frame = useRef<number | null>(null);
+
+  useEffect(() => relay().onStatus(() => setOnline(relay().online)), []);
+
+  useEffect(() => {
+    setCandles(null);
+    rows.current = [];
+    more.current = true;
+    if (!(symbol && tf && key)) {
+      return;
+    }
+    const off = offsetSec * 1000;
+    const align: AlignOptions = {
+      offsetMs: alignUtc ? 0 : off,
+      brokerOffsetMs: off,
+    };
+    let agg: Aggregator | null = null;
+    const publish = () => {
+      if (frame.current !== null) {
+        return;
+      }
+      frame.current = requestAnimationFrame(() => {
+        frame.current = null;
+        if (agg) {
+          setCandles([...agg.candles]);
+        }
+      });
+    };
+    const rebuild = () => {
+      agg = createAggregator(tf, align, "bid", { candles: rows.current });
+      publish();
+    };
+    const ticks: OhlcTick[] = [];
+    const unsub = relay().subscribe(symbol, key, (m: Msg) => {
+      if (m.e === "bars") {
+        rows.current = sortRows((m.bars as Row[]).map(rowCandle));
+        rebuild();
+      } else if (m.e === "k" && agg) {
+        const c = rowCandle(m.k as Row);
+        rows.current = upsert(rows.current, [c]);
+        if (!agg.addCandles([c])) {
+          rebuild();
+        }
+        publish();
+      } else if (m.e === "older") {
+        const older = (m.bars as Row[]).map(rowCandle);
+        more.current = older.length > 0;
+        if (older.length > 0) {
+          rows.current = upsert(rows.current, older);
+          rebuild();
+        }
+      } else if (m.e === "ticks") {
+        ticks.length = 0;
+        ticks.push(...(m.ticks as Row[]).map(rowTick));
+        agg = createAggregator(tf, align, "bid", { ticks });
+        publish();
+      } else if (m.e === "t" && agg) {
+        const t = rowTick([m.m, m.b, m.a, m.l, m.v, m.f]);
+        if (!agg.addTicks([t])) {
+          ticks.push(t);
+          agg = createAggregator(tf, align, "bid", { ticks });
+        }
+        publish();
+      }
+    });
+    return () => {
+      unsub();
+      if (frame.current !== null) {
+        cancelAnimationFrame(frame.current);
+        frame.current = null;
+      }
+    };
+  }, [symbol, tf, key, alignUtc, offsetSec]);
+
+  const loadOlder = useCallback(() => {
+    const first = rows.current[0];
+    if (!(symbol && key && key !== "ticks" && first && more.current)) {
+      return;
+    }
+    relay().send({
+      op: "older",
+      s: symbol,
+      tf: key,
+      before: first.time,
+      limit: 2000,
+    });
+  }, [symbol, key]);
+
+  return {
+    available: list === undefined && enabled ? undefined : !!symbol,
+    symbol,
+    candles,
+    digits: info?.d,
+    online,
+    loadOlder,
+  };
+}
