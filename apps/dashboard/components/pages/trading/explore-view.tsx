@@ -27,10 +27,17 @@ const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
  */
 function SparkLine({ closes }: { closes: number[] }) {
   const id = `spark-${useId().replace(/:/g, "")}`;
-  const data = useMemo(
-    () => closes.map((value, i) => ({ date: new Date(i * 60_000), value })),
-    [closes]
-  );
+  // The chart's y axis starts at 0 for positive values, which flattens a
+  // price line: plot the distance from the day's low instead, so the line
+  // fills the card (only the shape is shown, no axis).
+  const data = useMemo(() => {
+    const low = Math.min(...closes);
+    const range = Math.max(...closes) - low || 1;
+    return closes.map((c, i) => ({
+      date: new Date(i * 60_000),
+      value: c - low + range * 0.12,
+    }));
+  }, [closes]);
   if (closes.length < 2) {
     return <div className="h-16" />;
   }
