@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { brokerAsset } from "@/lib/markets/broker-asset";
 import { useLogoUrl } from "@/lib/markets/logo-index";
 import { cn } from "@/lib/utils";
 
@@ -235,7 +236,7 @@ export function pairOf(symbol: string): [string, string] | null {
 }
 
 export function SymbolIcon({
-  symbol,
+  symbol: given,
   label,
   className,
 }: {
@@ -243,6 +244,10 @@ export function SymbolIcon({
   label: string;
   className?: string;
 }) {
+  // "mt5:US2000" → "^RUT", "mt5:XAUUSD" → "GC=F", "mt5:BTCUSD" → "BTC-USD"
+  const symbol = given.startsWith("mt5:")
+    ? (brokerAsset(given).appSymbol ?? given)
+    : given;
   const dbLogo = useLogoUrl(symbol);
   const [broken, setBroken] = useState<string | null>(null);
   const box = cn("relative inline-flex size-10 shrink-0", className);

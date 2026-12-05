@@ -30,6 +30,7 @@ import {
   type WatchItem,
 } from "@/lib/markets/trading";
 import { cn } from "@/lib/utils";
+import { BrokerSections } from "./broker-sections";
 import { ExchangeSections } from "./exchange-sections";
 import { SymbolIcon } from "./symbol-icon";
 
@@ -519,6 +520,9 @@ export function Watchlist({
             <Icon className="size-5" name="IconPlusMedium" />
             Adicionar ativo
           </button>
+        )}
+        {editing ? null : (
+          <BrokerSections active={active} compact={compact} onPick={onPick} />
         )}
         {editing ? null : (
           <ExchangeSections active={active} compact={compact} onPick={onPick} />

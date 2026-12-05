@@ -21,6 +21,7 @@ import {
   SECTION_CRYPTO,
   SECTION_OTHER,
 } from "./sections";
+import { brokerAsset } from "./broker-asset";
 import { parseTimeframe, tfLabel, tfName } from "./timeframe";
 
 /**
@@ -443,7 +444,7 @@ export function moveInWatchlist(symbol: string, dir: -1 | 1) {
 /** Short ticker from a Yahoo symbol ("EURUSD=X" → "EURUSD", "BTC-USD" → "BTCUSD"). */
 export function labelOf(symbol: string) {
   if (symbol.startsWith("mt5:")) {
-    return symbol.slice(4);
+    return brokerAsset(symbol).ticker;
   }
   const known = DEFAULT_ITEMS.find((i) => i.symbol === symbol);
   if (known) {

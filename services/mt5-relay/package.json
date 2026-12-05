@@ -1,0 +1,15 @@
+{
+  "name": "casa-brasa-mt5-relay",
+  "private": true,
+  "type": "module",
+  "description": "MT5 price relay for the Casa Brasa dashboard: CasaBrasaFastFeed EA (local TCP) → WebSocket, no database in the hot path",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "8.18.3"
+  }
+}

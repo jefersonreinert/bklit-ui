@@ -138,7 +138,10 @@ export function useWebChartCandles(
   tfId: string,
   label = symbol
 ): ChartFeed {
-  const relay = useRelayCandles(label, tfId);
+  const relay = useRelayCandles(
+    symbol.startsWith("mt5:") ? symbol.slice(4) : label,
+    tfId
+  );
   const web = useWebFeed(
     symbol,
     tfId,
@@ -156,8 +159,9 @@ export function useChartCandles(
   alignUtc = false
 ): ChartFeed {
   // 1. MT5 relay (live ticks, no database); 2. EA through Convex; 3. web
-  const relay = useRelayCandles(label, tfId, alignUtc);
-  const ea = useMt5Candles(label, tfId, alignUtc);
+  const want = symbol.startsWith("mt5:") ? symbol.slice(4) : label;
+  const relay = useRelayCandles(want, tfId, alignUtc);
+  const ea = useMt5Candles(want, tfId, alignUtc);
   const fromEa = ea.available === true && relay.available === false;
   const web = useWebFeed(
     symbol,
