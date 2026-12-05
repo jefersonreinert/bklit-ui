@@ -657,7 +657,10 @@ function TradingScreen({
             more={moreActions({
               setPanel,
               setOverview,
+              setView,
               symbol,
+              onDraw: () => setRail(true),
+              onReplay: toggleReplay,
               onJournal: (tab) => {
                 setJournalTab(tab);
                 setView("journal");
@@ -920,39 +923,92 @@ function BarButton({
 function moreActions({
   setPanel,
   setOverview,
+  setView,
   symbol,
   onJournal,
+  onDraw,
+  onReplay,
 }: {
   setPanel: (p: Panel) => void;
   setOverview: (s: string) => void;
+  setView: (v: View) => void;
   symbol: string;
   onJournal: (tab: JournalTab) => void;
+  onDraw: () => void;
+  onReplay: () => void;
 }): MoreAction[] {
   return [
     {
-      label: "Conector TradingView → MT5",
-      icon: "IconArrowsRepeat",
-      onClick: () => onJournal("connector"),
+      group: "top",
+      label: "Configurações do gráfico",
+      icon: "IconSettingsGear1",
+      onClick: () => setPanel("settings"),
     },
     {
-      label: "Visão geral do ativo",
-      icon: "IconChart1",
-      onClick: () => setOverview(symbol),
-    },
-    {
+      group: "top",
       label: "Buscar ativo",
       icon: "IconMagnifyingGlass",
       onClick: () => setPanel("search"),
     },
     {
+      group: "top",
       label: "Ir para data",
       icon: "IconCalendarClock",
       onClick: () => setPanel("goto"),
     },
     {
-      label: "Configurações do gráfico",
-      icon: "IconSettingsGear1",
-      onClick: () => setPanel("settings"),
+      group: "hero",
+      label: "Operar no MT5",
+      icon: "IconCalculator",
+      onClick: () => setView("trade"),
+    },
+    {
+      group: "tools",
+      label: "Desenhar",
+      icon: "IconPencil",
+      onClick: onDraw,
+    },
+    {
+      group: "tools",
+      label: "Replay de barras",
+      icon: "IconReplay",
+      onClick: onReplay,
+    },
+    {
+      group: "tools",
+      label: "Conector TradingView → MT5",
+      icon: "IconArrowsRepeat",
+      onClick: () => onJournal("connector"),
+    },
+    {
+      group: "tools",
+      label: "Guardião de risco",
+      icon: "IconShieldCheck",
+      onClick: () => setView("guard"),
+    },
+    {
+      group: "info",
+      label: "Visão geral do ativo",
+      icon: "IconChart1",
+      onClick: () => setOverview(symbol),
+    },
+    {
+      group: "info",
+      label: "Análise técnica",
+      icon: "IconGauge",
+      onClick: () => setOverview(symbol),
+    },
+    {
+      group: "info",
+      label: "Diário de trades",
+      icon: "IconNotebook",
+      onClick: () => onJournal("summary"),
+    },
+    {
+      group: "info",
+      label: "Explorar mercados",
+      icon: "IconCompassRound",
+      onClick: () => setView("explore"),
     },
   ];
 }

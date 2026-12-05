@@ -251,38 +251,139 @@ export interface MoreAction {
   label: string;
   icon: IconName;
   onClick: () => void;
+  /** Where it sits in the sheet (TradingView "Analysis hub" layout). */
+  group?: "top" | "hero" | "tools" | "info";
 }
 
-function MoreMenu({
+const HUB_GROUPS: { id: NonNullable<MoreAction["group"]>; title?: string }[] = [
+  { id: "top" },
+  { id: "hero" },
+  { id: "tools", title: "Ferramentas" },
+  { id: "info", title: "Informações" },
+];
+
+/** Bottom sheet with every chart action as tiles (TradingView style). */
+function AnalysisHub({
   actions,
   onClose,
+  onShare,
 }: {
   actions: MoreAction[];
   onClose: () => void;
+  onShare: () => void;
 }) {
+  const [drag, setDrag] = useState(0);
+  const start = useRef<number | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const run = (a: MoreAction) => {
+    onClose();
+    a.onClick();
+  };
+  // Pull the header down to close
+  const grab = {
+    onPointerDown: (e: React.PointerEvent) => {
+      start.current = e.clientY;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (start.current !== null) {
+        setDrag(Math.max(0, e.clientY - start.current));
+      }
+    },
+    onPointerUp: () => {
+      start.current = null;
+      if (drag > 80) {
+        onClose();
+      }
+      setDrag(0);
+    },
+  };
   return (
     <>
       <button
         aria-label="Fechar menu"
-        className="fixed inset-0 z-40 cursor-default"
+        className="fade-in fixed inset-0 z-[60] animate-in cursor-default bg-black/30"
         onClick={onClose}
         type="button"
       />
-      <div className="absolute right-2 bottom-full z-50 mb-2 flex min-w-48 flex-col rounded-xl border bg-popover p-1 shadow-xl">
-        {actions.map((a) => (
-          <button
-            className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-muted"
-            key={a.label}
-            onClick={() => {
-              a.onClick();
-              onClose();
-            }}
-            type="button"
-          >
-            <Icon className="size-4" name={a.icon} />
-            {a.label}
-          </button>
-        ))}
+      <div
+        aria-label="Central de análise"
+        aria-modal="true"
+        className="slide-in-from-bottom fixed inset-x-0 bottom-0 z-[61] flex max-h-[88dvh] animate-in flex-col rounded-t-[28px] border-t bg-background shadow-2xl duration-200"
+        role="dialog"
+        style={drag ? { transform: `translateY(${drag}px)` } : undefined}
+      >
+        <div className="shrink-0 touch-none border-b px-4 pb-3" {...grab}>
+          <div className="mx-auto mt-2 mb-3 h-1.5 w-12 rounded-full bg-muted-foreground/30" />
+          <div className="flex items-center justify-between">
+            <button
+              aria-label="Compartilhar"
+              className="flex size-11 items-center justify-center rounded-full border shadow-sm active:bg-muted"
+              onClick={onShare}
+              onPointerDown={(e) => e.stopPropagation()}
+              type="button"
+            >
+              <Icon className="size-5" name="IconShareOs" />
+            </button>
+            <h2 className="font-semibold text-xl">Central de análise</h2>
+            <button
+              aria-label="Fechar"
+              className="flex size-11 items-center justify-center rounded-full border shadow-sm active:bg-muted"
+              onClick={onClose}
+              onPointerDown={(e) => e.stopPropagation()}
+              type="button"
+            >
+              <Icon className="size-5" name="IconCrossMedium" />
+            </button>
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
+          {HUB_GROUPS.map((g) => {
+            const items = actions.filter((a) => (a.group ?? "tools") === g.id);
+            if (items.length === 0) {
+              return null;
+            }
+            return (
+              <section className="mb-5" key={g.id}>
+                {g.title ? (
+                  <h3 className="mb-2 px-2 font-semibold text-muted-foreground text-sm uppercase tracking-wide">
+                    {g.title}
+                  </h3>
+                ) : null}
+                <div
+                  className={cn(
+                    "grid gap-2.5",
+                    g.id === "top" && "grid-cols-3",
+                    g.id === "hero" && "grid-cols-1",
+                    (g.id === "tools" || g.id === "info") && "grid-cols-2"
+                  )}
+                >
+                  {items.map((a) => (
+                    <button
+                      className={cn(
+                        "flex min-h-[5.5rem] flex-col items-center justify-center gap-2 rounded-2xl px-2 py-3 text-center text-sm active:scale-[0.98] active:opacity-80",
+                        g.id === "top" && "border bg-background",
+                        g.id === "hero" &&
+                          "border-2 border-primary/60 bg-primary/5 font-medium",
+                        (g.id === "tools" || g.id === "info") && "bg-muted/70"
+                      )}
+                      key={a.label}
+                      onClick={() => run(a)}
+                      type="button"
+                    >
+                      <Icon className="size-7" name={a.icon} />
+                      <span className="leading-tight">{a.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
       </div>
     </>
   );
@@ -399,7 +500,21 @@ export function ChartToolbar({
           onClick={onUndo}
         />
       </div>
-      {menu ? <MoreMenu actions={more} onClose={() => setMenu(false)} /> : null}
+      {menu ? (
+        <AnalysisHub
+          actions={more}
+          onClose={() => setMenu(false)}
+          onShare={() => {
+            const url = window.location.href;
+            const title = `${labelOf(symbol)} · ${tfDisplay(tf)}`;
+            if (navigator.share) {
+              navigator.share({ title, url }).catch(() => undefined);
+            } else {
+              navigator.clipboard?.writeText(url).catch(() => undefined);
+            }
+          }}
+        />
+      ) : null}
     </div>
   );
 }
