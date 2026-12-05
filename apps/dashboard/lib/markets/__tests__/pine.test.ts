@@ -13,7 +13,7 @@ const candles = Array.from({ length: 300 }, (_, i) => {
   const close = 100 + Math.sin(i / 8) * 5 + i * 0.02;
   return {
     time: Date.UTC(2026, 0, 1) + i * 60_000,
-    open: close - 0.3,
+    open: close + (i % 3 === 0 ? 0.3 : -0.3),
     high: close + 0.6,
     low: close - 0.8,
     close,
@@ -119,4 +119,71 @@ test("merge: deletes travel both ways", () => {
   m = mergePine([], { a: 10 }, [remote("a", 20)]);
   assert.equal(m.pine.length, 1);
   assert.deepEqual(m.deleted, {});
+});
+
+const DRAW = `//@version=6
+indicator("D", overlay=true, max_labels_count=500)
+if bar_index == last_bar_index - 20
+    label.new(bar_index, high, "Topo", color=color.red, textcolor=color.white, style=label.style_label_down, size=size.small)
+    line.new(bar_index-10, low, bar_index, high, color=color.blue, width=2, style=line.style_dashed, extend=extend.right)
+    box.new(bar_index-20, high, bar_index-5, low, border_color=color.orange, bgcolor=color.new(color.orange, 80), text="Zona")
+    l1 = line.new(bar_index-30, 90, bar_index, 90)
+    l2 = line.new(bar_index-30, 95, bar_index, 95)
+    linefill.new(l1, l2, color.new(color.green, 70))
+    polyline.new(array.from(chart.point.from_index(bar_index-5, 100), chart.point.from_index(bar_index, 98)), line_color=color.purple)
+    label.new(time, close, "T", xloc=xloc.bar_time, yloc=yloc.abovebar, style=label.style_circle)
+var t = table.new(position.bottom_left, 3, 2)
+if barstate.islast
+    table.cell(t, 0, 0, "A")
+    table.cell(t, 0, 1, "merged")
+    table.merge_cells(t, 0, 1, 2, 1)
+p1 = plot(ta.sma(close, 10), "A")
+p2 = plot(ta.sma(close, 30), "B", offset=2)
+fill(p1, p2, color.new(color.blue, 85), "F")
+plot(close, "N", color = close > open ? color.green : na)
+barcolor(close > open ? color.green : na)
+plotchar(close > open, "C", "▲", location.belowbar, color.green)
+plotcandle(open, high, low, close, "PC")
+`;
+
+test("drawings come back placed on the chart's candles", async () => {
+  const r = await runPine(DRAW, candles);
+  const at = candles.length - 1 - 20;
+  const d = r.drawings;
+  assert.equal(d.labels.length, 2);
+  assert.equal(d.labels[0]?.x, at);
+  assert.equal(d.labels[0]?.text, "Topo");
+  assert.equal(d.labels[0]?.style, "label_down");
+  // xloc.bar_time lands on the same candle
+  assert.equal(Math.round(d.labels[1]?.x ?? -1), at);
+  assert.equal(d.labels[1]?.yloc, "abovebar");
+  assert.equal(d.lines.length, 3);
+  assert.equal(d.lines[0]?.x1, at - 10);
+  assert.equal(d.lines[0]?.extend, "r");
+  assert.equal(d.boxes[0]?.text, "Zona");
+  assert.equal(d.linefills.length, 1);
+  assert.equal(d.polylines[0]?.points.length, 2);
+  const table = d.tables[0];
+  assert.equal(table?.position, "bottom_left");
+  assert.equal(table?.cells[1]?.[0]?.colSpan, 3);
+  assert.equal(table?.cells[1]?.[1], null);
+});
+
+test("fills, na colours, offset, barcolor, plotchar, plotcandle", async () => {
+  const r = await runPine(DRAW, candles);
+  assert.equal(r.fills[0]?.plot1, "A");
+  assert.equal(r.fills[0]?.plot2, "B");
+  const n = r.plots.find((p) => p.title === "N");
+  const down = candles.findIndex((c) => c.close < c.open);
+  assert.equal(n?.colors[down], "transparent");
+  const b = r.plots.find((p) => p.title === "B");
+  const a = r.plots.find((p) => p.title === "A");
+  // offset=2: B is drawn two candles later
+  const firstA = a?.values.findIndex((v) => v !== null) ?? -1;
+  const firstB = b?.values.findIndex((v) => v !== null) ?? -1;
+  assert.equal(firstB - firstA, 20 + 2);
+  assert.ok(r.barColors?.some((c) => c === "#4CAF50"));
+  const ch = r.plots.find((p) => p.style === "char");
+  assert.equal(ch?.char, "▲");
+  assert.equal(r.candles[0]?.ohlc.at(-1)?.[3], candles.at(-1)?.close);
 });
