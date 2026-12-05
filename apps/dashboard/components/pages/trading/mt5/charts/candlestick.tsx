@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { useChart } from "./chart-context";
 
 interface CandlestickProps {
@@ -18,7 +19,9 @@ export function Candlestick({
   positiveBorder = "#000000",
   negativeBorder = "#000000",
 }: CandlestickProps) {
-  const { data, xScale, yScale, bandWidth } = useChart();
+  const { data, xScale, yScale, bandWidth, innerWidth, innerHeight } = useChart();
+  // Stretched price axis: keep candles inside the plot area
+  const clipId = `candles-clip-${useId().replace(/:/g, "")}`;
 
   // Adaptive rendering based on zoom level
   // bandWidth < 1px: single line (high→low), colored by direction
@@ -28,7 +31,12 @@ export function Candlestick({
   const mode = bw < 1 ? "line" : bw < 3 ? "thin" : "full";
 
   return (
-    <g className="chart-candlesticks">
+    <g className="chart-candlesticks" clipPath={`url(#${clipId})`}>
+      <defs>
+        <clipPath id={clipId}>
+          <rect height={innerHeight} width={innerWidth} x={0} y={0} />
+        </clipPath>
+      </defs>
       {data.map((d: any, index: number) => {
         const x = xScale(index) ?? 0;
         const yOpen = yScale(d.open) ?? 0;
