@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Candle } from "@/components/pages/trading/mt5/engine/ChartEngine";
+import { type PineResult, toPineResult } from "./pine-result";
 import { type PineScript, updateTrading, useTrading } from "./trading";
 
 /**
@@ -355,33 +356,21 @@ plot(ta.atr(len), "ATR", color.red, 2)
 
 /* --------------------------------- Runtime -------------------------------- */
 
-export type PinePlotStyle =
-  | "line"
-  | "histogram"
-  | "columns"
-  | "hline"
-  | "background"
-  | "shape";
-
-export interface PinePlot {
-  key: string;
-  title: string;
-  style: PinePlotStyle;
-  color: string;
-  width: number;
-  /** One per candle (same order as the candles); null = no value */
-  values: (number | null)[];
-  /** Per-candle colour when the script changes it bar by bar */
-  colors: (string | undefined)[];
-  shape?: string;
-  location?: string;
-}
-
-export interface PineResult {
-  title: string;
-  overlay: boolean;
-  plots: PinePlot[];
-}
+export type {
+  PineBox,
+  PineCandles,
+  PineDrawings,
+  PineFill,
+  PineLabel,
+  PineLine,
+  PineLinefill,
+  PinePlot,
+  PinePlotStyle,
+  PinePolyline,
+  PineResult,
+  PineTable,
+  PineTableCell,
+} from "./pine-result";
 
 export interface PineError {
   message: string;
@@ -398,45 +387,6 @@ const loadRuntime = () => {
   runtime ??= import("pinets");
   return runtime;
 };
-
-function styleOf(raw: Record<string, unknown>): PinePlotStyle | null {
-  const s = String(raw.style ?? "line");
-  if (s === "hline") {
-    return "hline";
-  }
-  if (s === "background") {
-    return "background";
-  }
-  if (s === "shape" || s === "char" || s === "arrow") {
-    return "shape";
-  }
-  if (s.includes("histogram")) {
-    return "histogram";
-  }
-  if (s.includes("columns")) {
-    return "columns";
-  }
-  if (
-    s.startsWith("drawing") ||
-    s === "label" ||
-    s === "table" ||
-    s === "linefill" ||
-    s === "fill"
-  ) {
-    return null;
-  }
-  return "line";
-}
-
-function toNumber(v: unknown): number | null {
-  if (typeof v === "number") {
-    return Number.isFinite(v) ? v : null;
-  }
-  if (typeof v === "boolean") {
-    return v ? 1 : null;
-  }
-  return null;
-}
 
 export function pineErrorOf(e: unknown): PineError {
   const message = e instanceof Error ? e.message : String(e);
@@ -466,58 +416,16 @@ export async function runPine(
     openTime: c.time,
     closeTime: (all[i + 1]?.time ?? c.time + 60_000) - 1,
   }));
-  const index = new Map<number, number>();
-  for (const [i, b] of bars.entries()) {
-    index.set(b.openTime, from + i);
-  }
-
   // biome-ignore lint/suspicious/noExplicitAny: PineTS result is untyped
   const ctx: any = await new PineTS(bars).run(
     new Indicator(source, inputs ? { ...inputs } : undefined)
   );
-  const meta = ctx.indicator ?? {};
-  const plots: PinePlot[] = [];
-  for (const [key, plot] of Object.entries(
-    (ctx.plots ?? {}) as Record<string, Record<string, unknown>>
-  )) {
-    const options = (plot.options ?? {}) as Record<string, unknown>;
-    const style = styleOf(options);
-    if (!style) {
-      continue;
-    }
-    const values: (number | null)[] = new Array(candles.length).fill(null);
-    const colors: (string | undefined)[] = new Array(candles.length).fill(
-      undefined
-    );
-    for (const point of (plot.data ?? []) as {
-      time: number;
-      value: unknown;
-      options?: { color?: string };
-    }[]) {
-      const at = index.get(point.time);
-      if (at === undefined) {
-        continue;
-      }
-      values[at] = toNumber(point.value);
-      colors[at] = point.options?.color;
-    }
-    plots.push({
-      key,
-      title: String(plot.title ?? key),
-      style,
-      color: String(options.color ?? "#2962FF"),
-      width: Number(options.linewidth ?? 1) || 1,
-      values,
-      colors,
-      shape: options.shape ? String(options.shape) : undefined,
-      location: options.location ? String(options.location) : undefined,
-    });
-  }
-  return {
-    title: String(meta.shorttitle || meta.title || "Indicador"),
-    overlay: meta.overlay !== false,
-    plots,
-  };
+  return toPineResult(
+    ctx.plots ?? {},
+    ctx.indicator ?? {},
+    candles.map((c) => c.time),
+    from
+  );
 }
 
 export type PineInput = import("pinets").IPineInput;

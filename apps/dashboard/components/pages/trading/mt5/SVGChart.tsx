@@ -13,7 +13,14 @@ import {
   useChart,
   useLastCandle,
 } from "./charts";
-import { type ChartView, PineLegend, PineOverlay, PinePane } from "./charts/pine-layer";
+import {
+  type ChartView,
+  overlayTables,
+  PineLegend,
+  PineOverlay,
+  PinePane,
+  PineTables,
+} from "./charts/pine-layer";
 import type { Candle, ChartSettings } from "./engine/ChartEngine";
 import { DrawingLayer, type DrawingLayerProps } from "./tv/drawing-layer";
 import { formatTooltipDate, tzShortLabel } from "./lib/timezone";
@@ -62,6 +69,21 @@ export function SVGChart({ data, settings, drawingProps, goToDate, followLast, o
   const [ref, bounds] = useMeasure();
   const [view, setView] = useState<ChartView | null>(null);
   const panes = pine.filter((o) => o.result && !o.result.overlay);
+  const tables = useMemo(() => overlayTables(pine), [pine]);
+  // barcolor() of the overlay scripts (the last script wins)
+  const barColorAt = useMemo(() => {
+    const lists = pine
+      .map((o) => (o.result?.overlay ? o.result.barColors : null))
+      .filter((l): l is (string | undefined)[] => !!l);
+    if (lists.length === 0) return undefined;
+    return (i: number) => {
+      for (let n = lists.length - 1; n >= 0; n--) {
+        const c = lists[n]?.[i];
+        if (c) return c;
+      }
+      return undefined;
+    };
+  }, [pine]);
   const paneH = bounds.height > 0 ? Math.max(70, Math.min(130, bounds.height * 0.2)) : 110;
   // Convert MT5 Candle[] to OHLCDataPoint[]
   const ohlcData = useMemo(() =>
@@ -124,6 +146,7 @@ export function SVGChart({ data, settings, drawingProps, goToDate, followLast, o
           negativeWickFill={settings.wickDown}
           positiveBorder={settings.borderUp}
           negativeBorder={settings.borderDown}
+          colorAt={barColorAt}
         />
 
         <LivePriceLine
@@ -177,6 +200,10 @@ export function SVGChart({ data, settings, drawingProps, goToDate, followLast, o
           formatValue={(v) => v.toFixed(precision)}
         />
       </CandlestickChart>
+      <PineTables
+        inset={{ top: compact ? 18 : 20, right, bottom: 30, left: compact ? 4 : 10 }}
+        tables={tables}
+      />
       </div>
       {panes.map((o) => (
         <PinePane

@@ -9,6 +9,8 @@ interface CandlestickProps {
   negativeWickFill?: string;
   positiveBorder?: string;
   negativeBorder?: string;
+  /** Colour of a candle by its index in the full series (Pine barcolor) */
+  colorAt?: (index: number) => string | undefined;
 }
 
 export function Candlestick({
@@ -18,8 +20,11 @@ export function Candlestick({
   negativeWickFill = "#000000",
   positiveBorder = "#000000",
   negativeBorder = "#000000",
+  colorAt,
 }: CandlestickProps) {
-  const { data, xScale, yScale, bandWidth, innerWidth, innerHeight } = useChart();
+  const { data, xScale, yScale, bandWidth, innerWidth, innerHeight, viewStart } =
+    useChart();
+  const start = viewStart ?? 0;
   // Stretched price axis: keep candles inside the plot area
   const clipId = `candles-clip-${useId().replace(/:/g, "")}`;
 
@@ -44,6 +49,7 @@ export function Candlestick({
         const yHigh = yScale(d.high) ?? 0;
         const yLow = yScale(d.low) ?? 0;
         const isUp = d.close >= d.open;
+        const custom = colorAt?.(start + index);
 
         if (mode === "line") {
           // Ultra-zoomed-out: single vertical line, colored by direction
@@ -54,7 +60,7 @@ export function Candlestick({
               y1={yHigh}
               x2={x}
               y2={yLow}
-              stroke={isUp ? positiveFill : negativeFill}
+              stroke={custom ?? (isUp ? positiveFill : negativeFill)}
               strokeWidth={Math.max(0.5, bw)}
             />
           );
@@ -63,8 +69,8 @@ export function Candlestick({
         const bodyTop = Math.min(yOpen, yClose);
         const bodyHeight = Math.max(1, Math.abs(yClose - yOpen));
         const bodyLeft = x - bw / 2;
-        const fill = isUp ? positiveFill : negativeFill;
-        const wickColor = isUp ? positiveWickFill : negativeWickFill;
+        const fill = custom ?? (isUp ? positiveFill : negativeFill);
+        const wickColor = custom ?? (isUp ? positiveWickFill : negativeWickFill);
 
         if (mode === "thin") {
           // Medium zoom: body rect + wick, no border stroke
