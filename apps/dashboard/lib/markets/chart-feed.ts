@@ -5,6 +5,7 @@ import type { Candle } from "@/components/pages/trading/mt5/engine/ChartEngine";
 import type { OhlcCandle } from "../metatrader/ohlc-feed";
 import { aggregateCandles } from "./aggregate";
 import { type Mt5Candles, useMt5Candles } from "./mt5-candles";
+import { type RelayCandles, useRelayCandles } from "./relay-feed";
 import { type CustomTf, MINUTE, parseTimeframe } from "./timeframe";
 import {
   type FeedSource,
@@ -116,9 +117,35 @@ function useWebFeed(
   return { ...web, candles: webCandles, ea: null, loadOlder: noop };
 }
 
-/** Without the panel database (Convex): Yahoo/Binance only. */
-export function useWebChartCandles(symbol: string, tfId: string): ChartFeed {
-  return useWebFeed(symbol, tfId, true, false);
+function relayFeed(relay: RelayCandles): ChartFeed {
+  return {
+    candles: relay.candles,
+    error: null,
+    digits: relay.digits,
+    source: "mt5",
+    reload: noop,
+    ea: null,
+    loadOlder: relay.loadOlder,
+  };
+}
+
+/**
+ * Without the panel database (Convex): the MT5 relay when it streams this
+ * symbol, Yahoo/Binance otherwise.
+ */
+export function useWebChartCandles(
+  symbol: string,
+  tfId: string,
+  label = symbol
+): ChartFeed {
+  const relay = useRelayCandles(label, tfId);
+  const web = useWebFeed(
+    symbol,
+    tfId,
+    relay.available === false,
+    relay.available === undefined
+  );
+  return relay.available ? relayFeed(relay) : web;
 }
 
 /** EA first, Yahoo/Binance otherwise. Must run under a ConvexProvider. */
@@ -128,9 +155,19 @@ export function useChartCandles(
   tfId: string,
   alignUtc = false
 ): ChartFeed {
+  // 1. MT5 relay (live ticks, no database); 2. EA through Convex; 3. web
+  const relay = useRelayCandles(label, tfId, alignUtc);
   const ea = useMt5Candles(label, tfId, alignUtc);
-  const fromEa = ea.available === true;
-  const web = useWebFeed(symbol, tfId, !fromEa, ea.available === undefined);
+  const fromEa = ea.available === true && relay.available === false;
+  const web = useWebFeed(
+    symbol,
+    tfId,
+    relay.available === false && !fromEa,
+    relay.available === undefined || ea.available === undefined
+  );
+  if (relay.available) {
+    return relayFeed(relay);
+  }
   if (!fromEa) {
     return web;
   }

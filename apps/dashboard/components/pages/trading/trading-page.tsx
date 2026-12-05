@@ -456,7 +456,7 @@ function TradingWithEa() {
 
 function TradingWeb() {
   const a = useFeedArgs();
-  const feed = useWebChartCandles(a.symbol, a.tf);
+  const feed = useWebChartCandles(a.symbol, a.tf, a.label);
   return <TradingScreen feed={feed} />;
 }
 
@@ -1316,7 +1316,7 @@ function DrawHint({
 const SOURCE_LABEL: Record<FeedSource, string> = {
   binance: "Binance · tempo real",
   yahoo: "Yahoo Finance",
-  mt5: "MT5 (EA)",
+  mt5: "MT5 · tempo real",
 };
 
 function historyNote(ea: NonNullable<ChartFeed["ea"]>) {
