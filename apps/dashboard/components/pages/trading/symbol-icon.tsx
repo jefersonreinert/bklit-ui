@@ -295,9 +295,10 @@ export function SymbolIcon({
     <span
       aria-hidden="true"
       className={cn(
-        box,
-        "items-center justify-center rounded-full font-bold text-white",
-        text.length > 2 ? "text-[10px]" : "text-sm"
+        "relative inline-flex size-10 shrink-0 items-center justify-center rounded-full font-bold text-white",
+        text.length > 2 ? "text-[10px]" : "text-sm",
+        // last, so a caller can size the letters for a small icon
+        className
       )}
       style={{ background: badge?.bg ?? hashColor(symbol) }}
     >

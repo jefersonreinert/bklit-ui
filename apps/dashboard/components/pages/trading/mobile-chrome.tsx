@@ -5,6 +5,7 @@ import { FloatingButton } from "@/components/dashboard/floating-button";
 import { Icon, type IconName } from "@/lib/icons";
 import { tfDisplay, tfOptions, useTrading } from "@/lib/markets/trading";
 import { cn } from "@/lib/utils";
+import { SymbolIcon } from "./symbol-icon";
 
 /**
  * Phone chrome like TradingView's app: the tabs (Watchlist, Chart,
@@ -128,7 +129,7 @@ export function Wheel<T extends string>({
   items: T[];
   value: T;
   onChange: (v: T) => void;
-  render: (v: T) => ReactNode;
+  render: (v: T, selected: boolean) => ReactNode;
   label: string;
   className?: string;
 }) {
@@ -195,7 +196,7 @@ export function Wheel<T extends string>({
           role="option"
           type="button"
         >
-          {render(it)}
+          {render(it, it === value)}
         </button>
       ))}
     </div>
@@ -315,7 +316,21 @@ export function ChartToolbar({
         items={list}
         label="Ativo"
         onChange={onSymbol}
-        render={labelOf}
+        render={(s, selected) => (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <SymbolIcon
+              className={cn(
+                "shrink-0",
+                selected
+                  ? "size-[18px] text-[8px]"
+                  : "size-3.5 text-[6px] opacity-50"
+              )}
+              label={labelOf(s)}
+              symbol={s}
+            />
+            <span className="truncate">{labelOf(s)}</span>
+          </span>
+        )}
         value={symbol}
       />
       <Wheel
