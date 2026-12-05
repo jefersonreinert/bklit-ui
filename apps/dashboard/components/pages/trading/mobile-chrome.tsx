@@ -333,7 +333,7 @@ export function ChartToolbar({
     </>
   );
   return (
-    <div className="relative flex shrink-0 items-center gap-1 border-t px-2 py-1 md:hidden">
+    <div className="relative flex shrink-0 items-center gap-1 px-2 py-1 md:hidden">
       <button
         aria-expanded={picker === "symbol"}
         aria-label="Trocar ativo"

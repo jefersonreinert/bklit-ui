@@ -1,6 +1,8 @@
 "use client";
 
-import { useId, useState } from "react";
+import { Area, AreaChart, LinearGradient } from "@bklitui/ui/charts";
+import { curveCardinal } from "@visx/curve";
+import { useId, useMemo, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { timeAgo, useNews } from "@/lib/browser/news";
 import { useNewsFeeds } from "@/lib/browser/store";
@@ -19,50 +21,47 @@ import { changeClass, pct } from "./trading-watchlist";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
-function SparkLine({ closes, up }: { closes: number[]; up: boolean }) {
-  const id = useId();
+/**
+ * Today's line, drawn like the Dashboard cards: theme colour and the chart
+ * fill (gradient / solid / pattern) chosen in Settings.
+ */
+function SparkLine({ closes }: { closes: number[] }) {
+  const id = `spark-${useId().replace(/:/g, "")}`;
+  const data = useMemo(
+    () => closes.map((value, i) => ({ date: new Date(i * 60_000), value })),
+    [closes]
+  );
   if (closes.length < 2) {
     return <div className="h-16" />;
   }
-  const min = Math.min(...closes);
-  const max = Math.max(...closes);
-  const W = 160;
-  const H = 56;
-  const x = (i: number) => (i / (closes.length - 1)) * (W - 6);
-  const y = (v: number) => 4 + (1 - (v - min) / (max - min || 1)) * (H - 8);
-  const line = closes
-    .map((c, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(c).toFixed(1)}`)
-    .join("");
-  const color = up ? "var(--up, #26a69a)" : "var(--down, #ef5350)";
-  const lastY = y(closes.at(-1) ?? 0);
   return (
-    <svg
-      aria-hidden="true"
-      className="h-16 w-full"
-      preserveAspectRatio="none"
-      viewBox={`0 0 ${W} ${H}`}
-    >
-      <defs>
-        <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.2" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path
-        d={`${line}L${x(closes.length - 1)} ${H}L0 ${H}Z`}
-        fill={`url(#${id})`}
-      />
-      <path
-        d={line}
-        fill="none"
-        stroke={color}
-        strokeWidth="1.6"
-        vectorEffect="non-scaling-stroke"
-      />
-      <circle cx={x(closes.length - 1)} cy={lastY} fill={color} r="3" />
-    </svg>
+    <div className="pointer-events-none relative h-16 overflow-hidden [&_.relative.w-full]:aspect-auto! [&_.relative.w-full]:h-16!">
+      <AreaChart
+        className="w-full"
+        data={data}
+        margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
+      >
+        <LinearGradient
+          from={COLOR}
+          fromOpacity={0.4}
+          id={id}
+          to={COLOR}
+          toOpacity={0}
+        />
+        <Area
+          curve={curveCardinal.tension(0.6)}
+          dataKey="value"
+          fill={`url(#${id})`}
+          fillOpacity={1}
+          stroke={COLOR}
+          strokeWidth={2}
+        />
+      </AreaChart>
+    </div>
   );
 }
+
+const COLOR = "var(--kpi-1)";
 
 function MarketCard({
   symbol,
@@ -99,7 +98,7 @@ function MarketCard({
         {change == null ? " " : `${pct(change)} `}
         <span className="text-muted-foreground">hoje</span>
       </span>
-      <SparkLine closes={spark?.closes ?? []} up={(change ?? 0) >= 0} />
+      <SparkLine closes={spark?.closes ?? []} />
     </button>
   );
 }
