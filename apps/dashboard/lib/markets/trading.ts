@@ -677,8 +677,29 @@ export interface Quote {
   marketState: string;
 }
 
-/** Watchlist prices, refreshed every 20 seconds. */
-export function useQuotes(symbols: string[]) {
+/** The quotes API answers at most this many symbols per request. */
+const QUOTES_PER_REQUEST = 40;
+
+/** One quotes request: the quotes, "locked" (401) or null (offline). */
+async function fetchQuotes(symbols: string[]) {
+  const res = await fetch(
+    `${API}/quotes/?symbols=${encodeURIComponent(symbols.join(","))}`,
+    { cache: "no-store" }
+  ).catch(() => null);
+  if (res?.status === 401) {
+    return "locked" as const;
+  }
+  if (!res?.ok) {
+    return null;
+  }
+  const data = (await res.json().catch(() => null)) as {
+    quotes?: Quote[];
+  } | null;
+  return data?.quotes ?? null;
+}
+
+/** Watchlist prices, refreshed every 20 seconds (40 symbols a request). */
+export function useQuotes(symbols: string[], every = 20_000) {
   const key = symbols.join(",");
   const [quotes, setQuotes] = useState<Record<string, Quote>>({});
   const [locked, setLocked] = useState(false);
@@ -686,35 +707,36 @@ export function useQuotes(symbols: string[]) {
     if (!key || document.hidden) {
       return;
     }
-    try {
-      const res = await fetch(
-        `${API}/quotes/?symbols=${encodeURIComponent(key)}`,
-        {
-          cache: "no-store",
-        }
-      );
-      if (res.status === 401) {
-        setLocked(true);
-        return;
-      }
-      const data = (await res.json()) as { quotes: Quote[] };
-      setLocked(false);
-      setQuotes((prev) => {
-        const next = { ...prev };
-        for (const q of data.quotes) {
-          next[q.symbol] = q;
-        }
-        return next;
-      });
-    } catch {
-      // offline: keep the last prices
+    const all = key.split(",");
+    const chunks: string[][] = [];
+    for (let i = 0; i < all.length; i += QUOTES_PER_REQUEST) {
+      chunks.push(all.slice(i, i + QUOTES_PER_REQUEST));
     }
+    const results = await Promise.all(chunks.map(fetchQuotes));
+    if (results.includes("locked")) {
+      setLocked(true);
+      return;
+    }
+    const got = results.flatMap((r) => (Array.isArray(r) ? r : []));
+    if (results.some(Array.isArray)) {
+      setLocked(false);
+    }
+    if (got.length === 0) {
+      return; // offline: keep the last prices
+    }
+    setQuotes((prev) => {
+      const next = { ...prev };
+      for (const q of got) {
+        next[q.symbol] = q;
+      }
+      return next;
+    });
   }, [key]);
   useEffect(() => {
     load();
-    const t = setInterval(load, 20_000);
+    const t = setInterval(load, every);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, every]);
   return { quotes, locked, reload: load };
 }
 

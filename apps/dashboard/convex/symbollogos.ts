@@ -15,6 +15,8 @@ import {
  * - GET <site>/logos/<KEY>.svg serves one (cached a week by browsers);
  * - GET <site>/logos/index.txt lists the keys, so the watchlist asks only
  *   for logos that exist (one small document, not the thousands of SVGs);
+ * - GET <site>/logos/exchanges.json: the tickers of each exchange, for the
+ *   watchlist's NYSE / Nasdaq / OTC sections;
  * - importBatch / setKeys are internal: loaded by scripts with the admin key.
  */
 
@@ -58,10 +60,14 @@ export const importBatch = internalMutation({
 
 /** The list of keys with a logo (space separated, one document). */
 export const setKeys = internalMutation({
-  args: { keys: v.string(), count: v.number() },
-  handler: async (ctx, { keys, count }) => {
+  args: {
+    keys: v.string(),
+    count: v.number(),
+    byMic: v.optional(v.string()),
+  },
+  handler: async (ctx, { keys, count, byMic }) => {
     const old = await ctx.db.query("symbolLogoKeys").first();
-    const doc = { keys, count, updatedAt: Date.now() };
+    const doc = { keys, count, byMic, updatedAt: Date.now() };
     if (old) {
       await ctx.db.replace(old._id, doc);
     } else {
@@ -75,7 +81,9 @@ export const keys = internalQuery({
   args: {},
   handler: async (ctx) => {
     const doc = await ctx.db.query("symbolLogoKeys").first();
-    return doc ? { keys: doc.keys, updatedAt: doc.updatedAt } : null;
+    return doc
+      ? { keys: doc.keys, byMic: doc.byMic ?? "{}", updatedAt: doc.updatedAt }
+      : null;
   },
 });
 
@@ -92,7 +100,7 @@ export const byKey = internalQuery({
 
 const KEY_OF_PATH = /^\/logos\/([A-Za-z0-9-]{1,12})\.svg$/i;
 
-/** GET /logos/<KEY>.svg and /logos/index.txt */
+/** GET /logos/<KEY>.svg, /logos/index.txt and /logos/exchanges.json */
 export const serve = httpAction(async (ctx, request) => {
   const path = new URL(request.url).pathname;
   const headers = {
@@ -108,6 +116,17 @@ export const serve = httpAction(async (ctx, request) => {
       headers: {
         ...headers,
         "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "public, max-age=3600",
+      },
+    });
+  }
+  if (path === "/logos/exchanges.json") {
+    const doc = await ctx.runQuery(internal.symbollogos.keys, {});
+    return new Response(doc?.byMic ?? "{}", {
+      status: 200,
+      headers: {
+        ...headers,
+        "Content-Type": "application/json; charset=utf-8",
         "Cache-Control": "public, max-age=3600",
       },
     });

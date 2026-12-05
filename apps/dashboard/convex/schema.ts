@@ -2322,6 +2322,8 @@ export default defineSchema({
   symbolLogoKeys: defineTable({
     keys: v.string(),
     count: v.number(),
+    /** JSON { MIC: "KEY KEY …" }: the tickers of each exchange. */
+    byMic: v.optional(v.string()),
     updatedAt: v.number(),
   }),
   /** Last Tableo read of a bar: when, whether it worked, today's capacity. */
