@@ -378,7 +378,8 @@ export function useRelayCandles(
     const unsub = relay().subscribe(symbol, key, (m: Msg) => {
       if (m.e === "bars") {
         rows.current = sortRows((m.bars as Row[]).map(rowCandle));
-        if (rows.current.length === 0) {
+        // A few candles only = built from live ticks; the history is coming
+        if (rows.current.length < 100) {
           askAgain();
         }
         rebuild();
