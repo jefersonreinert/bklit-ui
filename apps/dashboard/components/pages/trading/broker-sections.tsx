@@ -9,7 +9,7 @@ import {
   searchBroker,
   useBrokerCatalog,
 } from "@/lib/markets/broker-catalog";
-import { useRelayList } from "@/lib/markets/relay-feed";
+import { useLiveQuotes } from "@/lib/markets/live-quotes";
 import { type Quote, useQuotes, type WatchItem } from "@/lib/markets/trading";
 import { Row, SectionHeader } from "./trading-watchlist";
 
@@ -39,39 +39,22 @@ const toWatch = (i: BrokerItem): WatchItem => ({
   section: i.group,
 });
 
-/** Day change from Yahoo (app symbol), price from the MT5 when it is live. */
+/** MT5 live price + change; Yahoo (app symbol) until the MT5 streams it. */
 function useItemQuotes(items: BrokerItem[]) {
   const yahoo = useMemo(
     () => items.map((i) => i.appSymbol).filter((s): s is string => !!s),
     [items]
   );
   const { quotes } = useQuotes(yahoo, 60_000);
-  const live = useRelayList();
-  return useMemo(() => {
-    const bySym = new Map(live?.symbols.map((s) => [s.s, s]) ?? []);
+  const rows = useMemo(() => items.map(toWatch), [items]);
+  const base = useMemo(() => {
     const out: Record<string, Quote | undefined> = {};
     for (const i of items) {
-      const y = i.appSymbol ? quotes[i.appSymbol] : undefined;
-      const m = bySym.get(i.s);
-      if (m && m.b > 0) {
-        const prev = y?.prevClose ?? 0;
-        out[i.s] = {
-          symbol: i.s,
-          price: m.b,
-          prevClose: prev,
-          change: prev ? m.b - prev : 0,
-          changePct: prev ? ((m.b - prev) / prev) * 100 : 0,
-          currency: y?.currency ?? "",
-          name: i.name,
-          digits: m.d,
-          marketState: y?.marketState ?? "",
-        };
-      } else {
-        out[i.s] = y;
-      }
+      out[`mt5:${i.s}`] = i.appSymbol ? quotes[i.appSymbol] : undefined;
     }
     return out;
-  }, [items, quotes, live]);
+  }, [items, quotes]);
+  return useLiveQuotes(rows, base);
 }
 
 function Rows({
@@ -95,7 +78,7 @@ function Rows({
           item={toWatch(i)}
           key={i.s}
           onPick={onPick}
-          quote={quotes[i.s]}
+          quote={quotes[`mt5:${i.s}`]}
         />
       ))}
     </>
