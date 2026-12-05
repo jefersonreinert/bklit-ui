@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { PineOutput } from "@/lib/markets/pine";
 import useMeasure from "react-use-measure";
 import {
@@ -86,20 +86,30 @@ export function SVGChart({ data, settings, drawingProps, goToDate, followLast, o
   }, [pine]);
   const paneH = bounds.height > 0 ? Math.max(70, Math.min(130, bounds.height * 0.2)) : 110;
   // Convert MT5 Candle[] to OHLCDataPoint[]
-  const ohlcData = useMemo(() =>
-    data.map(c => ({
-      date: new Date(c.time),
-      open: c.open,
-      high: c.high,
-      low: c.low,
-      close: c.close,
-    })),
-    [data]
-  );
+  // Live ticks change only the last candle(s): keep the converted older
+  // ones (2,000 new Dates per tick was most of the garbage collector's work)
+  const prevIn = useRef<Candle[]>([]);
+  const prevOut = useRef<{ date: Date; open: number; high: number; low: number; close: number }[]>([]);
+  const ohlcData = useMemo(() => {
+    const out = new Array(data.length);
+    const oldIn = prevIn.current;
+    const oldOut = prevOut.current;
+    for (let i = 0; i < data.length; i++) {
+      const c = data[i] as Candle;
+      // The forming candle may be mutated in place: always rebuild the last two
+      out[i] =
+        i < data.length - 2 && oldIn[i] === c && oldOut[i]
+          ? oldOut[i]
+          : { date: new Date(c.time), open: c.open, high: c.high, low: c.low, close: c.close };
+    }
+    prevIn.current = data;
+    prevOut.current = out;
+    return out;
+  }, [data]);
 
   const precision = settings.precision ?? 5;
   const timezone = settings.timezone || "";
-  const tzLabel = tzShortLabel(timezone);
+  const tzLabel = useMemo(() => tzShortLabel(timezone), [timezone]);
   const compact = bounds.width > 0 && bounds.width < 640;
 
   // Right axis wide enough for the longest price label

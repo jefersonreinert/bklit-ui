@@ -286,6 +286,17 @@ const sortRows = (rows: OhlcCandle[]) => rows.sort((a, b) => a.time - b.time);
 
 /** Source candles upserted by time. */
 function upsert(rows: OhlcCandle[], add: OhlcCandle[]) {
+  // Live tick: the forming candle (or the next one) — no full rebuild
+  const only = add.length === 1 ? add[0] : undefined;
+  const last = rows.at(-1);
+  if (only && (!last || only.time > last.time)) {
+    rows.push(only);
+    return rows;
+  }
+  if (only && last && only.time === last.time) {
+    rows[rows.length - 1] = only;
+    return rows;
+  }
   const map = new Map(rows.map((r) => [r.time, r]));
   for (const r of add) {
     map.set(r.time, r);
