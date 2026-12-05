@@ -468,6 +468,21 @@ export function TradingPage() {
   );
 }
 
+/** The page behind the pinned chart must not scroll (iOS rubber band). */
+function useLockPageScroll() {
+  useEffect(() => {
+    const html = document.documentElement;
+    const { overflow, overscrollBehavior } = html.style;
+    html.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+    window.scrollTo(0, 0);
+    return () => {
+      html.style.overflow = overflow;
+      html.style.overscrollBehavior = overscrollBehavior;
+    };
+  }, []);
+}
+
 function TradingScreen({
   feed,
   eaQuotes = NO_EA_QUOTES,
@@ -476,6 +491,7 @@ function TradingScreen({
   eaQuotes?: EaQuote[];
 }) {
   const data = useTrading();
+  useLockPageScroll();
   const { symbol, tf, settings } = data;
   const symbols = useMemo(() => {
     const list = data.watchlist
@@ -562,7 +578,9 @@ function TradingScreen({
   const shown = visibleDrawings(drawings, draw.hidden);
 
   return (
-    <div className="mt5 -m-4 mb-[calc(-1rem-env(safe-area-inset-bottom))] flex h-[calc(100dvh-var(--header-h))] md:-m-6 md:mb-[calc(-1.5rem-env(safe-area-inset-bottom))]">
+    // Phone: pinned to the screen below the status bar, so the page never
+    // slides under it (iOS blurs whatever sits there)
+    <div className="mt5 flex max-md:fixed max-md:inset-0 max-md:bg-background max-md:pt-[calc(env(safe-area-inset-top)+0.5rem)] md:-m-6 md:mb-[calc(-1.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-var(--header-h))]">
       {view === "list" ? (
         <MobileWatchlist
           active={symbol}
@@ -761,7 +779,7 @@ function TopBar({
   const diff = price !== undefined && change ? price - change.prevClose : 0;
   const diffPct = change?.prevClose ? (diff / change.prevClose) * 100 : 0;
   return (
-    <div className="flex shrink-0 flex-col border-b md:flex-row md:items-center">
+    <div className="flex shrink-0 flex-col border-b bg-background md:flex-row md:items-center">
       <div className="flex min-w-0 items-center gap-0.5 px-1.5 pt-1 md:gap-2 md:px-3 md:py-1.5">
         <button
           aria-label="Ativo anterior"
