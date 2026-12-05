@@ -306,14 +306,14 @@ function AnalysisHub({
     <>
       <button
         aria-label="Fechar menu"
-        className="fade-in fixed inset-0 z-[60] animate-in cursor-default bg-black/30"
+        className="fade-in fixed inset-0 z-[80] animate-in cursor-default bg-black/30"
         onClick={onClose}
         type="button"
       />
       <div
         aria-label="Central de análise"
         aria-modal="true"
-        className="slide-in-from-bottom fixed inset-x-0 bottom-0 z-[61] flex max-h-[88dvh] animate-in flex-col rounded-t-[28px] border-t bg-background shadow-2xl duration-200"
+        className="slide-in-from-bottom fixed inset-x-0 bottom-0 z-[81] flex max-h-[88dvh] animate-in flex-col rounded-t-[28px] border-t bg-background shadow-2xl duration-200"
         role="dialog"
         style={drag ? { transform: `translateY(${drag}px)` } : undefined}
       >
