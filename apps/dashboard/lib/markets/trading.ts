@@ -59,6 +59,8 @@ export interface TradingData {
   cryptoRemoved?: boolean;
   /** Pine Script indicators written or added by the user (see pine.ts). */
   pine?: PineScript[];
+  /** Scripts deleted on this device (id → when), until the server knows */
+  pineDeleted?: Record<string, number>;
 }
 
 export interface PineScript {
@@ -67,6 +69,8 @@ export interface PineScript {
   source: string;
   /** Drawn on the chart */
   onChart: boolean;
+  /** Input values the user changed, by input title (defaults left out) */
+  inputs?: Record<string, unknown>;
   updatedAt: number;
 }
 

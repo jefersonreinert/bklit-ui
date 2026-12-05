@@ -66,6 +66,7 @@ import { ReplayControls } from "./mt5/tv/replay-controls";
 import { useReplay } from "./mt5/tv/use-replay";
 import { TradePanel } from "./order/trade-panel";
 import { IndicatorsSheet, PineEditor } from "./pine/pine-editor";
+import { PineSync } from "./pine/pine-sync";
 import { SymbolIcon } from "./symbol-icon";
 import { SymbolOverview } from "./symbol-overview";
 import { ToolRail, toolLabel } from "./trading-tools";
@@ -445,7 +446,12 @@ function TradingWithEa() {
   const a = useFeedArgs();
   const feed = useChartCandles(a.symbol, a.label, a.tf, a.alignUtc);
   const eaQuotes = useEaQuotes();
-  return <TradingScreen eaQuotes={eaQuotes} feed={feed} />;
+  return (
+    <>
+      <PineSync />
+      <TradingScreen eaQuotes={eaQuotes} feed={feed} />
+    </>
+  );
 }
 
 function TradingWeb() {
