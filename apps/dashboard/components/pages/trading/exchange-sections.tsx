@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { tx } from "@/lib/i18n";
 import {
@@ -30,7 +30,7 @@ function readOpen(): string[] {
   }
 }
 
-export function ExchangeSections({
+function ExchangeSectionsView({
   active,
   compact,
   onPick,
@@ -183,3 +183,6 @@ function Exchange({
     </section>
   );
 }
+
+/** Redraws only when its own props change (not on every chart tick). */
+export const ExchangeSections = memo(ExchangeSectionsView);
