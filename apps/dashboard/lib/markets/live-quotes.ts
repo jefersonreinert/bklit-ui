@@ -34,17 +34,24 @@ let unsub: (() => void) | null = null;
 let refresh: ReturnType<typeof setInterval> | null = null;
 const wanted = new Set<string>();
 
+/** Next screen frame (~16 ms): as fast as the phone can show it. */
 function changed() {
   if (timer) {
     return;
   }
-  timer = setTimeout(() => {
+  const flush = () => {
     timer = null;
     version++;
     for (const l of listeners) {
       l();
     }
-  }, 250);
+  };
+  timer =
+    typeof requestAnimationFrame === "function"
+      ? (requestAnimationFrame(flush) as unknown as ReturnType<
+          typeof setTimeout
+        >)
+      : setTimeout(flush, 16);
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: relay message
@@ -171,6 +178,10 @@ export function useLiveQuotes<T extends Record<string, Quote | undefined>>(
     watchRelay(ask);
   }, [map]);
 
+  // Same object while a row's price doesn't move, so only moving rows redraw
+  const made = useRef(
+    new Map<string, { bid: number; prev: number; q: Quote }>()
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: v = new ticks
   return useMemo(() => {
     const out: Record<string, Quote | undefined> = { ...base };
@@ -181,6 +192,11 @@ export function useLiveQuotes<T extends Record<string, Quote | undefined>>(
         continue;
       }
       const prev = q.prev ?? given[sym]?.prevClose ?? 0;
+      const old = made.current.get(sym);
+      if (old && old.bid === q.bid && old.prev === prev) {
+        out[sym] = old.q;
+        continue;
+      }
       out[sym] = {
         symbol: sym,
         price: q.bid,
@@ -192,6 +208,7 @@ export function useLiveQuotes<T extends Record<string, Quote | undefined>>(
         digits: q.digits,
         marketState: given[sym]?.marketState ?? "",
       };
+      made.current.set(sym, { bid: q.bid, prev, q: out[sym] as Quote });
     }
     return out as T;
   }, [base, map, v]);
