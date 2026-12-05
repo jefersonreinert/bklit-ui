@@ -7,6 +7,7 @@ import {
   type ExchangeList,
   useExchangeLists,
 } from "@/lib/markets/exchange-lists";
+import { useLiveQuotes } from "@/lib/markets/live-quotes";
 import { useQuotes, type WatchItem } from "@/lib/markets/trading";
 import { Row, SectionHeader } from "./trading-watchlist";
 
@@ -98,7 +99,21 @@ function Exchange({
     [open, matches, shown]
   );
   // Prices only for the stocks on screen, every minute
-  const { quotes } = useQuotes(visible, 60_000);
+  const { quotes: yahoo } = useQuotes(visible, 60_000);
+  const items = useMemo(
+    () =>
+      visible.map(
+        (symbol): WatchItem => ({
+          symbol,
+          label: symbol,
+          name: "",
+          section: list.name,
+        })
+      ),
+    [visible, list.name]
+  );
+  // MT5 live price + change when the broker has the stock
+  const quotes = useLiveQuotes(items, yahoo);
   return (
     <section>
       <SectionHeader

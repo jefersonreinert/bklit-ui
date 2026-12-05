@@ -22,6 +22,7 @@ import {
   mergeEaQuotes,
   useEaQuotes,
 } from "@/lib/markets/mt5-quotes";
+import { useLiveQuotes } from "@/lib/markets/live-quotes";
 import { usePineOutputs } from "@/lib/markets/pine";
 import {
   autoDigits,
@@ -513,7 +514,7 @@ function TradingScreen({
   const web = useQuotes(symbols);
   const { locked, reload: reloadQuotes } = web;
   // MT5 prices over Yahoo's, and the EA symbols missing from the watchlist
-  const { quotes, extra } = useMemo(
+  const { quotes: baseQuotes, extra } = useMemo(
     () => mergeEaQuotes(data.watchlist, web.quotes, eaQuotes),
     [data.watchlist, web.quotes, eaQuotes]
   );
@@ -521,6 +522,8 @@ function TradingScreen({
     () => (extra.length > 0 ? [...data.watchlist, ...extra] : data.watchlist),
     [data.watchlist, extra]
   );
+  // MT5 live prices (relay) for every row the broker has
+  const quotes = useLiveQuotes(watchlist, baseQuotes);
   const sections = useMemo(
     () => (extra.length > 0 ? [...data.sections, MT5_SECTION] : data.sections),
     [data.sections, extra.length]

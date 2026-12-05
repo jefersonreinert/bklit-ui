@@ -112,7 +112,7 @@ type Msg = any;
 type Listener = (m: Msg) => void;
 
 interface Sub {
-  msg: { op: "sub"; s: string; tf: string; limit: number };
+  msg: Record<string, unknown>;
   listeners: Set<Listener>;
 }
 
@@ -163,6 +163,18 @@ class RelaySocket {
         this.status(true);
         return;
       }
+      // Every quote/tick also goes to the live price list ("*|quotes")
+      if (m.e === "quotes" || m.e === "t") {
+        const all = this.subs.get(QUOTES_KEY);
+        if (all) {
+          for (const fn of all.listeners) {
+            fn(m);
+          }
+        }
+        if (m.e === "quotes") {
+          return;
+        }
+      }
       const tf = m.e === "t" || m.e === "ticks" ? "ticks" : m.tf;
       const sub = this.subs.get(`${m.s}|${tf}`);
       if (sub) {
@@ -190,11 +202,17 @@ class RelaySocket {
     }
   }
 
-  subscribe(s: string, tf: string, fn: Listener, limit = 2000) {
+  subscribe(
+    s: string,
+    tf: string,
+    fn: Listener,
+    limit = 2000,
+    msg: Record<string, unknown> = { op: "sub", s, tf, limit }
+  ) {
     const key = `${s}|${tf}`;
     let sub = this.subs.get(key);
     if (!sub) {
-      sub = { msg: { op: "sub", s, tf, limit }, listeners: new Set() };
+      sub = { msg, listeners: new Set() };
       this.subs.set(key, sub);
     }
     sub.listeners.add(fn);
@@ -227,11 +245,30 @@ class RelaySocket {
   }
 }
 
+const QUOTES_KEY = "*|quotes";
+
 let socket: RelaySocket | null = null;
 const relay = () => {
   socket ??= new RelaySocket();
   return socket;
 };
+
+/** Every quote and tick of the relay (live price list). */
+export function subscribeRelayQuotes(fn: Listener) {
+  return relay().subscribe("*", "quotes", fn, 0, { op: "quotes" });
+}
+
+/** New quote snapshot (yesterday's closes, symbols added meanwhile). */
+export function refreshRelayQuotes() {
+  relay().send({ op: "quotes" });
+}
+
+/** Ask the relay to stream these broker symbols (rows on screen). */
+export function watchRelay(symbols: string[]) {
+  if (symbols.length > 0) {
+    relay().send({ op: "watch", s: symbols.slice(0, 100) });
+  }
+}
 
 /* --------------------------------- Candles -------------------------------- */
 

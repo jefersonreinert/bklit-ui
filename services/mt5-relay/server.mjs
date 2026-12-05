@@ -192,6 +192,11 @@ function handleClient(ws, raw) {
     const rows = symbols.get(msg.s)?.bars[msg.tf] ?? [];
     const before = rows.filter((r) => r[0] < msg.before).slice(-(msg.limit ?? 2000));
     send(ws, { e: "older", s: msg.s, tf: msg.tf, bars: before });
+  } else if (msg.op === "watch" && Array.isArray(msg.s)) {
+    // Rows on screen in the app: make them live (the EA starts sending them)
+    for (const sym of msg.s.slice(0, 100)) {
+      if (typeof sym === "string") watch(sym);
+    }
   } else if (msg.op === "ping") {
     send(ws, { e: "pong", t: msg.t, now: Date.now() });
   }

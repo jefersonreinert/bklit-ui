@@ -14,7 +14,7 @@
 //|     Mercado; *,US500,XAUUSD = ela + extras.                       |
 //+------------------------------------------------------------------+
 #property copyright "Casa Brasa"
-#property version   "1.10"
+#property version   "1.12"
 #property strict
 #property description "Ticks de todos os ativos em tempo real para o relay local (WebSocket)."
 #property description "Só lê preços: nunca envia ordens."
@@ -27,6 +27,7 @@ input int    InpTimerMs     = 10;          // Verificação dos ticks (ms)
 input int    InpMaxSymbols  = 400;         // Máximo de ativos (pedidos pelo app incluídos)
 
 #define TF_COUNT 21
+#define D1_INDEX 18
 ENUM_TIMEFRAMES TFS[TF_COUNT] =
   {
    PERIOD_M1, PERIOD_M2, PERIOD_M3, PERIOD_M4, PERIOD_M5, PERIOD_M6,
@@ -49,7 +50,9 @@ datetime g_m1[];
 int      g_histTf[];    // ativo pedido pelo app: próximo tf do histórico (-1: pronto)
 int      g_histTry[];   // tentativas no tf atual (o MT5 ainda baixa as velas)
 ulong    g_histAt[];    // próxima tentativa
-string   g_in = "";     // pedidos do relay ainda sem fim de linha
+string   g_in = "";
+ulong    g_d1Check = 0;     // retry of yesterday's close (D1 still loading)
+bool     g_d1Sent[];     // pedidos do relay ainda sem fim de linha
 int      g_sock = INVALID_HANDLE;
 ulong    g_nextConnect = 0;
 ulong    g_lastBeat = 0;
@@ -120,6 +123,7 @@ void BuildSymbols()
    ArrayResize(g_histTf, total);
    ArrayResize(g_histTry, total);
    ArrayResize(g_histAt, total);
+   ArrayResize(g_d1Sent, total);
    for(int i = 0; i < total; i++)
      {
       g_syms[i] = list[i];
@@ -131,6 +135,7 @@ void BuildSymbols()
       g_histTf[i] = -1;
       g_histTry[i] = 0;
       g_histAt[i] = 0;
+      g_d1Sent[i] = false;
      }
   }
 
@@ -198,6 +203,10 @@ bool Connect()
    Log("conectado ao relay " + InpHost + ":" + IntegerToString(InpPort) + " | " + IntegerToString(ArraySize(g_syms)) + " ativos");
    g_out = "O|" + IntegerToString(OffsetSec()) + "\n";
    SymbolInfoLines();
+   // Yesterday's close first: the app's daily change needs it right away
+   for(int i = 0; i < ArraySize(g_syms); i++)
+      g_d1Sent[i] = false;
+   DailyStep();
    // Reenvia as velas: o relay pode ter reiniciado
    g_snap = 0;
    g_snapDone = false;
@@ -237,6 +246,8 @@ void AddLive(const string s)
    ArrayResize(g_histTf, k + 1);
    ArrayResize(g_histTry, k + 1);
    ArrayResize(g_histAt, k + 1);
+   ArrayResize(g_d1Sent, k + 1);
+   g_d1Sent[k] = false;
    g_syms[k] = s;
    g_digits[k] = (int)SymbolInfoInteger(s, SYMBOL_DIGITS);
    g_lastMsc[k] = 0;
@@ -297,6 +308,17 @@ void HistoryStep()
             return;
         }
      }
+  }
+
+/** Last daily candles of each symbol as soon as the MT5 has them. */
+void DailyStep()
+  {
+   for(int i = 0; i < ArraySize(g_syms); i++)
+      if(!g_d1Sent[i] && Bars(g_syms[i], PERIOD_D1) > 1)
+        {
+         BarLines(i, D1_INDEX, 3);
+         g_d1Sent[i] = true;
+        }
   }
 
 //--- Velas ---------------------------------------------------------------
@@ -377,6 +399,11 @@ void Poll()
    if(!Flush())
       return;
    ReadCommands();
+   if(now - g_d1Check >= 2000)
+     {
+      DailyStep();
+      g_d1Check = now;
+     }
    // What the app is waiting for first, then the start-up history
    HistoryStep();
    if(!g_snapDone)
@@ -387,7 +414,7 @@ int OnInit()
   {
    BuildSymbols();
    EventSetMillisecondTimer(MathMax(1, InpTimerMs));
-   Log(StringFormat("v1.10 | %d ativos | a cada %d ms | relay %s:%d", ArraySize(g_syms), InpTimerMs, InpHost, InpPort));
+   Log(StringFormat("v1.12 | %d ativos | a cada %d ms | relay %s:%d", ArraySize(g_syms), InpTimerMs, InpHost, InpPort));
    Poll();
    return INIT_SUCCEEDED;
   }
