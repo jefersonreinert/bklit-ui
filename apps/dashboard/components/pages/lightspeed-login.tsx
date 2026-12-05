@@ -10,11 +10,30 @@ import { cn } from "@/lib/utils";
  * Dashboard: when a bar's saved Lightspeed login is about to run out (or
  * did), a warning with "Renovar login". The VPS login agent opens the
  * Lightspeed login (e-mail and password already typed) on a temporary
- * remote screen and sends the link here; the person opens it, ticks
- * "Verify you are human" and taps Log in. Nothing else to do.
+ * remote screen and sends the link here; that screen shows live inside
+ * this card, where the person ticks "Verify you are human" and taps
+ * Log in. Nothing else to do.
  */
 
 const DAY = 86_400_000;
+
+/**
+ * The remote screen's noVNC page, set to connect by itself and fit the
+ * frame. The screen password goes in the #fragment, so it never reaches
+ * a server or a log; noVNC reads it from there.
+ */
+function screenUrl(url: string, password: string | null): string {
+  const opts = new URLSearchParams({
+    autoconnect: "1",
+    resize: "scale",
+    reconnect: "1",
+    show_dot: "1",
+  });
+  if (password) {
+    opts.set("password", password);
+  }
+  return `${url}#${opts.toString()}`;
+}
 /** Warn this many days before the login runs out. */
 const WARN_DAYS = 4;
 
@@ -43,7 +62,6 @@ export function LightspeedLogin({
     | undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const daysLeft = sessionExpiresAt
     ? Math.max(0, Math.floor((sessionExpiresAt - Date.now()) / DAY))
@@ -118,47 +136,32 @@ export function LightspeedLogin({
       ) : null}
 
       {login?.status === "open" && login.url ? (
-        <ol className="flex list-decimal flex-col gap-2 pl-5">
-          <li>
-            Abra a tela de login:{" "}
+        <div className="flex flex-col gap-3">
+          <p>
+            O e-mail e a senha já estão preenchidos: na tela abaixo, marque{" "}
+            <b>Verify you are human</b> e toque em <b>Log in</b>.
+          </p>
+          <iframe
+            allow="clipboard-read; clipboard-write"
+            className="aspect-[9/13] w-full max-w-md self-center rounded-xl border bg-black"
+            referrerPolicy="no-referrer"
+            src={screenUrl(login.url, login.screenPassword)}
+            title={`Login da Lightspeed do ${barName}`}
+          />
+          <p className="text-muted-foreground text-xs">
+            A tela fecha sozinha quando o login entra (ou em 20 minutos). Se
+            ela não aparecer,{" "}
             <a
-              className="font-medium underline underline-offset-2"
-              href={login.url}
-              rel="noopener"
+              className="underline underline-offset-2"
+              href={screenUrl(login.url, login.screenPassword)}
+              rel="noopener noreferrer"
               target="_blank"
             >
-              abrir tela
-            </a>{" "}
-            e toque em <b>Connect</b>.
-          </li>
-          <li>
-            Senha da tela:{" "}
-            <code
-              className="rounded bg-muted px-1.5 py-0.5 font-mono"
-              translate="no"
-            >
-              {login.screenPassword}
-            </code>{" "}
-            <button
-              className="text-muted-foreground text-xs underline underline-offset-2"
-              onClick={() => {
-                void navigator.clipboard
-                  ?.writeText(login.screenPassword ?? "")
-                  .then(() => setCopied(true));
-              }}
-              type="button"
-            >
-              {copied ? "copiada" : "copiar"}
-            </button>
-          </li>
-          <li>
-            O e-mail e a senha já estão preenchidos: marque{" "}
-            <b>Verify you are human</b> e toque em <b>Log in</b>.
-          </li>
-          <li className="text-muted-foreground">
-            A tela fecha sozinha quando o login entra (ou em 20 minutos).
-          </li>
-        </ol>
+              abra em outra aba
+            </a>
+            .
+          </p>
+        </div>
       ) : null}
 
       {login?.status === "failed" ? (
