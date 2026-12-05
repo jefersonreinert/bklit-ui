@@ -180,7 +180,7 @@ function GlassPicker<T extends string>({
         onClick={onClose}
         type="button"
       />
-      <div className="absolute inset-x-2 bottom-full z-50 mb-2 overflow-hidden rounded-full border border-white/25 bg-background/55 shadow-black/25 shadow-xl ring-1 ring-black/5 backdrop-blur-2xl backdrop-saturate-150 dark:border-white/10">
+      <div className="absolute inset-x-2 bottom-full z-50 mb-2 overflow-hidden rounded-full border border-white/25 bg-background/75 shadow-black/25 shadow-xl ring-1 ring-black/5 backdrop-blur-2xl backdrop-saturate-150 dark:border-white/10">
         <div
           aria-label={label}
           className="no-scrollbar flex snap-x snap-mandatory items-center gap-1 overflow-x-auto overscroll-contain px-[42%] py-1.5"
