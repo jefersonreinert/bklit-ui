@@ -580,7 +580,7 @@ function TradingScreen({
   return (
     // Phone: pinned to the screen below the status bar, so the page never
     // slides under it (iOS blurs whatever sits there)
-    <div className="mt5 flex max-md:fixed max-md:inset-0 max-md:bg-background max-md:pt-[calc(env(safe-area-inset-top)+0.5rem)] md:-m-6 md:mb-[calc(-1.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-var(--header-h))]">
+    <div className="mt5 flex max-md:fixed max-md:inset-0 max-md:bg-background max-md:pt-[calc(env(safe-area-inset-top)+1.25rem)] md:-m-6 md:mb-[calc(-1.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-var(--header-h))]">
       {view === "list" ? (
         <MobileWatchlist
           active={symbol}
@@ -779,7 +779,7 @@ function TopBar({
   const diff = price !== undefined && change ? price - change.prevClose : 0;
   const diffPct = change?.prevClose ? (diff / change.prevClose) * 100 : 0;
   return (
-    <div className="flex shrink-0 flex-col border-b bg-background md:flex-row md:items-center">
+    <div className="flex shrink-0 flex-col bg-background md:flex-row md:items-center md:border-b">
       <div className="flex min-w-0 items-center gap-0.5 px-1.5 pt-1 md:gap-2 md:px-3 md:py-1.5">
         <button
           aria-label="Ativo anterior"
@@ -792,16 +792,16 @@ function TopBar({
         <button
           className="flex min-w-0 items-center gap-1.5 rounded-md py-0.5 pr-1.5 text-left hover:bg-muted"
           onClick={() => onPanel("search")}
+          title={name}
           type="button"
         >
-          <SymbolIcon className="size-7" label={label} symbol={symbol} />
-          <span className="min-w-0">
-            <span className="block truncate font-semibold text-[15px] leading-tight">
-              {label}
-            </span>
-            <span className="block truncate text-[11px] text-muted-foreground leading-tight md:hidden">
-              {name}
-            </span>
+          <SymbolIcon
+            className="size-5 md:size-7"
+            label={label}
+            symbol={symbol}
+          />
+          <span className="block min-w-0 truncate font-semibold text-[15px] leading-tight">
+            {label}
           </span>
         </button>
         <button
@@ -812,7 +812,7 @@ function TopBar({
         >
           <Icon className="size-4 rotate-180" name="IconChevronLeft" />
         </button>
-        <span className="ml-auto text-right md:ml-2">
+        <span className="ml-auto flex items-baseline gap-1.5 text-right md:ml-2 md:block">
           <span className="block font-semibold text-[15px] tabular-nums leading-tight">
             {price === undefined ? "—" : formatPx(price, digits)}
           </span>
