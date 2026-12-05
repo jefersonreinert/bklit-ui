@@ -1,7 +1,7 @@
 "use client";
 
 import { ConvexProvider } from "convex/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -560,12 +560,16 @@ function TradingScreen({
     feed.digits ?? quote?.digits
   );
 
-  const pickSymbol = (s: string) => {
+  const pickNow = (s: string) => {
     replay.stop();
     draw.reset();
     setSymbol(s);
     setPanel(null);
   };
+  // Same function on every render, so memoized lists don't redraw per tick
+  const pickRef = useRef(pickNow);
+  pickRef.current = pickNow;
+  const pickSymbol = useCallback((s: string) => pickRef.current(s), []);
   const nav = useSymbolNav({
     watchlist,
     symbol,

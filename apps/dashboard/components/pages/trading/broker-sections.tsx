@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import {
   type BrokerGroup,
@@ -140,7 +140,7 @@ function Group({
   );
 }
 
-export function BrokerSections({
+function BrokerSectionsView({
   active,
   compact,
   onPick,
@@ -219,3 +219,6 @@ export function BrokerSections({
     </div>
   );
 }
+
+/** Redraws only when its own props change (not on every chart tick). */
+export const BrokerSections = memo(BrokerSectionsView);
