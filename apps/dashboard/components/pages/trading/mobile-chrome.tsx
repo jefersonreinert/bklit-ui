@@ -5,6 +5,7 @@ import { FloatingButton } from "@/components/dashboard/floating-button";
 import { Icon, type IconName } from "@/lib/icons";
 import { tfDisplay, tfOptions, useTrading } from "@/lib/markets/trading";
 import { cn } from "@/lib/utils";
+import { HubIcon, type HubIconName } from "./hub-icons";
 import { SymbolIcon } from "./symbol-icon";
 
 /**
@@ -249,26 +250,30 @@ function ToolButton({
 
 export interface MoreAction {
   label: string;
-  icon: IconName;
-  onClick: () => void;
-  /** Where it sits in the sheet (TradingView "Analysis hub" layout). */
-  group?: "top" | "hero" | "tools" | "info";
+  icon: HubIconName | IconName;
+  onClick?: () => void;
+  /** Shown greyed out: not available yet. */
+  disabled?: boolean;
 }
 
-const HUB_GROUPS: { id: NonNullable<MoreAction["group"]>; title?: string }[] = [
-  { id: "top" },
-  { id: "hero" },
-  { id: "tools", title: "Ferramentas" },
-  { id: "info", title: "Informações" },
-];
+/** A block of tiles in the analysis hub (TradingView layout). */
+export interface MoreSection {
+  title?: string;
+  cols: 1 | 2 | 3;
+  /** "outline": white bordered tiles; "hero": the highlighted wide one */
+  look?: "outline" | "hero" | "fill";
+  items: MoreAction[];
+  /** Line under the block (end of the top group) */
+  divider?: boolean;
+}
 
 /** Bottom sheet with every chart action as tiles (TradingView style). */
 function AnalysisHub({
-  actions,
+  sections,
   onClose,
   onShare,
 }: {
-  actions: MoreAction[];
+  sections: MoreSection[];
   onClose: () => void;
   onShare: () => void;
 }) {
@@ -281,7 +286,7 @@ function AnalysisHub({
   }, [onClose]);
   const run = (a: MoreAction) => {
     onClose();
-    a.onClick();
+    a.onClick?.();
   };
   // Pull the header down to close
   const grab = {
@@ -322,17 +327,17 @@ function AnalysisHub({
           <div className="flex items-center justify-between">
             <button
               aria-label="Compartilhar"
-              className="flex size-11 items-center justify-center rounded-full border shadow-sm active:bg-muted"
+              className="flex size-10 items-center justify-center rounded-full border shadow-sm active:bg-muted"
               onClick={onShare}
               onPointerDown={(e) => e.stopPropagation()}
               type="button"
             >
               <Icon className="size-5" name="IconShareOs" />
             </button>
-            <h2 className="font-semibold text-xl">Central de análise</h2>
+            <h2 className="font-semibold text-lg">Central de análise</h2>
             <button
               aria-label="Fechar"
-              className="flex size-11 items-center justify-center rounded-full border shadow-sm active:bg-muted"
+              className="flex size-10 items-center justify-center rounded-full border shadow-sm active:bg-muted"
               onClick={onClose}
               onPointerDown={(e) => e.stopPropagation()}
               type="button"
@@ -342,47 +347,52 @@ function AnalysisHub({
           </div>
         </div>
         <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-          {HUB_GROUPS.map((g) => {
-            const items = actions.filter((a) => (a.group ?? "tools") === g.id);
-            if (items.length === 0) {
-              return null;
-            }
-            return (
-              <section className="mb-5" key={g.id}>
-                {g.title ? (
-                  <h3 className="mb-2 px-2 font-semibold text-muted-foreground text-sm uppercase tracking-wide">
-                    {g.title}
-                  </h3>
-                ) : null}
-                <div
-                  className={cn(
-                    "grid gap-2.5",
-                    g.id === "top" && "grid-cols-3",
-                    g.id === "hero" && "grid-cols-1",
-                    (g.id === "tools" || g.id === "info") && "grid-cols-2"
-                  )}
-                >
-                  {items.map((a) => (
-                    <button
-                      className={cn(
-                        "flex min-h-[5.5rem] flex-col items-center justify-center gap-2 rounded-2xl px-2 py-3 text-center text-sm active:scale-[0.98] active:opacity-80",
-                        g.id === "top" && "border bg-background",
-                        g.id === "hero" &&
-                          "border-2 border-primary/60 bg-primary/5 font-medium",
-                        (g.id === "tools" || g.id === "info") && "bg-muted/70"
-                      )}
-                      key={a.label}
-                      onClick={() => run(a)}
-                      type="button"
-                    >
-                      <Icon className="size-7" name={a.icon} />
-                      <span className="leading-tight">{a.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
+          {sections.map((g, gi) => (
+            <section
+              className={cn(
+                "mb-3",
+                g.divider && "-mx-4 mb-4 border-b px-4 pb-4"
+              )}
+              // biome-ignore lint/suspicious/noArrayIndexKey: fixed layout
+              key={gi}
+            >
+              {g.title ? (
+                <h3 className="mt-2 mb-2 px-1 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
+                  {g.title}
+                </h3>
+              ) : null}
+              <div
+                className={cn(
+                  "grid gap-2",
+                  g.cols === 3 && "grid-cols-3",
+                  g.cols === 2 && "grid-cols-2",
+                  g.cols === 1 && "grid-cols-1"
+                )}
+              >
+                {g.items.map((a) => (
+                  <button
+                    className={cn(
+                      "flex min-h-[4.25rem] flex-col items-center justify-center gap-1.5 rounded-xl px-1.5 py-2.5 text-center text-[13px] leading-tight active:scale-[0.98] active:opacity-80 disabled:active:scale-100",
+                      (g.look ?? "fill") === "outline" &&
+                        "border bg-background shadow-xs",
+                      g.look === "hero" &&
+                        "border border-primary/60 bg-background shadow-xs ring-1 ring-primary/20",
+                      (g.look ?? "fill") === "fill" && "bg-muted/70",
+                      a.disabled && "opacity-40"
+                    )}
+                    disabled={a.disabled}
+                    key={a.label}
+                    onClick={() => run(a)}
+                    title={a.disabled ? `${a.label} (em breve)` : a.label}
+                    type="button"
+                  >
+                    <HubIcon className="size-5" name={a.icon} />
+                    <span>{a.label}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
         </div>
       </div>
     </>
@@ -416,7 +426,7 @@ export function ChartToolbar({
   onReplay: () => void;
   canUndo: boolean;
   onUndo: () => void;
-  more: MoreAction[];
+  more: MoreSection[];
 }) {
   const [menu, setMenu] = useState(false);
   const [picker, setPicker] = useState<"symbol" | "tf" | null>(null);
@@ -502,7 +512,6 @@ export function ChartToolbar({
       </div>
       {menu ? (
         <AnalysisHub
-          actions={more}
           onClose={() => setMenu(false)}
           onShare={() => {
             const url = window.location.href;
@@ -513,6 +522,7 @@ export function ChartToolbar({
               navigator.clipboard?.writeText(url).catch(() => undefined);
             }
           }}
+          sections={more}
         />
       ) : null}
     </div>
