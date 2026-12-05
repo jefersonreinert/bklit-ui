@@ -18,7 +18,7 @@ const row = (over = {}) => ({
 describe("pinescripts", () => {
   it("needs the panel", async () => {
     const t = convexTest(schema, modules);
-    await expect(t.query(api.pinescripts.list, {})).rejects.toThrow();
+    expect(await t.query(api.pinescripts.list, {})).toBeNull();
     await expect(t.mutation(api.pinescripts.save, row())).rejects.toThrow();
   });
 
@@ -34,16 +34,16 @@ describe("pinescripts", () => {
     );
     let list = await t.query(api.pinescripts.list, {});
     expect(list).toHaveLength(1);
-    expect(list[0]?.inputs).toBe('{"Período":7}');
-    expect(list[0]?.name).toBe("RSI");
+    expect(list?.[0]?.inputs).toBe('{"Período":7}');
+    expect(list?.[0]?.name).toBe("RSI");
 
     await t.mutation(
       api.pinescripts.save,
       row({ deleted: true, source: "", updatedAt: 300 })
     );
     list = await t.query(api.pinescripts.list, {});
-    expect(list[0]?.deleted).toBe(true);
-    expect(list[0]?.source).toBe("");
-    expect(list[0]?.inputs).toBeNull();
+    expect(list?.[0]?.deleted).toBe(true);
+    expect(list?.[0]?.source).toBe("");
+    expect(list?.[0]?.inputs).toBeNull();
   });
 });
