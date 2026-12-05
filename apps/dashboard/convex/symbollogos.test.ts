@@ -61,3 +61,15 @@ describe("broker names and crypto", () => {
     }
   });
 });
+
+describe("watchlist exchange sections", () => {
+  test("lists in NYSE, Nasdaq, OTC order, empty and bad input left out", async () => {
+    const { parseExchanges } = await import("../lib/markets/exchange-lists");
+    const lists = parseExchanges(
+      JSON.stringify({ OTCM: "ANZGY", XNAS: "", XNYS: "BRK-B  IBM", ZZZZ: "X" })
+    );
+    expect(lists.map((l) => l.name)).toEqual(["NYSE", "OTC"]);
+    expect(lists[0]?.symbols).toEqual(["BRK-B", "IBM"]);
+    expect(parseExchanges("not json")).toEqual([]);
+  });
+});

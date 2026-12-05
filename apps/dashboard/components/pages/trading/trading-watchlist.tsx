@@ -30,6 +30,7 @@ import {
   type WatchItem,
 } from "@/lib/markets/trading";
 import { cn } from "@/lib/utils";
+import { ExchangeSections } from "./exchange-sections";
 import { SymbolIcon } from "./symbol-icon";
 
 export function changeClass(v: number | undefined) {
@@ -79,7 +80,7 @@ export function PriceText({
 
 const MAX_CHANGE_DIGITS = 5;
 
-function Row({
+export function Row({
   item,
   quote,
   active,
@@ -235,7 +236,7 @@ function EditRow({
   );
 }
 
-function SectionHeader({
+export function SectionHeader({
   name,
   count,
   collapsed,
@@ -505,7 +506,7 @@ export function Watchlist({
               >
                 {askReset
                   ? "Toque de novo: substituir pela lista padrão"
-                  : "Restaurar lista padrão (Índices, Forex, Commodities, Juros, Cripto, Ações)"}
+                  : "Restaurar lista padrão (Índices, Forex, Commodities, Juros, Ações)"}
               </button>
             </div>
           </>
@@ -518,6 +519,9 @@ export function Watchlist({
             <Icon className="size-5" name="IconPlusMedium" />
             Adicionar ativo
           </button>
+        )}
+        {editing ? null : (
+          <ExchangeSections active={active} compact={compact} onPick={onPick} />
         )}
       </div>
     </div>
