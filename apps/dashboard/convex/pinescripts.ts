@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { requirePanel } from "./lib";
+import { isPanel, requirePanel } from "./lib";
 
 /**
  * Pine Script® indicators of the trading chart, the same on every device.
@@ -14,7 +14,11 @@ const MAX_SCRIPTS = 300;
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    await requirePanel(ctx);
+    // Without the panel token (e.g. POS PIN only) there is nothing to sync:
+    // null, so the chart keeps the device's copy instead of failing.
+    if (!(await isPanel(ctx))) {
+      return null;
+    }
     const rows = await ctx.db.query("pineScripts").take(MAX_SCRIPTS * 2);
     return rows.map((r) => ({
       sid: r.sid,
