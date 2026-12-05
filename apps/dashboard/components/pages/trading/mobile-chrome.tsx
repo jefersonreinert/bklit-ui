@@ -111,49 +111,41 @@ export function TabBar({
   );
 }
 
-const ROW = 22;
-const SETTLE_MS = 120;
+const SETTLE_MS = 140;
 
 /**
- * iOS-style vertical wheel: the centered row is the value; scroll or tap a
- * neighbor to change it.
+ * Horizontal glass picker over the toolbar, like TradingView's on iPhone:
+ * swipe and the item that stops in the middle becomes the value; tap one
+ * to pick it and close.
  */
-export function Wheel<T extends string>({
+function GlassPicker<T extends string>({
   items,
   value,
   onChange,
   render,
   label,
-  className,
+  onClose,
 }: {
   items: T[];
   value: T;
   onChange: (v: T) => void;
-  render: (v: T, selected: boolean) => ReactNode;
+  render: (v: T) => ReactNode;
   label: string;
-  className?: string;
+  onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const index = Math.max(0, items.indexOf(value));
+  const valueRef = useRef(value);
+  valueRef.current = value;
 
-  // Re-center when the value changes and when the wheel becomes visible
-  // (scrollTop can't be set while a parent is display: none).
+  // Open with the current value in the middle
   useEffect(() => {
     const el = ref.current;
-    if (!el) {
-      return;
+    const sel = el?.querySelector<HTMLElement>("[aria-selected=true]");
+    if (el && sel) {
+      el.scrollLeft = sel.offsetLeft + sel.offsetWidth / 2 - el.clientWidth / 2;
     }
-    const align = () => {
-      if (el.clientHeight > 0 && Math.round(el.scrollTop / ROW) !== index) {
-        el.scrollTo({ top: index * ROW });
-      }
-    };
-    align();
-    const ro = new ResizeObserver(align);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [index]);
+  }, []);
 
   const onScroll = () => {
     if (timer.current) {
@@ -164,42 +156,62 @@ export function Wheel<T extends string>({
       if (!el) {
         return;
       }
-      const next = items[Math.round(el.scrollTop / ROW)];
-      if (next && next !== value) {
-        onChange(next);
+      const mid = el.scrollLeft + el.clientWidth / 2;
+      let best: T | null = null;
+      let dist = Number.POSITIVE_INFINITY;
+      for (const b of el.querySelectorAll<HTMLElement>("[data-v]")) {
+        const d = Math.abs(b.offsetLeft + b.offsetWidth / 2 - mid);
+        if (d < dist) {
+          dist = d;
+          best = b.dataset.v as T;
+        }
+      }
+      if (best && best !== valueRef.current) {
+        onChange(best);
       }
     }, SETTLE_MS);
   };
 
   return (
-    <div
-      aria-label={label}
-      className={cn(
-        "no-scrollbar relative h-[66px] snap-y snap-mandatory overflow-y-auto overscroll-contain py-[22px]",
-        className
-      )}
-      onScroll={onScroll}
-      ref={ref}
-      role="listbox"
-    >
-      {items.map((it) => (
-        <button
-          aria-selected={it === value}
-          className={cn(
-            "block h-[22px] w-full snap-center truncate text-left leading-[22px] transition-all",
-            it === value
-              ? "font-semibold text-[19px] text-foreground"
-              : "text-[13px] text-muted-foreground/50"
-          )}
-          key={it}
-          onClick={() => onChange(it)}
-          role="option"
-          type="button"
+    <>
+      <button
+        aria-label="Fechar seletor"
+        className="fixed inset-0 z-40 cursor-default"
+        onClick={onClose}
+        type="button"
+      />
+      <div className="absolute inset-x-2 bottom-full z-50 mb-2 overflow-hidden rounded-full border border-white/25 bg-background/55 shadow-black/25 shadow-xl ring-1 ring-black/5 backdrop-blur-2xl backdrop-saturate-150 dark:border-white/10">
+        <div
+          aria-label={label}
+          className="no-scrollbar flex snap-x snap-mandatory items-center gap-1 overflow-x-auto overscroll-contain px-[42%] py-1.5"
+          onScroll={onScroll}
+          ref={ref}
+          role="listbox"
         >
-          {render(it, it === value)}
-        </button>
-      ))}
-    </div>
+          {items.map((it) => (
+            <button
+              aria-selected={it === value}
+              className={cn(
+                "flex h-11 shrink-0 snap-center items-center gap-2 whitespace-nowrap rounded-full px-4 font-medium text-[17px] transition-colors",
+                it === value
+                  ? "bg-foreground/10 text-foreground"
+                  : "text-muted-foreground"
+              )}
+              data-v={it}
+              key={it}
+              onClick={() => {
+                onChange(it);
+                onClose();
+              }}
+              role="option"
+              type="button"
+            >
+              {render(it)}
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -306,41 +318,62 @@ export function ChartToolbar({
   more: MoreAction[];
 }) {
   const [menu, setMenu] = useState(false);
+  const [picker, setPicker] = useState<"symbol" | "tf" | null>(null);
   const list = symbols.includes(symbol) ? symbols : [...symbols, symbol];
   const { tfFavorites } = useTrading();
   const tfIds = tfOptions(tfFavorites).map((t) => t.id);
+  const symbolView = (s: string) => (
+    <>
+      <SymbolIcon
+        className="size-6 shrink-0 text-[9px]"
+        label={labelOf(s)}
+        symbol={s}
+      />
+      {labelOf(s)}
+    </>
+  );
   return (
-    <div className="relative flex shrink-0 items-center gap-1 border-t px-3 md:hidden">
-      <Wheel
-        className="w-[38%] shrink-0"
-        items={list}
-        label="Ativo"
-        onChange={onSymbol}
-        render={(s, selected) => (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <SymbolIcon
-              className={cn(
-                "shrink-0",
-                selected
-                  ? "size-[18px] text-[8px]"
-                  : "size-3.5 text-[6px] opacity-50"
-              )}
-              label={labelOf(s)}
-              symbol={s}
-            />
-            <span className="truncate">{labelOf(s)}</span>
-          </span>
-        )}
-        value={symbol}
-      />
-      <Wheel
-        className="w-14 shrink-0"
-        items={tfIds.includes(tf) ? tfIds : [...tfIds, tf]}
-        label="Tempo gráfico"
-        onChange={onTf}
-        render={tfDisplay}
-        value={tf}
-      />
+    <div className="relative flex shrink-0 items-center gap-1 border-t px-2 py-1 md:hidden">
+      <button
+        aria-expanded={picker === "symbol"}
+        aria-label="Trocar ativo"
+        className="flex h-10 min-w-0 items-center gap-2 rounded-full px-2 font-semibold text-[17px] active:bg-muted"
+        onClick={() => setPicker(picker === "symbol" ? null : "symbol")}
+        type="button"
+      >
+        <span className="flex min-w-0 items-center gap-2 truncate">
+          {symbolView(symbol)}
+        </span>
+      </button>
+      <button
+        aria-expanded={picker === "tf"}
+        aria-label="Trocar tempo gráfico"
+        className="flex h-10 shrink-0 items-center rounded-full px-3 font-semibold text-[17px] active:bg-muted"
+        onClick={() => setPicker(picker === "tf" ? null : "tf")}
+        type="button"
+      >
+        {tfDisplay(tf)}
+      </button>
+      {picker === "symbol" ? (
+        <GlassPicker
+          items={list}
+          label="Ativo"
+          onChange={onSymbol}
+          onClose={() => setPicker(null)}
+          render={symbolView}
+          value={symbol}
+        />
+      ) : null}
+      {picker === "tf" ? (
+        <GlassPicker
+          items={tfIds.includes(tf) ? tfIds : [...tfIds, tf]}
+          label="Tempo gráfico"
+          onChange={onTf}
+          onClose={() => setPicker(null)}
+          render={tfDisplay}
+          value={tf}
+        />
+      ) : null}
       <div className="ml-auto flex items-center">
         <ToolButton
           active={drawing}
