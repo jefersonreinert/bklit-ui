@@ -6,6 +6,7 @@ import {
   pineErrorOf,
   pineInputs,
   pineTitle,
+  pineWarnings,
   runPine,
 } from "../pine";
 
@@ -186,4 +187,25 @@ test("fills, na colours, offset, barcolor, plotchar, plotcandle", async () => {
   const ch = r.plots.find((p) => p.style === "char");
   assert.equal(ch?.char, "▲");
   assert.equal(r.candles[0]?.ohlc.at(-1)?.[3], candles.at(-1)?.close);
+});
+
+test("TradingView-only parts are explained", async () => {
+  const src = `// comment with volume
+import toodegrees/forex_factory_utility/17 as ffUtil
+//@version=6
+indicator("x")
+s = request.seed("a", "b", close)
+plot(close)`;
+  const w = pineWarnings(src);
+  assert.ok(w[0]?.includes("toodegrees/forex_factory_utility/17"));
+  assert.ok(w.some((x) => x.startsWith("request.seed")));
+  assert.ok(!w.some((x) => x.startsWith("volume")), "comments are ignored");
+  try {
+    await runPine(src, candles);
+    assert.fail("should not run");
+  } catch (e) {
+    const err = pineErrorOf(e);
+    assert.ok(err.message.includes("bibliotecas publicadas no TradingView"));
+    assert.ok(err.message.includes("toodegrees/forex_factory_utility/17"));
+  }
 });

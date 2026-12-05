@@ -12,6 +12,7 @@ import {
   type PineScript,
   pineErrorOf,
   pineTitle,
+  pineWarnings,
   removePineScript,
   runPine,
   savePineScript,
@@ -38,7 +39,8 @@ interface Draft {
 type Log =
   | { kind: "ok"; text: string }
   | { kind: "error"; error: PineError }
-  | { kind: "info"; text: string };
+  | { kind: "info"; text: string }
+  | { kind: "warn"; text: string };
 
 const blankDraft = (): Draft => ({ id: null, name: "", source: PINE_BLANK });
 
@@ -99,6 +101,10 @@ export function PineEditor({
     }
     setBusy(true);
     const t0 = performance.now();
+    const warns: Log[] = pineWarnings(draft.source).map((text) => ({
+      kind: "warn",
+      text,
+    }));
     try {
       const result = await runPine(draft.source, candles);
       const ms = Math.round(performance.now() - t0);
@@ -108,10 +114,11 @@ export function PineEditor({
           kind: "ok",
           text: `Compilado: “${result.title}” · ${lines} ${lines === 1 ? "plot" : "plots"} · ${result.overlay ? "no gráfico" : "painel abaixo"} · ${ms} ms`,
         },
+        ...warns,
       ]);
       return result;
     } catch (e) {
-      setLog([{ kind: "error", error: pineErrorOf(e) }]);
+      setLog([{ kind: "error", error: pineErrorOf(e) }, ...warns]);
       return null;
     } finally {
       setBusy(false);
@@ -249,9 +256,10 @@ export function PineEditor({
                 ) : (
                   <p
                     className={cn(
-                      l.kind === "ok"
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : "text-muted-foreground"
+                      l.kind === "ok" &&
+                        "text-emerald-600 dark:text-emerald-400",
+                      l.kind === "warn" && "text-amber-600 dark:text-amber-400",
+                      l.kind === "info" && "text-muted-foreground"
                     )}
                     // biome-ignore lint/suspicious/noArrayIndexKey: log lines
                     key={i}
