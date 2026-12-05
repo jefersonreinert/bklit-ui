@@ -1,3 +1,4 @@
+import { numberFormat } from "@/lib/intl-cache";
 // drawing-engine.ts — Types, hit-testing, and utilities for SVG chart drawings
 // Adapted from bklit-ui Canvas engine for Visx SVG index-based scales
 
@@ -328,9 +329,9 @@ export function hitTestHandle(
 
 export function formatPrice(price: number): string {
   const absPrice = Math.abs(price)
-  if (absPrice >= 1000) return price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  if (absPrice >= 1) return price.toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 })
-  if (absPrice >= 0.0001) return price.toLocaleString(undefined, { minimumFractionDigits: 5, maximumFractionDigits: 5 })
+  if (absPrice >= 1000) return numberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(price)
+  if (absPrice >= 1) return numberFormat(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(price)
+  if (absPrice >= 0.0001) return numberFormat(undefined, { minimumFractionDigits: 5, maximumFractionDigits: 5 }).format(price)
   return price.toString()
 }
 

@@ -61,6 +61,8 @@ export interface ChartFeed {
   reload: () => void;
   /** EA status when the candles come from MT5. */
   ea: Mt5Candles | null;
+  /** Broker symbol when the candles stream live from the MT5 relay */
+  liveSymbol?: string | null;
   loadOlder: () => void;
 }
 
@@ -119,6 +121,7 @@ function useWebFeed(
 
 function relayFeed(relay: RelayCandles): ChartFeed {
   return {
+    liveSymbol: relay.symbol,
     candles: relay.candles,
     error: null,
     digits: relay.digits,

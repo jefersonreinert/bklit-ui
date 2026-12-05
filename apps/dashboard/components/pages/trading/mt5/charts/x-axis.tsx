@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useChart } from "./chart-context";
 import { formatAxisLabel } from "../lib/timezone";
+import { dateFormat } from "@/lib/intl-cache";
 
 export function XAxis({ numTicks = 6, timezone = "" }: { numTicks?: number; timezone?: string }) {
   const { data, xScale, innerHeight } = useChart();
@@ -22,8 +23,8 @@ export function XAxis({ numTicks = 6, timezone = "" }: { numTicks?: number; time
       const label = timezone
         ? formatAxisLabel(date, timezone, showDate)
         : showDate
-          ? date.toLocaleString("en-US", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false })
-          : date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+          ? dateFormat("en-US", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(date)
+          : dateFormat("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(date);
 
       result.push({
         x: xScale(i) ?? 0,

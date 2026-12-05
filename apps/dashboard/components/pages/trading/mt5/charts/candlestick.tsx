@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { memo, useId } from "react";
 import { useChart } from "./chart-context";
 
 interface CandlestickProps {
@@ -43,84 +43,92 @@ export function Candlestick({
         </clipPath>
       </defs>
       {data.map((d: any, index: number) => {
-        const x = xScale(index) ?? 0;
-        const yOpen = yScale(d.open) ?? 0;
-        const yClose = yScale(d.close) ?? 0;
-        const yHigh = yScale(d.high) ?? 0;
-        const yLow = yScale(d.low) ?? 0;
         const isUp = d.close >= d.open;
         const custom = colorAt?.(start + index);
-
-        if (mode === "line") {
-          // Ultra-zoomed-out: single vertical line, colored by direction
-          return (
-            <line
-              key={index}
-              x1={x}
-              y1={yHigh}
-              x2={x}
-              y2={yLow}
-              stroke={custom ?? (isUp ? positiveFill : negativeFill)}
-              strokeWidth={Math.max(0.5, bw)}
-            />
-          );
-        }
-
-        const bodyTop = Math.min(yOpen, yClose);
-        const bodyHeight = Math.max(1, Math.abs(yClose - yOpen));
-        const bodyLeft = x - bw / 2;
-        const fill = custom ?? (isUp ? positiveFill : negativeFill);
-        const wickColor = custom ?? (isUp ? positiveWickFill : negativeWickFill);
-
-        if (mode === "thin") {
-          // Medium zoom: body rect + wick, no border stroke
-          return (
-            <g key={index}>
-              <line
-                x1={x}
-                y1={yHigh}
-                x2={x}
-                y2={yLow}
-                stroke={wickColor}
-                strokeWidth={1}
-              />
-              <rect
-                x={bodyLeft}
-                y={bodyTop}
-                width={bw}
-                height={bodyHeight}
-                fill={fill}
-                rx={0}
-              />
-            </g>
-          );
-        }
-
-        // Full candle: body + wick + border
-        const borderColor = isUp ? positiveBorder : negativeBorder;
         return (
-          <g key={index}>
-            <line
-              x1={x}
-              y1={yHigh}
-              x2={x}
-              y2={yLow}
-              stroke={wickColor}
-              strokeWidth={1.5}
-            />
-            <rect
-              x={bodyLeft}
-              y={bodyTop}
-              width={bw}
-              height={bodyHeight}
-              fill={fill}
-              stroke={borderColor}
-              strokeWidth={0.5}
-              rx={1}
-            />
-          </g>
+          <CandleMark
+            bodyFill={custom ?? (isUp ? positiveFill : negativeFill)}
+            border={isUp ? positiveBorder : negativeBorder}
+            bw={bw}
+            // biome-ignore lint/suspicious/noArrayIndexKey: candle slot
+            key={index}
+            mode={mode}
+            wick={custom ?? (isUp ? positiveWickFill : negativeWickFill)}
+            x={xScale(index) ?? 0}
+            yClose={yScale(d.close) ?? 0}
+            yHigh={yScale(d.high) ?? 0}
+            yLow={yScale(d.low) ?? 0}
+            yOpen={yScale(d.open) ?? 0}
+          />
         );
       })}
     </g>
   );
 }
+
+/**
+ * One candle. Memoized on its numbers, so a live tick redraws only the
+ * forming candle (and all of them only when the scale changes).
+ */
+const CandleMark = memo(function CandleMark({
+  x,
+  yOpen,
+  yClose,
+  yHigh,
+  yLow,
+  bw,
+  mode,
+  bodyFill,
+  wick,
+  border,
+}: {
+  x: number;
+  yOpen: number;
+  yClose: number;
+  yHigh: number;
+  yLow: number;
+  bw: number;
+  mode: "line" | "thin" | "full";
+  bodyFill: string;
+  wick: string;
+  border: string;
+}) {
+  if (mode === "line") {
+    return (
+      <line
+        stroke={bodyFill}
+        strokeWidth={Math.max(0.5, bw)}
+        x1={x}
+        x2={x}
+        y1={yHigh}
+        y2={yLow}
+      />
+    );
+  }
+  const bodyTop = Math.min(yOpen, yClose);
+  const bodyHeight = Math.max(1, Math.abs(yClose - yOpen));
+  const bodyLeft = x - bw / 2;
+  if (mode === "thin") {
+    return (
+      <g>
+        <line stroke={wick} strokeWidth={1} x1={x} x2={x} y1={yHigh} y2={yLow} />
+        <rect fill={bodyFill} height={bodyHeight} rx={0} width={bw} x={bodyLeft} y={bodyTop} />
+      </g>
+    );
+  }
+  return (
+    <g>
+      <line stroke={wick} strokeWidth={1.5} x1={x} x2={x} y1={yHigh} y2={yLow} />
+      <rect
+        fill={bodyFill}
+        height={bodyHeight}
+        rx={1}
+        stroke={border}
+        strokeWidth={0.5}
+        width={bw}
+        x={bodyLeft}
+        y={bodyTop}
+      />
+    </g>
+  );
+});
