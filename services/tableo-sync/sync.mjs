@@ -12,11 +12,14 @@
 // Env (see /etc/tableo-sync.env):
 //   TBS_POST_URL   https://<convex-site>/tableo-bo/sync
 //   TBS_TOKEN      shared secret (Convex env LSB_TOKEN)
-//   TBS_SECRETS    file with TABLEO_EMAIL / TABLEO_PASSWORD
+//   TBS_SECRETS    file with TABLEO_EMAIL / TABLEO_PASSWORD / TABLEO_TOTP
+//                  (TABLEO_TOTP: the authenticator-app setup key, base32;
+//                  the sync types the 6-digit code itself when Tableo asks)
 //   TBS_PROFILE    browser profile (default /var/lib/tableo-sync/profile)
 //   TBS_STATE      state file (default /var/lib/tableo-sync/state.json)
 //   TBS_DRY=1      read and print, do not post
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 
@@ -82,6 +85,8 @@ const secrets = Object.fromEntries(
     .map((l) => l.split(/=(.*)/s).slice(0, 2))
 );
 let loggingIn = false;
+const LOGIN_POST =
+  /^https:\/\/app\.tableo\.com\/(login|[\w/-]*(two-factor|2fa|otp)[\w/-]*)\/?(\?|$)/i;
 const blocked = [];
 const ctx = await chromium.launchPersistentContext(PROFILE, {
   headless: true,
@@ -92,8 +97,8 @@ await ctx.route("**/*", (route) => {
   if (["GET", "HEAD", "OPTIONS"].includes(r.method())) {
     return route.continue();
   }
-  // The login form is the only thing ever sent
-  if (loggingIn && r.method() === "POST" && /^https:\/\/app\.tableo\.com\/login\/?(\?|$)/.test(r.url())) {
+  // The login form (and its 2FA code) is the only thing ever sent
+  if (loggingIn && r.method() === "POST" && LOGIN_POST.test(r.url())) {
     return route.continue();
   }
   blocked.push(`${r.method()} ${r.url().slice(0, 80)}`);
@@ -101,25 +106,88 @@ await ctx.route("**/*", (route) => {
 });
 const page = ctx.pages()[0] ?? (await ctx.newPage());
 
+/** RFC 6238 code (SHA-1, 6 digits, 30 s) from the authenticator setup key. */
+function totp(key, at = Date.now()) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const ch of key.replace(/[\s=]/g, "").toUpperCase()) {
+    const v = alphabet.indexOf(ch);
+    if (v < 0) {
+      throw new Error("TABLEO_TOTP is not a valid setup key");
+    }
+    bits += v.toString(2).padStart(5, "0");
+  }
+  const bytes = Buffer.from(bits.match(/.{8}/g).map((b) => Number.parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const h = crypto.createHmac("sha1", bytes).update(counter).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+const CODE_INPUT =
+  'input[name=code], input[name=one_time_password], input[name=otp], input[autocomplete="one-time-code"]';
+const onTwoFactor = () => /two-factor|2fa|otp/i.test(new URL(page.url()).pathname);
+
+async function typeTwoFactorCode() {
+  if (!secrets.TABLEO_TOTP) {
+    throw new Error("Tableo asks for a 2FA code but TABLEO_TOTP is not in the secrets file");
+  }
+  // A code about to expire may be refused: wait for a fresh one
+  const left = 30_000 - (Date.now() % 30_000);
+  if (left < 4000) {
+    await page.waitForTimeout(left + 500);
+  }
+  const input =
+    (await page.$(CODE_INPUT)) ??
+    (await page.$('input:not([type=hidden]):not([type=checkbox]):not([type=email]):not([type=password])'));
+  if (!input) {
+    throw new Error("Tableo 2FA page: no code field found");
+  }
+  await input.click();
+  // keyboard: works for one field and for six one-digit boxes
+  await page.keyboard.type(totp(secrets.TABLEO_TOTP), { delay: 40 });
+  log("2FA code typed");
+  await Promise.all([
+    page
+      .waitForURL((u) => !(u.pathname.startsWith("/login") || /two-factor|2fa|otp/i.test(u.pathname)), {
+        timeout: 60_000,
+      })
+      .catch(() => undefined),
+    page.keyboard.press("Enter"),
+  ]);
+}
+
 async function ensureLogin() {
   await page.goto(`${BASE}/admin/dashboard`, { waitUntil: "domcontentloaded", timeout: 90_000 });
-  if (!page.url().includes("/login")) {
+  if (!(page.url().includes("/login") || onTwoFactor())) {
     return;
   }
   log("session ended: logging in again");
   loggingIn = true;
   try {
-    await page.fill("input[name=email]", secrets.TABLEO_EMAIL);
-    await page.fill("input[name=password]", secrets.TABLEO_PASSWORD);
-    await Promise.all([
-      page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 60_000 }),
-      page.keyboard.press("Enter"),
-    ]);
+    if (!onTwoFactor()) {
+      await page.fill("input[name=email]", secrets.TABLEO_EMAIL);
+      await page.fill("input[name=password]", secrets.TABLEO_PASSWORD);
+      await page.keyboard.press("Enter");
+      // Either in, or Tableo asks for the 2FA code (own page or a field)
+      for (let i = 0; i < 120; i++) {
+        await page.waitForTimeout(500);
+        const url = new URL(page.url());
+        const out = !(url.pathname.startsWith("/login") || onTwoFactor());
+        if (out || onTwoFactor() || (await page.$(CODE_INPUT).catch(() => null))) {
+          break;
+        }
+      }
+    }
+    if (onTwoFactor() || (await page.$(CODE_INPUT))) {
+      await typeTwoFactorCode();
+    }
   } finally {
     loggingIn = false;
   }
-  if (page.url().includes("/login")) {
-    throw new Error("Tableo login failed (2FA or password changed?)");
+  if (page.url().includes("/login") || onTwoFactor()) {
+    throw new Error("Tableo login failed (2FA code refused or password changed?)");
   }
 }
 
