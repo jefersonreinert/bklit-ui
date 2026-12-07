@@ -504,7 +504,7 @@ function isConnected(status: ConnectorsStatus | null, key: ConnectorKey) {
     return false;
   }
   if (key === "youtube") {
-    return status.youtube.available;
+    return status.youtube.available || Boolean(status.google.youtube);
   }
   if (key === "whatsapp") {
     return Boolean(status.whatsapp?.available && status.whatsapp.unlocked);

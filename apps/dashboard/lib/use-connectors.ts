@@ -170,7 +170,8 @@ export function connectedKeys(status: ConnectorsStatus | null) {
   if (status.google.connected) {
     keys.push("gmail", "drive");
   }
-  if (status.youtube.available) {
+  // server key, or the Google login with YouTube access
+  if (status.youtube.available || status.google.youtube) {
     keys.push("youtube");
   }
   if (status.whatsapp.available && status.whatsapp.unlocked) {
