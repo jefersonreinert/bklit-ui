@@ -379,6 +379,29 @@ function NoteArea({ note, s }: { note: Note; s: NotesState }) {
     onTag: (t) => s.setTag(t),
     onToggleTask: (line) =>
       saveNote({ ...note, content: toggleTask(note.content, line) }),
+    database: {
+      save: (start, end, json) => {
+        const base = latest.current;
+        const lines = base.content.split("\n");
+        const fence = lines[start] ?? "";
+        lines.splice(start, end - start + 1, fence.trim(), json, "```");
+        saveNote({ ...base, content: lines.join("\n") });
+      },
+      page: (id) => {
+        const n = s.notes.find((x) => x.id === id);
+        return n ? { title: n.title, icon: n.icon } : undefined;
+      },
+      open: (id) => s.open(id),
+      createRow: (title) =>
+        createNote({ title, parentId: note.id, folder: note.folder }).id,
+      renameRow: (id, title) => {
+        const n = s.notes.find((x) => x.id === id);
+        if (n && title.trim()) {
+          rename(s.notes, n, title.trim());
+        }
+      },
+      deleteRow: (id) => deleteNote(id),
+    },
   };
   const latest = useRef(note);
   latest.current = note;
@@ -438,7 +461,14 @@ function NoteArea({ note, s }: { note: Note; s: NotesState }) {
               )}
             >
               {hero}
-              <article className="mx-auto max-w-3xl px-5 pb-32 md:px-10">
+              <article
+                className={cn(
+                  "mx-auto px-5 pb-32 md:px-10",
+                  note.content.includes("```database")
+                    ? "max-w-6xl"
+                    : "max-w-3xl"
+                )}
+              >
                 <NoteMarkdown
                   actions={actions}
                   text={writing ? `${writer.live}▍` : note.content}

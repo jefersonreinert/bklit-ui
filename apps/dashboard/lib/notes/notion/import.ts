@@ -1,6 +1,8 @@
+import { databaseBlock, databaseFromCsv } from "../database";
 import { addFile, currentFiles, currentNotes, newId, saveNote } from "../db";
+import { type Logo, loadLogos, logoValue } from "../svgl";
 import type { Note } from "../types";
-import { markdownTable, parseCsv } from "./csv";
+import { parseCsv } from "./csv";
 import { htmlToMarkdown } from "./html";
 import {
   baseOf,
@@ -215,17 +217,138 @@ function readPage(page: Page, vfs: Vfs) {
   page.body = raw; // CSV: turned into a table once row pages are known
 }
 
-/** Database: a table of its rows, the first column linking to row pages. */
+/** Database: an interactive table of its rows, each linked to its page. */
 function databaseTable(page: Page, pages: Page[]) {
-  const rows = parseCsv(page.body);
   const rowPages = new Map(
-    pages.filter((p) => p.parent === page).map((p) => [p.title, p])
+    pages.filter((p) => p.parent === page).map((p) => [p.title, p.noteId])
   );
-  const linked = rows.map((r, i) => {
-    const target = i > 0 ? rowPages.get(r[0] ?? "") : undefined;
-    return target ? [`[${r[0]}](note:${target.noteId})`, ...r.slice(1)] : r;
-  });
-  return markdownTable(linked);
+  return databaseBlock(
+    databaseFromCsv(parseCsv(page.body), (title) => rowPages.get(title))
+  );
+}
+
+const WORDS = /[^\p{L}\p{N}]+/u;
+const words = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .split(WORDS)
+    .filter(Boolean);
+
+/** Parent brands whose products are named "<Parent> <Product>". */
+const PARENT_BRANDS = new Set([
+  "microsoft",
+  "google",
+  "apple",
+  "amazon",
+  "adobe",
+  "aws",
+]);
+/** Words that are not part of the brand ("Brave Browser" → "Brave"). */
+const GENERIC = new Set(["browser", "app", "inc", "formerly"]);
+
+/** The ways a logo's name can appear in a page title. */
+function logoNames(title: string): string[][] {
+  const w = words(title);
+  const out = [w];
+  if (w.length > 1 && PARENT_BRANDS.has(w[0] ?? "")) {
+    out.push(w.slice(1));
+  }
+  const core = w.filter((x) => !GENERIC.has(x));
+  if (core.length > 0 && core.length < w.length) {
+    out.push(core);
+  }
+  if (w.length > 1) {
+    out.push([w.join("")]);
+  }
+  return out;
+}
+
+/** The brand logo whose name appears in a title ("Google Drive", "Groq"…). */
+export function matchLogo(title: string, logos: Logo[]): Logo | null {
+  const t = words(title);
+  const compact = [t.join(""), ...t];
+  const has = (w: string[]) =>
+    t.some((_, i) => w.every((x, k) => t[i + k] === x)) ||
+    (w.length === 1 && compact.includes(w[0] ?? ""));
+  let best: Logo | null = null;
+  let bestLen = 0;
+  for (const l of logos) {
+    for (const w of logoNames(l.title)) {
+      const len = w.join("").length;
+      // exact names beat aliases of the same length
+      const score = len + (w.length === words(l.title).length ? 0.5 : 0);
+      if (len < 2 || score <= bestLen) {
+        continue;
+      }
+      if (has(w)) {
+        best = l;
+        bestLen = score;
+      }
+    }
+  }
+  return best;
+}
+
+const CATEGORY_EMOJI: Record<string, string> = {
+  ia: "🤖",
+  ai: "🤖",
+  bots: "🤖",
+  bot: "🤖",
+  email: "✉️",
+  "e-mail": "✉️",
+  busca: "🔎",
+  search: "🔎",
+  infra: "🛠️",
+  midia: "🎬",
+  mídia: "🎬",
+  media: "🎬",
+  voz: "🎙️",
+  voice: "🎙️",
+  viagens: "✈️",
+  viagem: "✈️",
+  travel: "✈️",
+  trading: "📈",
+  finanças: "💰",
+  financas: "💰",
+  finance: "💰",
+  trabalho: "💼",
+  work: "💼",
+  produtividade: "⚡",
+  productivity: "⚡",
+};
+const PROPERTY_VALUE = /^\*\*[^*]+:\*\*\s*(.+)$|^[^:\n]{1,40}:\s*(.+)$/;
+
+/** An emoji for the row's category property, when it is a known one. */
+function categoryEmoji(body: string) {
+  for (const line of body.split("\n").slice(0, 12)) {
+    const m = PROPERTY_VALUE.exec(line.trim());
+    const value = (m?.[1] ?? m?.[2] ?? "").trim().toLowerCase();
+    const emoji = CATEGORY_EMOJI[value];
+    if (emoji) {
+      return emoji;
+    }
+  }
+  return undefined;
+}
+
+/** Rows without an icon get their brand's logo, when there is one. */
+async function autoLogos(pages: Page[]) {
+  const rows = pages.filter((p) => p.parent?.kind === "csv" && !p.icon);
+  if (rows.length === 0) {
+    return;
+  }
+  const logos = await loadLogos().catch(() => [] as Logo[]);
+  for (const p of rows) {
+    const keep = p.existing?.icon;
+    if (keep) {
+      p.icon = keep;
+      continue;
+    }
+    const logo = matchLogo(p.title, logos);
+    p.icon = logo ? logoValue(logo) : categoryEmoji(p.body);
+  }
 }
 
 /* ------------------------------ links/files ------------------------------ */
@@ -536,6 +659,9 @@ export async function importNotion(
         : p.icon;
     p.cover = await imageRef(ctx, p, p.cover);
     done++;
+  }
+  if (!opts.rowIcon) {
+    await autoLogos(pages);
   }
   const used = new Set(ctx.uploads.keys());
   pages = pages.filter((p) => p.kind !== "media" || !used.has(p.path));

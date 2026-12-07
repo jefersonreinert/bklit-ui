@@ -1,7 +1,9 @@
 "use client";
 
 import { Fragment, type ReactNode } from "react";
+import { DATABASE_LANG } from "@/lib/notes/database";
 import { cn } from "@/lib/utils";
+import { type DatabaseActions, DatabaseBlock } from "./note-database";
 import { ChartEmbed, MediaEmbed } from "./note-embeds";
 
 /**
@@ -9,7 +11,8 @@ import { ChartEmbed, MediaEmbed } from "./note-embeds";
  * tasks, quotes, callouts (a quote starting with an emoji), toggles
  * (<details>), code, $$ equations, tables, rules, [[links]], page links
  * (note:<id>), #tags, links, media embeds (images, video, YouTube, audio,
- * PDFs, files) and ```chart blocks.
+ * PDFs, files), ```chart blocks and ```database blocks (Notion-style
+ * databases).
  */
 
 export interface MarkdownActions {
@@ -22,6 +25,8 @@ export interface MarkdownActions {
   /** Page links by id ([label](note:<id>), from imports). */
   hasId?: (id: string) => boolean;
   onOpenId?: (id: string) => void;
+  /** Editing of ```database blocks (read-only without it). */
+  database?: DatabaseActions;
 }
 
 const INLINE =
@@ -218,6 +223,19 @@ const parseFence: Parser = (ctx, i) => {
     j++;
   }
   const next = j + 1;
+  if (lang === DATABASE_LANG) {
+    return {
+      node: (
+        <DatabaseBlock
+          actions={ctx.actions.database}
+          end={j + ctx.offset}
+          source={body.join("\n")}
+          start={i + ctx.offset}
+        />
+      ),
+      next,
+    };
+  }
   if (lang.startsWith("chart")) {
     const source = [lang.slice(5).trim(), ...body].join("\n").trim();
     return { node: <ChartEmbed source={source} />, next };
