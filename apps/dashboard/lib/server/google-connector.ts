@@ -65,9 +65,21 @@ interface TokenResponse {
   expires_in: number;
 }
 
+/**
+ * A value pasted from a phone often comes back as a link
+ * ("http://123-abc.apps.googleusercontent.com/") or with spaces: keep the bare value.
+ */
+export function cleanOAuthValue(v: string | undefined) {
+  return (v ?? "")
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/+$/, "")
+    .trim();
+}
+
 export function googleConfig() {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  const clientId = cleanOAuthValue(process.env.GOOGLE_CLIENT_ID);
+  const clientSecret = cleanOAuthValue(process.env.GOOGLE_CLIENT_SECRET);
   return clientId && clientSecret ? { clientId, clientSecret } : null;
 }
 
