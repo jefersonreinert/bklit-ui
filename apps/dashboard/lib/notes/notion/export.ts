@@ -1,4 +1,5 @@
 import { zipSync } from "fflate";
+import { databasesToMarkdown } from "../database";
 import { childrenOf, fileBlob, fileMeta } from "../db";
 import { findByTitle } from "../links";
 import type { Note } from "../types";
@@ -76,7 +77,7 @@ async function pageMarkdown(
   const linkTo = (target: Entry | undefined, label: string) =>
     target ? `[${label}](${relativeLink(dir, target.path)})` : label;
 
-  let md = entry.note.content
+  let md = databasesToMarkdown(entry.note.content)
     .replace(NOTE_LINK, (_, label: string, id: string) =>
       linkTo(entries.get(id), label)
     )
