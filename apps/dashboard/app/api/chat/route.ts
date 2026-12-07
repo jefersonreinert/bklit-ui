@@ -355,6 +355,8 @@ async function resolveConnectors(
   if (!connectorsSecret()) {
     return out;
   }
+  // YouTube also works with the Google login alone (no server key)
+  const wantsYoutube = requested?.includes("youtube") ?? false;
   const wants = {
     notion: requested?.includes("notion") ?? false,
     github: requested?.includes("github") ?? false,
@@ -368,10 +370,13 @@ async function resolveConnectors(
           out.github = g ? { token: g.token, login: g.login } : null;
         })
       : null,
-    wants.gmail || wants.drive || out.youtube
+    wants.gmail || wants.drive || wantsYoutube
       ? resolveGoogle(request, out, wants)
       : null,
   ]);
+  if (wantsYoutube && out.google?.youtube) {
+    out.youtube = true;
+  }
   return out;
 }
 

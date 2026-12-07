@@ -293,7 +293,9 @@ function GoogleCard({
 function YoutubeCard({ status }: { status: ConnectorsStatus | null }) {
   const yt = status?.youtube;
   const ready = yt?.available ?? false;
-  let state = "Configuração pendente";
+  // The Google login with YouTube access is enough for the assistant
+  const account = status?.google.youtube ?? false;
+  let state = account ? "Conectado" : "Configuração pendente";
   if (ready) {
     state = yt?.transcripts
       ? "Ativo com transcrição"
@@ -306,7 +308,9 @@ function YoutubeCard({ status }: { status: ConnectorsStatus | null }) {
         <div className="min-w-0 flex-1">
           <CardTitle className="flex flex-wrap items-center gap-2">
             YouTube
-            <Badge variant={ready ? "secondary" : "outline"}>{state}</Badge>
+            <Badge variant={ready || account ? "secondary" : "outline"}>
+              {state}
+            </Badge>
           </CardTitle>
           <CardDescription>
             Pesquisa vídeos de qualquer canal, detalhes, duração, playlists
