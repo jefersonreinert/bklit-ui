@@ -201,6 +201,16 @@ async function bookings(slug, from, to) {
     if (r.component === BILLING) {
       throw Object.assign(new Error("Tableo account blocked: overdue bills"), { billing: true });
     }
+    // Any other page instead of the bookings list (2FA setup, profile, a
+    // redesign) is an error, never "0 bookings": the app would wipe its copy
+    if (!r.props.bookings) {
+      const e2fa = r.props.enforcement;
+      throw new Error(
+        e2fa?.required && e2fa?.needsSetup
+          ? `Tableo requires two-factor authentication (deadline ${e2fa.deadline ?? "?"}): set it up in Tableo → Profile`
+          : `Tableo showed "${r.component}" instead of the bookings list`
+      );
+    }
     const list = r.props.bookings ?? {};
     out.push(...(list.data ?? []).map(booking));
     if (!list.last_page || p >= list.last_page) {
