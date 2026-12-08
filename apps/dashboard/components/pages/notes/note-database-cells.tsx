@@ -54,51 +54,64 @@ export interface ViewProps {
   addRow: (cells?: Record<string, string>) => void;
 }
 
+/*
+ * Colors follow the app's themes (dark, beige, light): neutral surfaces
+ * from the theme tokens, and only a small dot carries an option's meaning.
+ */
+const NEUTRAL_PILL = "bg-foreground/[0.06] text-foreground/80";
 export const PILL: Record<OptionColor, string> = {
-  gray: "bg-zinc-500/15 text-zinc-700 dark:text-zinc-300",
-  brown: "bg-amber-900/15 text-amber-900 dark:text-amber-200",
-  orange: "bg-orange-500/15 text-orange-700 dark:text-orange-300",
-  yellow: "bg-yellow-500/20 text-yellow-800 dark:text-yellow-200",
-  green: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-  blue: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
-  purple: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
-  pink: "bg-pink-500/15 text-pink-700 dark:text-pink-300",
-  red: "bg-red-500/15 text-red-700 dark:text-red-300",
+  gray: NEUTRAL_PILL,
+  brown: NEUTRAL_PILL,
+  orange: NEUTRAL_PILL,
+  yellow: NEUTRAL_PILL,
+  green: NEUTRAL_PILL,
+  blue: NEUTRAL_PILL,
+  purple: NEUTRAL_PILL,
+  pink: NEUTRAL_PILL,
+  red: NEUTRAL_PILL,
 };
 export const DOT: Record<OptionColor, string> = {
-  gray: "bg-zinc-400",
-  brown: "bg-amber-800",
-  orange: "bg-orange-500",
-  yellow: "bg-yellow-500",
-  green: "bg-emerald-500",
-  blue: "bg-sky-500",
-  purple: "bg-violet-500",
-  pink: "bg-pink-500",
-  red: "bg-red-500",
+  gray: "bg-foreground/30",
+  brown: "bg-foreground/45",
+  orange: "bg-[#c8813f]/80",
+  yellow: "bg-[#c9a227]/80",
+  green: "bg-[#5f8f6b]",
+  blue: "bg-foreground/55",
+  purple: "bg-foreground/55",
+  pink: "bg-foreground/55",
+  red: "bg-destructive",
 };
 export const BAND: Record<OptionColor, string> = {
-  gray: "from-zinc-400/30",
-  brown: "from-amber-800/30",
-  orange: "from-orange-400/35",
-  yellow: "from-yellow-400/35",
-  green: "from-emerald-400/35",
-  blue: "from-sky-400/35",
-  purple: "from-violet-400/35",
-  pink: "from-pink-400/35",
-  red: "from-red-400/35",
+  gray: "from-foreground/[0.05]",
+  brown: "from-foreground/[0.07]",
+  orange: "from-foreground/[0.07]",
+  yellow: "from-foreground/[0.07]",
+  green: "from-foreground/[0.07]",
+  blue: "from-foreground/[0.07]",
+  purple: "from-foreground/[0.07]",
+  pink: "from-foreground/[0.07]",
+  red: "from-foreground/[0.07]",
 };
-/** Chart / map colors per option color. */
-export const HEX: Record<OptionColor, string> = {
-  gray: "#a1a1aa",
-  brown: "#a16207",
-  orange: "#f97316",
-  yellow: "#eab308",
-  green: "#10b981",
-  blue: "#0ea5e9",
-  purple: "#8b5cf6",
-  pink: "#ec4899",
-  red: "#ef4444",
+/** The app's chart ramp (follows the theme), as in the assistant's charts. */
+export const chartColor = (i: number) =>
+  `var(--ai-chart-${(i % 5) + 1}, var(--chart-${(i % 5) + 1}))`;
+const TONE_INDEX: Record<OptionColor, number> = {
+  gray: 3,
+  brown: 1,
+  orange: 2,
+  yellow: 3,
+  green: 0,
+  blue: 1,
+  purple: 2,
+  pink: 3,
+  red: 4,
 };
+/** Bars, timeline and pins: a shade of the theme's chart ramp per option. */
+export const tone = (c: OptionColor | undefined) =>
+  chartColor(c ? TONE_INDEX[c] : 0);
+/** The app's bar texture: the color fading downwards. */
+export const barFill = (color: string, down = false) =>
+  `linear-gradient(${down ? "0deg" : "180deg"}, ${color}, color-mix(in oklch, ${color} 55%, transparent))`;
 
 export const TYPE_ICON: Record<ColumnType, IconName> = {
   title: "IconFileText",
@@ -165,14 +178,21 @@ const HAS_TIME = /\d:\d{2}/;
 
 /* --------------------------------- pills --------------------------------- */
 
+const SEMANTIC = new Set<OptionColor>(["green", "red", "orange", "yellow"]);
+
 export function Pill({ option, name }: { option?: DbOption; name: string }) {
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1.5 truncate rounded-md px-2 py-0.5 font-medium text-[12.5px] leading-5",
+        "inline-flex max-w-full items-center gap-1.5 truncate rounded-md px-2 py-0.5 text-[12.5px] leading-5",
         PILL[option?.color ?? "gray"]
       )}
     >
+      {option && SEMANTIC.has(option.color) ? (
+        <span
+          className={cn("size-1.5 shrink-0 rounded-full", DOT[option.color])}
+        />
+      ) : null}
       {name}
     </span>
   );
@@ -189,7 +209,7 @@ export function StatusPill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-medium text-[12.5px] leading-5",
+        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[12.5px] leading-5",
         PILL[color]
       )}
     >
@@ -335,7 +355,7 @@ function NumberCell({ col, value }: { col: DbColumn; value: string }) {
     <span
       className={cn(
         "block text-right tabular-nums",
-        n < 0 && col.format !== "percent" && "text-red-600 dark:text-red-400"
+        n < 0 && col.format !== "percent" && "text-destructive"
       )}
     >
       {text}
@@ -385,7 +405,7 @@ export function CellView({ col, value }: { col: DbColumn; value: string }) {
           className={cn(
             "inline-flex size-4 items-center justify-center rounded-[5px] border",
             isChecked(value)
-              ? "border-sky-500 bg-sky-500 text-white"
+              ? "border-primary bg-primary text-primary-foreground"
               : "border-muted-foreground/40"
           )}
         >
