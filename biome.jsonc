@@ -43,6 +43,13 @@
       "assist": { "enabled": false }
     },
     {
+      // Vendored from bklit/bklit-ui upstream (newer choropleth), kept unchanged
+      "includes": ["packages/ui/src/charts/geo/**"],
+      "formatter": { "enabled": false },
+      "linter": { "enabled": false },
+      "assist": { "enabled": false }
+    },
+    {
       // Generated shadcn registry sources (registry:build); not hand-edited
       "includes": ["packages/ui/registry/**"],
       "formatter": { "enabled": false },

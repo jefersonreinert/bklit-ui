@@ -6,6 +6,7 @@
   "sideEffects": false,
   "exports": {
     "./charts": "./src/charts/index.ts",
+    "./charts/geo": "./src/charts/geo/choropleth/index.ts",
     "./lib/utils": "./src/lib/utils.ts",
     "./components/shimmering-text": "./src/components/shimmering-text.tsx",
     "./button": "./src/button.tsx",

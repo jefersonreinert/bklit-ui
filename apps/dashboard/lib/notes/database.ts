@@ -107,6 +107,26 @@ export interface ChartSettings {
   cumulative?: boolean;
 }
 
+/** Map view look (bklit choropleth). */
+export interface MapSettings {
+  /** Regions filled by how many items they have, or a dot lattice. */
+  style: "regions" | "dots";
+  /** Flat, 3D following the pointer, or tilted. */
+  camera: "flat" | "pointer" | "tilt";
+  marker: "pin" | "circle" | "diamond" | "square" | "triangle";
+  graticule: boolean;
+  /** Textured background (the chart fill texture of the settings). */
+  background: boolean;
+}
+
+export const DEFAULT_MAP: MapSettings = {
+  style: "regions",
+  camera: "flat",
+  marker: "pin",
+  graticule: true,
+  background: false,
+};
+
 export interface DbView {
   id: string;
   name: string;
@@ -127,6 +147,7 @@ export interface DbView {
   /** Gallery / feed card image (files column). */
   coverColumn?: string | null;
   chart?: ChartSettings;
+  map?: MapSettings;
   wrap?: boolean;
   showIcon?: boolean;
   verticalLines?: boolean;
