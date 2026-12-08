@@ -51,6 +51,7 @@ type Page =
   | "lat"
   | "lng"
   | "cover"
+  | "chart"
   | "chart-x"
   | "chart-y";
 
@@ -546,6 +547,13 @@ function PropertiesPage({
   );
 }
 
+const AGGS: { v: Aggregate; label: string }[] = [
+  { v: "count", label: "Contar" },
+  { v: "sum", label: "Somar" },
+  { v: "avg", label: "Média" },
+];
+
+/** The chart view's own page: type cards, data and calculation groups. */
 function ChartPage({
   db,
   view,
@@ -562,67 +570,68 @@ function ChartPage({
     return null;
   }
   const setChart = (p: Partial<typeof s>) => set({ chart: { ...s, ...p } });
-  const aggs: { a: Aggregate; label: string }[] = [
-    { a: "count", label: "Contar" },
-    { a: "sum", label: "Somar" },
-    { a: "avg", label: "Média" },
-  ];
+  const xIsDate = db.columns.find((c) => c.id === s.x)?.type === "date";
   return (
     <>
-      <div className="grid grid-cols-4 gap-1 pb-1">
+      <SectionTitle title="Tipo" />
+      <div className="grid grid-cols-2 gap-2.5 rounded-3xl border border-border/60 bg-card p-2.5 md:gap-2 md:p-2">
         {CHART_KINDS.map((k) => (
           <button
-            aria-label={k.label}
+            aria-pressed={s.kind === k.kind}
             className={cn(
-              "flex flex-col items-center gap-1 rounded-lg border p-1.5 text-[10px]",
+              "flex flex-col items-center justify-center gap-1.5 rounded-2xl border bg-background px-1 py-4 text-[13px] transition-colors md:py-3 md:text-xs",
               s.kind === k.kind
-                ? "border-foreground/60 bg-foreground/[0.06] text-foreground"
-                : "text-muted-foreground hover:bg-muted"
+                ? "border-primary text-foreground ring-1 ring-primary"
+                : "border-border/70 text-muted-foreground hover:text-foreground"
             )}
             key={k.kind}
             onClick={() => setChart({ kind: k.kind })}
             type="button"
           >
-            <Icon className="size-4" name={k.icon} />
-            {k.label.split(" ")[0]}
+            <Icon className="size-6 md:size-5" name={k.icon} />
+            {k.label}
           </button>
         ))}
       </div>
-      <Row
-        icon="IconLayoutColumn"
-        label="Eixo X (agrupar por)"
-        onClick={() => go("chart-x")}
-        value={nameOf(db, s.x)}
-      />
-      <Row
-        icon="IconCalculator"
-        label="Valor"
-        onClick={() => go("chart-y")}
-        value={nameOf(db, s.y) ?? "Contagem"}
-      />
-      {s.y ? (
-        <div className="flex gap-1 px-2 py-1">
-          {aggs.map((a) => (
-            <button
-              className={cn(
-                "flex-1 rounded-md border px-2 py-1 text-xs",
-                s.agg === a.a ? "border-foreground" : "text-muted-foreground"
-              )}
-              key={a.a}
-              onClick={() => setChart({ agg: a.a })}
-              type="button"
-            >
-              {a.label}
-            </button>
-          ))}
+      <div className="mt-5">
+        <SectionTitle title="Dados" />
+        <div className={LIST}>
+          <Row
+            icon="IconLayoutColumn"
+            label="Eixo X (agrupar por)"
+            onClick={() => go("chart-x")}
+            value={nameOf(db, s.x)}
+          />
+          <Row
+            icon="IconCalculator"
+            label="Valor"
+            onClick={() => go("chart-y")}
+            value={nameOf(db, s.y) ?? "Contagem"}
+          />
         </div>
-      ) : null}
-      {db.columns.find((c) => c.id === s.x)?.type === "date" ? (
-        <Toggle
-          label="Acumulado"
-          on={Boolean(s.cumulative)}
-          onChange={(on) => setChart({ cumulative: on })}
-        />
+      </div>
+      {s.y || xIsDate ? (
+        <div className="mt-5">
+          <SectionTitle title="Cálculo" />
+          <div className={LIST}>
+            {s.y ? (
+              <div className="px-1.5 py-2">
+                <Segmented
+                  onPick={(agg) => setChart({ agg })}
+                  options={AGGS}
+                  value={s.agg}
+                />
+              </div>
+            ) : null}
+            {xIsDate ? (
+              <Toggle
+                label="Acumulado"
+                on={Boolean(s.cumulative)}
+                onChange={(on) => setChart({ cumulative: on })}
+              />
+            ) : null}
+          </div>
+        </div>
       ) : null}
     </>
   );
@@ -956,16 +965,29 @@ export function ViewSettings({
         </>
       );
       break;
+    case "chart":
+      body = (
+        <>
+          <Back onBack={back} title="Gráfico" />
+          <ChartPage db={db} go={setPage} set={set} view={view} />
+        </>
+      );
+      break;
     case "group":
       body = (
         <>
-          <Back onBack={back} title="Agrupar por" />
+          <Back onBack={back} title="Agrupar" />
           <ColumnList
             columns={db.columns.filter((c) => OPTION_TYPES.has(c.type))}
             none="Nenhum"
             onPick={pickTo("groupBy")}
             selected={view.groupBy}
+            title="Agrupar por"
           />
+          <p className="px-3.5 pt-3 text-muted-foreground text-xs">
+            Cada opção vira uma coluna do quadro. Arraste os cartões entre
+            colunas para mudar o valor.
+          </p>
         </>
       );
       break;
@@ -1034,7 +1056,7 @@ export function ViewSettings({
       body = (
         <>
           <Back
-            onBack={() => setPage("main")}
+            onBack={() => setPage("chart")}
             title={page === "chart-x" ? "Eixo X" : "Valor"}
           />
           <ColumnList
@@ -1058,9 +1080,14 @@ export function ViewSettings({
                       : { ...s, y: id, agg: id ? "sum" : "count" },
                 });
               }
-              back();
+              setPage("chart");
             }}
             selected={page === "chart-x" ? s?.x : s?.y}
+            title={
+              page === "chart-x"
+                ? "Categorias (seleção, status, data…)"
+                : "Somar uma propriedade numérica"
+            }
           />
         </>
       );
@@ -1178,7 +1205,18 @@ export function ViewSettings({
           ) : null}
           {view.type === "chart" ? (
             <Group title="Gráfico">
-              <ChartPage db={db} go={setPage} set={set} view={view} />
+              <Row
+                icon="IconPieChart2"
+                label="Tipo e dados"
+                onClick={() => setPage("chart")}
+                value={
+                  CHART_KINDS.find(
+                    (k) =>
+                      k.kind ===
+                      (view.chart ?? viewDefaults(db, "chart").chart)?.kind
+                  )?.label
+                }
+              />
             </Group>
           ) : null}
           <DisplayToggles set={set} view={view} />
