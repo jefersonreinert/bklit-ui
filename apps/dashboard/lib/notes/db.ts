@@ -364,3 +364,31 @@ export async function fileBlob(id: string) {
   );
   return record?.blob ?? null;
 }
+
+/** Rewrites an attachment's content in place (database rows of big tables). */
+export async function replaceFile(id: string, blob: Blob) {
+  const record = await run<NoteFile | undefined>("files", "readonly", (s) =>
+    s.get(id)
+  );
+  if (!record) {
+    return;
+  }
+  const next = {
+    ...record,
+    blob,
+    size: blob.size,
+    type: blob.type || record.type,
+  };
+  await run("files", "readwrite", (s) => s.put(next));
+  const url = urls.get(id);
+  if (url) {
+    URL.revokeObjectURL(url);
+    urls.delete(id);
+  }
+  emit({
+    ...state,
+    files: state.files.map((f) =>
+      f.id === id ? { ...f, size: blob.size } : f
+    ),
+  });
+}

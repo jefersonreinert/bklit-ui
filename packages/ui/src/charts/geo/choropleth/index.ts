@@ -54,3 +54,4 @@ export {
 export type { TransformMatrix } from "./choropleth-zoom-matrix";
 export { fetchWorldData, useWorldDataStandalone } from "./use-world-data";
 export { countPointsByFeature } from "./point-counts";
+export { ChoroplethPoints, type ChoroplethPointsProps } from "./choropleth-points";

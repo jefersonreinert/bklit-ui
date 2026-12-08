@@ -1,4 +1,4 @@
-import { databaseBlock, databaseFromCsv } from "../database";
+import { BIG_ROWS_CHARS, databaseBlock, databaseFromCsv } from "../database";
 import { addFile, currentFiles, currentNotes, newId, saveNote } from "../db";
 import { type Logo, loadLogos, logoValue } from "../svgl";
 import type { Note } from "../types";
@@ -318,6 +318,41 @@ function rowMatcher(page: Page, pages: Page[], header: string[]) {
   };
 }
 
+/** Above this many rows, rows that hold only their properties get no page. */
+const BARE_ROWS_FROM = 500;
+
+/**
+ * Big databases (34,000 communes…) would become as many notes; a row page
+ * that only repeats its properties adds nothing to the table, so those are
+ * left out (rows with their own text keep their page).
+ */
+function dropBareRows(pages: Page[]) {
+  const rowsOf = new Map<Page, Page[]>();
+  for (const p of pages) {
+    if (p.parent?.kind === "csv") {
+      const list = rowsOf.get(p.parent) ?? [];
+      list.push(p);
+      rowsOf.set(p.parent, list);
+    }
+  }
+  const parents = new Set(pages.map((p) => p.parent));
+  const drop = new Set<Page>();
+  for (const [, rows] of rowsOf) {
+    if (rows.length < BARE_ROWS_FROM) {
+      continue;
+    }
+    for (const r of rows) {
+      const bare = r.body
+        .split("\n")
+        .every((l) => l.trim() === "" || PROPERTY.test(l));
+      if (bare && !parents.has(r) && !r.existing) {
+        drop.add(r);
+      }
+    }
+  }
+  return drop.size > 0 ? pages.filter((p) => !drop.has(p)) : pages;
+}
+
 /** Database: an interactive database of its rows, with views worked out. */
 async function databaseTable(
   ctx: Context,
@@ -329,13 +364,26 @@ async function databaseTable(
   const files = await cellFiles(ctx, page, rows);
   const match = rowMatcher(page, pages, rows[0] ?? []);
   const id = page.key.startsWith("notion:") ? page.key.slice(7) : "";
-  return databaseBlock(
-    databaseFromCsv(rows, {
-      rowPage: (_title, row) => match(row),
-      viewHeader: headers.get(id),
-      file: (path) => files.get(path) ?? null,
-    })
-  );
+  const db = databaseFromCsv(rows, {
+    rowPage: (_title, row) => match(row),
+    viewHeader: headers.get(id),
+    file: (path) => files.get(path) ?? null,
+  });
+  const json = JSON.stringify(db.rows);
+  if (json.length > BIG_ROWS_CHARS) {
+    // too big for a note: the rows live in an attachment
+    const meta = await addFile(
+      new File([json], `${page.title}.rows.json`, { type: "application/json" })
+    );
+    ctx.uploaded.count++;
+    return databaseBlock({
+      ...db,
+      rows: [],
+      rowsRef: `att:${meta.id}`,
+      rowCount: db.rows.length,
+    });
+  }
+  return databaseBlock(db);
 }
 
 const WORDS = /[^\p{L}\p{N}]+/u;
@@ -734,6 +782,7 @@ export async function importNotion(
     readPage(p, vfs);
   }
   const headers = viewHeaders(vfs);
+  pages = dropBareRows(pages);
   const ctx: Context = {
     vfs,
     // Files are embedded where linked, not linked as pages

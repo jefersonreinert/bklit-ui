@@ -144,6 +144,9 @@ export interface DbView {
   endColumn?: string | null;
   /** Map: place column. */
   placeColumn?: string | null;
+  /** Map: latitude / longitude columns (used before the place). */
+  latColumn?: string | null;
+  lngColumn?: string | null;
   /** Gallery / feed card image (files column). */
   coverColumn?: string | null;
   chart?: ChartSettings;
@@ -157,6 +160,12 @@ export interface Database {
   v: 2;
   columns: DbColumn[];
   rows: DbRow[];
+  /**
+   * Big databases keep their rows in an attachment (att:<id>, JSON) so the
+   * note stays small; `rows` is then empty in the block and filled on load.
+   */
+  rowsRef?: string;
+  rowCount?: number;
   views: DbView[];
   /** Id of the open view. */
   active: string;
@@ -166,6 +175,13 @@ export const DATABASE_LANG = "database";
 
 const SECRET_NAME =
   /(credencia|credential|senha|password|passwd|secret|segredo|token|api[ _-]?key|chave|\bkey\b|pin\b)/i;
+const LAT_NAME = /^(lat|latitude)$/i;
+const LNG_NAME = /^(lng|lon|long|longitude)$/i;
+/** Numbers that are identifiers (keep leading zeros, never summed). */
+const CODE_NAME =
+  /(\bcode\b|código|codigo|\bid\b|insee|postal|zip|\bcep\b|ticket|phone|telefone|\bnif\b|\bvat\b|iban)/i;
+const COUNT_NAME =
+  /(population|popula|habitantes|count|quantidade|qty|quantity|units|unidades|total|amount|valor|value|sales|vendas|revenue|receita|profit|lucro)/i;
 const PLACE_NAME =
   /^(place|location|local|localização|localizacao|endereço|endereco|address|cidade|city|lugar|venue)$/i;
 const URL_RE = /^https?:\/\/\S+$/i;
@@ -276,6 +292,7 @@ function numberFormat(values: string[]): NumberFormat {
   return "number";
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: an ordered list of type rules, clearer flat
 export function inferType(
   name: string,
   values: string[],
@@ -312,6 +329,10 @@ export function inferType(
   }
   if (filled.every((v) => isDateLike(v.trim()))) {
     return "date";
+  }
+  // identifiers ("01001", "2A", ticket numbers) are text, never options
+  if (CODE_NAME.test(name)) {
+    return "text";
   }
   if (all(NUMBER_RE)) {
     return "number";
@@ -467,27 +488,32 @@ function pick(
   )[0];
 }
 
-/** Best grouping: status, then the select with a handful of options. */
+/** Best grouping: status, then a select with a handful of options. */
 function groupColumn(db: Database) {
   const status = pick(db, ["status"]);
   if (status && (status.options?.length ?? 0) > 1) {
     return status;
   }
+  const options = (c: DbColumn) => c.options?.length ?? 0;
+  // 2–30 options make readable columns; more than that is a long scroll
+  const readable = (c: DbColumn) => options(c) >= 2 && options(c) <= 30;
   return db.columns
     .filter(
       (c) =>
         (c.type === "select" || c.type === "status") &&
-        (c.options?.length ?? 0) > 1 &&
+        options(c) > 1 &&
         filledIn(db, c) > 0
     )
     .sort(
       (a, b) =>
+        Number(readable(b)) - Number(readable(a)) ||
         filledIn(db, b) - filledIn(db, a) ||
-        (a.options?.length ?? 0) - (b.options?.length ?? 0)
+        options(a) - options(b)
     )[0];
 }
 
 /** Settings a view of this type needs, filled in from the properties. */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one case per layout
 export function viewDefaults(db: Database, type: ViewType): Partial<DbView> {
   const group = groupColumn(db);
   const start = pick(db, ["date"], START_NAME);
@@ -503,14 +529,39 @@ export function viewDefaults(db: Database, type: ViewType): Partial<DbView> {
     case "gallery":
     case "feed":
       return { coverColumn: cover?.id ?? null };
-    case "map":
-      return { placeColumn: pick(db, ["place"])?.id ?? null };
+    case "map": {
+      const lat = db.columns.find(
+        (c) => c.type === "number" && LAT_NAME.test(c.name.trim())
+      );
+      const lng = db.columns.find(
+        (c) => c.type === "number" && LNG_NAME.test(c.name.trim())
+      );
+      return {
+        placeColumn: pick(db, ["place"])?.id ?? null,
+        latColumn: lat && lng ? lat.id : null,
+        lngColumn: lat && lng ? lng.id : null,
+      };
+    }
     case "chart": {
       const x =
         group ??
         pick(db, ["select", "relation", "multi_select", "status"]) ??
         start;
-      const y = pick(db, ["number"], MONEY_NAME);
+      // a quantity worth summing (not coordinates or the like)
+      const y = db.columns
+        .filter(
+          (c) =>
+            c.type === "number" &&
+            !LAT_NAME.test(c.name.trim()) &&
+            !LNG_NAME.test(c.name.trim()) &&
+            filledIn(db, c) > 0
+        )
+        .sort(
+          (a, b) =>
+            Number(MONEY_NAME.test(b.name) || COUNT_NAME.test(b.name)) -
+            Number(MONEY_NAME.test(a.name) || COUNT_NAME.test(a.name))
+        )
+        .find((c) => MONEY_NAME.test(c.name) || COUNT_NAME.test(c.name));
       return {
         chart: {
           kind: x?.type === "date" ? "line" : "bar",
@@ -567,7 +618,8 @@ export function suggestedViews(db: Database): ViewType[] {
   if (chart?.x && db.rows.length > 1) {
     out.push("chart");
   }
-  if (d("map").placeColumn) {
+  const map = d("map");
+  if (map.placeColumn || map.latColumn) {
     out.push("map");
   }
   return out;
@@ -636,6 +688,9 @@ export function databaseBlock(db: Database) {
   return `\`\`\`${DATABASE_LANG}\n${JSON.stringify(db)}\n\`\`\``;
 }
 
+/** Rows above this size go to an attachment (notes stay well under 1 MB). */
+export const BIG_ROWS_CHARS = 200_000;
+
 type LegacyDatabase = Omit<Database, "v" | "views" | "active"> & {
   v?: number;
   views?: DbView[];
@@ -656,6 +711,9 @@ export function parseDatabase(source: string): Database | null {
         rows: raw.rows,
         views: raw.views,
         active: raw.active ?? raw.views[0]?.id ?? "",
+        ...(raw.rowsRef
+          ? { rowsRef: raw.rowsRef, rowCount: raw.rowCount }
+          : {}),
       };
     }
     // v1: one view; hidden lived on the columns
