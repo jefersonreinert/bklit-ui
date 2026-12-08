@@ -22,6 +22,12 @@ function fakeGmail(total: number) {
     if (url.endsWith("/messages/send") || url.endsWith("/drafts/send")) {
       return json({ id: "sent1", threadId: "th1" });
     }
+    if (url.includes("/messages/batchDelete")) {
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    if (url.includes("calendar/v3")) {
+      return json({ items: [] });
+    }
     if (url.includes("/messages/batchModify")) {
       return Promise.resolve(new Response(null, { status: 204 }));
     }
@@ -178,5 +184,57 @@ describe("gmail_send", () => {
     assert.deepEqual(calls.find((c) => c.url.endsWith("/drafts/send"))?.body, {
       id: "d1",
     });
+  });
+});
+
+describe("google_api", () => {
+  it("calls Google APIs and refuses other hosts", async () => {
+    const calls = fakeGmail(0);
+    const bad = await runGoogleTool("tok", "google_api", {
+      method: "GET",
+      url: "https://evil.example.com/x",
+    });
+    assert.equal(bad.isError, true);
+    await runGoogleTool("tok", "google_api", {
+      method: "GET",
+      url: "https://www.googleapis.com/calendar/v3/calendars/primary/events",
+      query: { maxResults: 5 },
+    });
+    assert.ok(calls.at(-1)?.url.includes("calendar/v3"));
+    assert.ok(calls.at(-1)?.url.includes("maxResults=5"));
+  });
+
+  it("asks before deleting and never sends mail", async () => {
+    const calls = fakeGmail(0);
+    const r = await runGoogleTool("tok", "google_api", {
+      method: "DELETE",
+      url: "https://www.googleapis.com/drive/v3/files/abc",
+    });
+    assert.ok(r.content.startsWith("NADA foi feito"));
+    assert.equal(calls.length, 0);
+    const send = await runGoogleTool("tok", "google_api", {
+      method: "POST",
+      url: "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+      body: { raw: "x" },
+    });
+    assert.equal(send.isError, true);
+  });
+});
+
+describe("delete_forever", () => {
+  it("always needs confirm, then batch-deletes", async () => {
+    const calls = fakeGmail(3);
+    const r = await runGoogleTool("tok", "gmail_organize", {
+      action: "delete_forever",
+      query: "from:spam@x.com",
+    });
+    assert.ok(r.content.includes("PARA SEMPRE"));
+    assert.ok(!calls.some((c) => c.url.includes("batchDelete")));
+    await runGoogleTool("tok", "gmail_organize", {
+      action: "delete_forever",
+      query: "from:spam@x.com",
+      confirm: true,
+    });
+    assert.ok(calls.some((c) => c.url.includes("batchDelete")));
   });
 });

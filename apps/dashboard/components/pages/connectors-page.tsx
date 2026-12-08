@@ -215,9 +215,20 @@ function GoogleCard({
     );
   } else if (connected) {
     action = (
-      <Button onClick={onDisconnect} size="sm" variant="outline">
-        Desconectar
-      </Button>
+      <span className="flex flex-wrap gap-2">
+        {google?.full ? null : (
+          <Button
+            nativeButton={false}
+            render={<a href={googleStartUrl()} />}
+            size="sm"
+          >
+            Reconectar e liberar tudo
+          </Button>
+        )}
+        <Button onClick={onDisconnect} size="sm" variant="outline">
+          Desconectar
+        </Button>
+      </span>
     );
   } else if (google && !google.available) {
     action = (
@@ -246,12 +257,13 @@ function GoogleCard({
         </span>
         <div className="min-w-0 flex-1">
           <CardTitle className="flex flex-wrap items-center gap-2">
-            Gmail e Google Drive
+            Google (Gmail, Drive e mais)
             <StatusBadge connected={connected} />
           </CardTitle>
           <CardDescription>
             Um login do Google libera a página E-mail e dá ao assistente acesso
-            ao Gmail (ler e criar rascunhos) e ao Drive (somente leitura).
+            ao Gmail, ao Drive e às outras APIs ativas no seu projeto do Google
+            (Agenda, Planilhas, Documentos, Contatos, Tarefas…).
           </CardDescription>
         </div>
       </CardHeader>
@@ -260,8 +272,8 @@ function GoogleCard({
           {[
             "Ler, responder e enviar e-mails na página E-mail",
             "Assistente resume e-mails de fornecedores e reservas",
-            "Assistente escreve rascunhos — você revisa e envia",
-            "Buscar contratos, planilhas e notas fiscais no Drive",
+            "Assistente escreve e envia e-mails depois do seu sim",
+            "Drive, Agenda, Planilhas, Documentos, Contatos e Tarefas",
           ].map((t) => (
             <li className="flex items-center gap-2" key={t}>
               <Icon className="size-4 shrink-0" name="IconCheckmark1Small" />
@@ -279,15 +291,22 @@ function GoogleCard({
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
           <p className="text-muted-foreground text-xs">
-            {connected
-              ? `Conectado como ${google?.email ?? "sua conta"}. O acesso fica salvo neste navegador.`
-              : "Você vai escolher a conta e confirmar as permissões na tela do Google."}
+            {googleNote(connected, google?.full, google?.email)}
           </p>
           {action}
         </div>
       </CardContent>
     </Card>
   );
+}
+
+function googleNote(connected: boolean, full?: boolean, email?: string) {
+  if (!connected) {
+    return "Você vai escolher a conta e confirmar as permissões na tela do Google.";
+  }
+  return full
+    ? `Conectado como ${email ?? "sua conta"}. O acesso fica salvo neste navegador.`
+    : "Há permissões novas (Agenda, Planilhas, Drive com edição…): reconecte para liberar.";
 }
 
 function YoutubeCard({ status }: { status: ConnectorsStatus | null }) {

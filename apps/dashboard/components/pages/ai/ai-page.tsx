@@ -117,6 +117,8 @@ const TOOL_LABELS: Record<string, string> = {
   gmail_send: "Enviando e-mail",
   gmail_organize: "Organizando e-mails",
   gmail_labels: "Organizando marcadores",
+  google_apis_enabled: "Vendo as APIs do Google",
+  google_api: "Usando o Google",
   drive_search: "Pesquisando no Drive",
   drive_read_file: "Lendo arquivo",
   youtube_search: "Pesquisando no YouTube",
