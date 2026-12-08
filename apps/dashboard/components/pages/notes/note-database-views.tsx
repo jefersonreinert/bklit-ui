@@ -31,7 +31,7 @@ import {
 import { cn } from "@/lib/utils";
 import {
   BAND,
-  barFill,
+  BarPaint,
   CellEditor,
   CellView,
   chartColor,
@@ -738,17 +738,19 @@ export function TimelineView({ db, view, rows, actions }: ViewProps) {
               </button>
               <div className="relative flex-1">
                 <button
-                  className="absolute top-1.5 flex h-7 items-center truncate rounded-md px-2 text-left text-[12px] text-primary-foreground shadow-xs hover:brightness-110"
+                  className="absolute top-1.5 flex h-7 items-center overflow-hidden rounded-md px-2 text-left text-[12px] text-primary-foreground shadow-xs hover:brightness-110"
                   onClick={() => r.page && actions.open(r.page)}
                   style={{
                     left: ((dayStart(span.start) - from) / DAY) * dayW,
                     width: Math.max(span.days * dayW, 24),
-                    background: barFill(tone(color)),
                   }}
                   title={rowName(db, r, actions)}
                   type="button"
                 >
-                  {span.days * dayW > 70 ? rowName(db, r, actions) : ""}
+                  <BarPaint color={tone(color)} />
+                  <span className="relative truncate">
+                    {span.days * dayW > 70 ? rowName(db, r, actions) : ""}
+                  </span>
                 </button>
               </div>
             </div>
@@ -794,13 +796,14 @@ function Bars({
                 style={{ left: `${(-min / range) * 100}%` }}
               />
               <div
-                className="absolute inset-y-0.5 rounded-md transition-all"
+                className="absolute inset-y-0.5 overflow-hidden rounded-md transition-all"
                 style={{
                   left: `${((Math.min(0, p.value) - min) / range) * 100}%`,
                   width: `${(Math.abs(p.value) / range) * 100}%`,
-                  background: barFill(colors[i] ?? chartColor(0)),
                 }}
-              />
+              >
+                <BarPaint color={colors[i] ?? chartColor(0)} />
+              </div>
             </div>
             <span className="w-20 shrink-0 tabular-nums">
               {valueFmt.format(p.value)}
@@ -832,14 +835,18 @@ function Bars({
                 style={{ top: `${zero}%` }}
               />
               <div
-                className="absolute inset-x-[12%] rounded-md transition-all"
+                className="absolute inset-x-[12%] overflow-hidden rounded-md transition-all"
                 style={{
                   top: `${((max - Math.max(0, p.value)) / range) * 100}%`,
                   height: `${Math.max((Math.abs(p.value) / range) * 100, 0.6)}%`,
-                  background: barFill(colors[i] ?? chartColor(0), p.value < 0),
                 }}
                 title={`${p.label}: ${valueFmt.format(p.value)}`}
-              />
+              >
+                <BarPaint
+                  color={colors[i] ?? chartColor(0)}
+                  down={p.value < 0}
+                />
+              </div>
               <span
                 className="absolute inset-x-0 text-center text-[11px] tabular-nums"
                 style={
@@ -850,7 +857,7 @@ function Bars({
                       }
                     : {
                         top: `calc(${((max - p.value) / range) * 100}% - 18px)`,
-                        color: "var(--primary-foreground)",
+                        color: "var(--foreground)",
                       }
                 }
               >

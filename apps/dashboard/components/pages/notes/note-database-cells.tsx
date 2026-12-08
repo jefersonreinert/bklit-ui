@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { renderPatternPreset, useChartFillStyle } from "@bklitui/ui/charts";
+import { useId, useState } from "react";
 import { Icon, type IconName } from "@/lib/icons";
 import {
   type ColumnType,
@@ -684,4 +685,70 @@ export function rowColor(db: Database, row: DbRow): OptionColor | undefined {
     (c) => (c.type === "status" || c.type === "select") && row.cells[c.id]
   );
   return col?.options?.find((o) => o.name === row.cells[col.id])?.color;
+}
+
+/**
+ * A bar's paint under the app-wide chart fill (Configurações → Gráficos):
+ * original (fading gradient), gradient, solid or one of the textures, in
+ * the bar's color. Fills its (relative, rounded, overflow-hidden) parent.
+ */
+export function BarPaint({
+  color,
+  down = false,
+}: {
+  color: string;
+  down?: boolean;
+}) {
+  const style = useChartFillStyle();
+  const id = `db-bar-${useId().replace(/:/g, "")}`;
+  if (style.mode === "default") {
+    return (
+      <span
+        aria-hidden="true"
+        className="absolute inset-0"
+        style={{ background: barFill(color, down) }}
+      />
+    );
+  }
+  if (style.mode === "solid") {
+    return (
+      <span
+        aria-hidden="true"
+        className="absolute inset-0"
+        style={{ background: color }}
+      />
+    );
+  }
+  let defs: React.ReactNode;
+  if (style.mode === "gradient") {
+    defs = (
+      <defs>
+        <linearGradient
+          id={id}
+          x1="0"
+          x2="0"
+          y1={down ? "1" : "0"}
+          y2={down ? "0" : "1"}
+        >
+          <stop offset="0%" stopColor={color} stopOpacity={1} />
+          <stop offset="100%" stopColor={color} stopOpacity={0.35} />
+        </linearGradient>
+      </defs>
+    );
+  } else {
+    defs = renderPatternPreset(style.pattern, id, {
+      color,
+      scale: style.scale,
+      opacity: style.opacity,
+      tileBackground: style.tint
+        ? `color-mix(in oklch, ${color} 22%, transparent)`
+        : undefined,
+    });
+  }
+  return (
+    <svg aria-hidden="true" className="absolute inset-0 size-full">
+      {defs}
+      <rect fill={`url(#${id})`} height="100%" width="100%" />
+    </svg>
+  );
 }
