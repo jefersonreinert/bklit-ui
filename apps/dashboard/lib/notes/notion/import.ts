@@ -67,6 +67,8 @@ interface Page {
   cover?: string;
   /** Position of the first link to this page inside its parent. */
   order: number;
+  /** Linked database: the page it is shown in ("Page/Database/" folder). */
+  via?: string;
 }
 
 const PAGE_EXT = /\.(md|markdown|html?|csv)$/i;
@@ -78,6 +80,7 @@ const NOTION_ID = /^(.*?)\s+([0-9a-f]{32})$/i;
 /** Pages exported from these notes end in the note's own id. */
 const APP_ID = /^(.*?)\s+([a-z0-9]{9,16})$/;
 const ALL_SUFFIX = /_all$/;
+const LINKED = /^(.+?)\s+[0-9a-f]{32}_(.+)$/i;
 const TITLE_LINE = /^#\s+(.+)$/;
 const PROPERTY = /^([^:\n*#>|[-][^:\n]{0,59}):\s+(.*)$/;
 const ASIDE = /<aside>\s*\n?([\s\S]*?)\n?\s*<\/aside>/g;
@@ -95,9 +98,17 @@ const MAX_CHARS = 350_000;
 function nameParts(path: string) {
   const base = baseOf(path).replace(EXT, "").replace(ALL_SUFFIX, "");
   const m = NOTION_ID.exec(base);
-  return m
-    ? { stem: (m[1] ?? "").trim(), notionId: (m[2] ?? "").toLowerCase() }
-    : { stem: base.trim(), notionId: undefined };
+  if (!m) {
+    return { stem: base.trim(), notionId: undefined, via: undefined };
+  }
+  const stem = (m[1] ?? "").trim();
+  // A database shown inside another page: "Page <id>_Database <id>"
+  const linked = LINKED.exec(stem);
+  return {
+    stem: linked ? (linked[2] ?? "").trim() : stem,
+    notionId: (m[2] ?? "").toLowerCase(),
+    via: linked ? (linked[1] ?? "").trim() : undefined,
+  };
 }
 
 function kindOf(path: string): Kind {
@@ -111,12 +122,23 @@ function kindOf(path: string): Kind {
   return ext.startsWith("htm") ? "html" : "md";
 }
 
-/** Databases come as "X.csv" and "X_all.csv": keep the complete one. */
+/**
+ * Databases come as "X.csv" (the exported view: its visible properties)
+ * and "X_all.csv" (every property), sometimes in different folders: keep
+ * one per database, the complete one.
+ */
 function pagePaths(vfs: Vfs) {
   const paths = [...vfs.keys()].filter(
     (p) => PAGE_EXT.test(p) || MEDIA_EXT.test(p)
   );
-  const all = new Set(paths.filter((p) => ALL_SUFFIX.test(p.replace(EXT, ""))));
+  const isAll = (p: string) => ALL_SUFFIX.test(p.replace(EXT, ""));
+  const fullIds = new Set(
+    paths
+      .filter((p) => kindOf(p) === "csv" && isAll(p))
+      .map((p) => nameParts(p).notionId)
+      .filter(Boolean)
+  );
+  const all = new Set(paths.filter(isAll));
   return paths.filter((p) => {
     if (p === "index.html") {
       return false; // HTML workspace exports: just a list of top pages
@@ -124,8 +146,25 @@ function pagePaths(vfs: Vfs) {
     if (kindOf(p) !== "csv" || all.has(p)) {
       return true;
     }
-    return !all.has(p.replace(EXT, "_all.csv"));
+    const id = nameParts(p).notionId;
+    return !(all.has(p.replace(EXT, "_all.csv")) || (id && fullIds.has(id)));
   });
+}
+
+/** Header of each database's exported view CSV, by database id. */
+function viewHeaders(vfs: Vfs) {
+  const out = new Map<string, string[]>();
+  for (const p of vfs.keys()) {
+    if (kindOf(p) !== "csv" || ALL_SUFFIX.test(p.replace(EXT, ""))) {
+      continue;
+    }
+    const id = nameParts(p).notionId;
+    const head = parseCsv(text(vfs.get(p) ?? new Uint8Array()))[0];
+    if (id && head) {
+      out.set(id, head);
+    }
+  }
+  return out;
 }
 
 function parentDir(dir: string) {
@@ -142,6 +181,11 @@ function linkParents(pages: Page[]) {
     folders.set(`${p.dir}${baseOf(p.path).replace(EXT, "")}/`, p);
     if (id) {
       folders.set(`${p.dir}${p.stem} ${id}/`, p);
+      // newer exports shorten the id of folders: "Name 2dd2-14fd"
+      folders.set(`${p.dir}${p.stem} ${id.slice(0, 4)}-${id.slice(-4)}/`, p);
+    }
+    if (p.via) {
+      folders.set(`${p.dir}${p.via}/${p.stem}/`, p);
     }
   }
   for (const p of pages) {
@@ -217,13 +261,80 @@ function readPage(page: Page, vfs: Vfs) {
   page.body = raw; // CSV: turned into a table once row pages are known
 }
 
-/** Database: an interactive table of its rows, each linked to its page. */
-function databaseTable(page: Page, pages: Page[]) {
-  const rowPages = new Map(
-    pages.filter((p) => p.parent === page).map((p) => [p.title, p.noteId])
-  );
+const FILE_CELL = /\.(png|jpe?g|gif|webp|avif|svg|heic|pdf|mp4|mov|webm)$/i;
+const CELL_SPLIT = /\s*,\s*/;
+
+/** Uploads the files a database's cells point to; path → att:<id>. */
+async function cellFiles(ctx: Context, page: Page, rows: string[][]) {
+  const out = new Map<string, string>();
+  for (const r of rows.slice(1)) {
+    for (const cell of r) {
+      for (const part of cell.split(CELL_SPLIT)) {
+        const v = part.trim();
+        if (!FILE_CELL.test(v) || SCHEME.test(v) || out.has(v)) {
+          continue;
+        }
+        const id = await upload(ctx, joinPath(page.dir, safeDecode(v)));
+        if (id) {
+          out.set(v, `att:${id}`);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Row title → page. Notion names rows freely, so several can share a
+ * title ("GBPUSD" ×4): those go to the page whose properties match the row.
+ */
+function rowMatcher(page: Page, pages: Page[], header: string[]) {
+  const byTitle = new Map<string, Page[]>();
+  for (const p of pages.filter((q) => q.parent === page)) {
+    const list = byTitle.get(p.title) ?? [];
+    list.push(p);
+    byTitle.set(p.title, list);
+  }
+  const used = new Set<Page>();
+  return (row: string[]) => {
+    const free = (byTitle.get(row[0] ?? "") ?? []).filter((p) => !used.has(p));
+    if (free.length === 0) {
+      return undefined;
+    }
+    const score = (p: Page) =>
+      row.reduce((n, v, i) => {
+        const value = v.trim();
+        const name = header[i];
+        const hit =
+          p.body.includes(`${name}: ${value}`) ||
+          p.body.includes(`**${name}:** ${value}`);
+        return value && i > 0 && hit ? n + 1 : n;
+      }, 0);
+    const best = [...free].sort((a, b) => score(b) - score(a))[0];
+    if (best) {
+      used.add(best);
+    }
+    return best?.noteId;
+  };
+}
+
+/** Database: an interactive database of its rows, with views worked out. */
+async function databaseTable(
+  ctx: Context,
+  page: Page,
+  pages: Page[],
+  headers: Map<string, string[]>
+) {
+  const rows = parseCsv(page.body);
+  const files = await cellFiles(ctx, page, rows);
+  const match = rowMatcher(page, pages, rows[0] ?? []);
+  const id = page.key.startsWith("notion:") ? page.key.slice(7) : "";
   return databaseBlock(
-    databaseFromCsv(parseCsv(page.body), (title) => rowPages.get(title))
+    databaseFromCsv(rows, {
+      rowPage: (_title, row) => match(row),
+      viewHeader: headers.get(id),
+      file: (path) => files.get(path) ?? null,
+    })
   );
 }
 
@@ -556,7 +667,7 @@ function savePage(
 function buildPages(vfs: Vfs, byOrigin: Map<string, Note>) {
   const byId = new Map(currentNotes().map((n) => [n.id, n]));
   return pagePaths(vfs).map((path): Page => {
-    const { stem, notionId } = nameParts(path);
+    const { stem, notionId, via } = nameParts(path);
     const key = notionId ? `notion:${notionId}` : `file:${path}`;
     const own = notionId ? undefined : APP_ID.exec(stem);
     const existing =
@@ -573,6 +684,7 @@ function buildPages(vfs: Vfs, byOrigin: Map<string, Note>) {
       title: stem,
       body: "",
       order: Number.MAX_SAFE_INTEGER,
+      ...(via ? { via } : {}),
     };
   });
 }
@@ -621,6 +733,7 @@ export async function importNotion(
   for (const p of pages) {
     readPage(p, vfs);
   }
+  const headers = viewHeaders(vfs);
   const ctx: Context = {
     vfs,
     // Files are embedded where linked, not linked as pages
@@ -643,7 +756,7 @@ export async function importNotion(
       continue; // after the pages: only files no page uses
     }
     if (p.kind === "csv") {
-      p.body = databaseTable(p, pages);
+      p.body = await databaseTable(ctx, p, pages, headers);
     } else {
       const isRow = p.parent?.kind === "csv";
       p.body = await rewriteLinks(

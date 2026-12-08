@@ -389,7 +389,9 @@ function NoteArea({ note, s }: { note: Note; s: NotesState }) {
       },
       page: (id) => {
         const n = s.notes.find((x) => x.id === id);
-        return n ? { title: n.title, icon: n.icon } : undefined;
+        return n
+          ? { title: n.title, icon: n.icon, content: n.content }
+          : undefined;
       },
       open: (id) => s.open(id),
       createRow: (title) =>
