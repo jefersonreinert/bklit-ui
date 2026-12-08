@@ -46,6 +46,7 @@ import {
   useConnectors,
 } from "@/lib/use-connectors";
 import { cn } from "@/lib/utils";
+import { AiSharks } from "./ai-sharks";
 import {
   AttachmentStrip,
   CameraSheet,
@@ -55,7 +56,6 @@ import {
   toApiImage,
   useDictation,
 } from "./attachments";
-import { AiSharks } from "./ai-sharks";
 import { Markdown } from "./markdown";
 
 /* -------------------------------------------------------------------------- */
@@ -114,6 +114,7 @@ const TOOL_LABELS: Record<string, string> = {
   gmail_search: "Pesquisando e-mails",
   gmail_read_thread: "Lendo e-mail",
   gmail_create_draft: "Criando rascunho",
+  gmail_send: "Enviando e-mail",
   gmail_organize: "Organizando e-mails",
   gmail_labels: "Organizando marcadores",
   drive_search: "Pesquisando no Drive",
@@ -338,9 +339,9 @@ function ModelSelect({
 }) {
   return (
     <AiModelSelector
-      showCapabilities={false}
       models={MODEL_OPTIONS}
       onValueChange={(v) => onChange(v as ChatModelId)}
+      showCapabilities={false}
       suffix={(o) =>
         o.value.startsWith("claude-") && o.value !== "claude-haiku-4-5"
           ? "Médio"

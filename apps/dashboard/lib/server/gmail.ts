@@ -262,6 +262,14 @@ export function sendMessage(token: string, input: MailDraftInput) {
   });
 }
 
+/** Sends a draft that already exists (it leaves the Rascunhos folder). */
+export function sendDraft(token: string, draftId: string) {
+  return gmailFetch<{ id: string; threadId: string }>(token, "/drafts/send", {
+    method: "POST",
+    body: JSON.stringify({ id: draftId }),
+  });
+}
+
 export function createDraft(token: string, input: MailDraftInput) {
   return gmailFetch<{ id: string; message: { id: string; threadId: string } }>(
     token,
