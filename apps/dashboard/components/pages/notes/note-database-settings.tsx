@@ -163,24 +163,41 @@ export function LayoutGrid({
   onPick: (t: ViewType) => void;
 }) {
   return (
-    <div className="grid grid-cols-3 gap-1.5">
+    <div className="grid grid-cols-3 gap-2.5 rounded-3xl border border-border/60 bg-card p-2.5 md:gap-2 md:p-2">
       {VIEW_TYPES.map((t) => (
         <button
+          aria-pressed={value === t}
           className={cn(
-            "flex flex-col items-center gap-1 rounded-xl border px-1 py-2.5 text-xs transition-colors hover:bg-muted",
+            "flex flex-col items-center justify-center gap-1.5 rounded-2xl border bg-background px-1 py-4 text-[13px] transition-colors md:py-3 md:text-xs",
             value === t
-              ? "border-foreground/60 bg-foreground/[0.06] text-foreground"
-              : "text-muted-foreground"
+              ? "border-primary text-foreground ring-1 ring-primary"
+              : "border-border/70 text-muted-foreground hover:text-foreground"
           )}
           key={t}
           onClick={() => onPick(t)}
           type="button"
         >
-          <Icon className="size-5" name={VIEW_ICON[t]} />
+          <Icon className="size-6 md:size-5" name={VIEW_ICON[t]} />
           {VIEW_LABEL[t]}
         </button>
       ))}
     </div>
+  );
+}
+
+/** Round check mark on the right of a choice row. */
+function Check({ on }: { on: boolean }) {
+  return (
+    <span
+      className={cn(
+        "flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+        on
+          ? "border-primary bg-primary text-primary-foreground"
+          : "border-foreground/20"
+      )}
+    >
+      {on ? <Icon className="size-3.5" name="IconCheckmark1Small" /> : null}
+    </span>
   );
 }
 
@@ -189,31 +206,33 @@ function ColumnList({
   selected,
   onPick,
   none,
+  title,
 }: {
   columns: DbColumn[];
   selected?: string | null;
   onPick: (id: string | null) => void;
   none?: string;
+  title?: string;
 }) {
   const [q, setQ] = useState("");
   const list = columns.filter((c) =>
     c.name.toLowerCase().includes(q.toLowerCase())
   );
   return (
-    <div className="flex flex-col">
-      <input
-        className="mb-3 h-10 w-full rounded-xl border border-border/60 bg-card px-3.5 text-[15px] outline-none md:h-9 md:text-sm"
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Buscar propriedade…"
-        value={q}
-      />
-      <div className="max-h-[55vh] overflow-y-auto rounded-2xl border border-border/60 bg-card md:max-h-72 [&>*+*]:border-border/60 [&>*+*]:border-t">
+    <>
+      {columns.length > 6 ? (
+        <SearchField
+          onChange={setQ}
+          placeholder="Buscar propriedade…"
+          value={q}
+        />
+      ) : null}
+      {title ? <SectionTitle title={title} /> : null}
+      <div className={cn(LIST, "max-h-[55vh] overflow-y-auto md:max-h-72")}>
         {none ? (
           <button className={ROW} onClick={() => onPick(null)} type="button">
-            <span className="flex-1">{none}</span>
-            {selected ? null : (
-              <Icon className="size-3.5" name="IconCheckmark1Small" />
-            )}
+            <span className="flex-1 text-muted-foreground">{none}</span>
+            <Check on={!selected} />
           </button>
         ) : null}
         {list.map((c) => (
@@ -224,22 +243,20 @@ function ColumnList({
             type="button"
           >
             <Icon
-              className="size-4 text-muted-foreground"
+              className="size-[18px] text-foreground/70"
               name={TYPE_ICON[c.type]}
             />
             <span className="flex-1 truncate">{c.name}</span>
-            {selected === c.id ? (
-              <Icon className="size-3.5" name="IconCheckmark1Small" />
-            ) : null}
+            <Check on={selected === c.id} />
           </button>
         ))}
         {list.length === 0 && !none ? (
-          <p className="px-2 py-3 text-muted-foreground text-xs">
+          <p className="px-3.5 py-3 text-muted-foreground text-sm">
             Nenhuma propriedade deste tipo.
           </p>
         ) : null}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -708,6 +725,103 @@ function MapPage({
   );
 }
 
+/** The view's display switches (also under the layout grid, like Notion). */
+function DisplayToggles({
+  view,
+  set,
+}: {
+  view: DbView;
+  set: (p: Partial<DbView>) => void;
+}) {
+  return (
+    <Group title="Exibição">
+      {view.type === "table" ? (
+        <>
+          <Toggle
+            label="Linhas verticais"
+            on={view.verticalLines !== false}
+            onChange={(on) => set({ verticalLines: on })}
+          />
+          <Toggle
+            label="Quebrar texto"
+            on={Boolean(view.wrap)}
+            onChange={(on) => set({ wrap: on })}
+          />
+        </>
+      ) : null}
+      <Toggle
+        label="Mostrar ícone da página"
+        on={view.showIcon !== false}
+        onChange={(on) => set({ showIcon: on })}
+      />
+    </Group>
+  );
+}
+
+const DIRECTIONS: { v: "asc" | "desc"; label: string }[] = [
+  { v: "asc", label: "Crescente" },
+  { v: "desc", label: "Decrescente" },
+];
+
+/** Notion's sort page: the current rule (direction, remove) and properties. */
+function SortPage({
+  db,
+  view,
+  set,
+}: {
+  db: Database;
+  view: DbView;
+  set: (p: Partial<DbView>) => void;
+}) {
+  const sort = view.sort;
+  const col = sort ? db.columns.find((c) => c.id === sort.column) : undefined;
+  return (
+    <>
+      {sort && col ? (
+        <div className="mb-5">
+          <SectionTitle title="Ordenado por" />
+          <div className={LIST}>
+            <div className={cn(ROW, "hover:bg-transparent")}>
+              <Icon
+                className="size-[18px] text-foreground/70"
+                name={TYPE_ICON[col.type]}
+              />
+              <span className="flex-1 truncate">{col.name}</span>
+              <Icon
+                className="size-4 text-foreground/70"
+                name={sort.dir === "asc" ? "IconArrowUp" : "IconArrowDown"}
+              />
+            </div>
+            <div className="px-1.5 py-2">
+              <Segmented
+                onPick={(dir) => set({ sort: { ...sort, dir } })}
+                options={DIRECTIONS}
+                value={sort.dir}
+              />
+            </div>
+            <button
+              className={cn(ROW, "text-destructive")}
+              onClick={() => set({ sort: null })}
+              type="button"
+            >
+              <Icon className="size-[18px]" name="IconTrashCan" />
+              Remover ordenação
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <ColumnList
+        columns={db.columns}
+        onPick={(id) =>
+          id ? set({ sort: { column: id, dir: sort?.dir ?? "asc" } }) : null
+        }
+        selected={sort?.column}
+        title={sort ? "Ordenar por outra propriedade" : "Ordenar por"}
+      />
+    </>
+  );
+}
+
 const COMPACT = "(max-width: 767px)";
 
 /** True on phones (the menus open as bottom sheets there). */
@@ -811,10 +925,10 @@ export function ViewSettings({
                 }
               }
               set(patch);
-              back();
             }}
             value={view.type}
           />
+          <DisplayToggles set={set} view={view} />
         </>
       );
       break;
@@ -838,30 +952,7 @@ export function ViewSettings({
       body = (
         <>
           <Back onBack={back} title="Ordenar" />
-          <ColumnList
-            columns={db.columns}
-            none="Sem ordenação"
-            onPick={(id) =>
-              set({
-                sort: id
-                  ? {
-                      column: id,
-                      dir:
-                        view.sort?.column === id && view.sort.dir === "asc"
-                          ? "desc"
-                          : "asc",
-                    }
-                  : null,
-              })
-            }
-            selected={view.sort?.column}
-          />
-          {view.sort ? (
-            <p className="px-2 pt-1 text-muted-foreground text-xs">
-              {view.sort.dir === "asc" ? "Crescente" : "Decrescente"} · toque de
-              novo para inverter
-            </p>
-          ) : null}
+          <SortPage db={db} set={set} view={view} />
         </>
       );
       break;
@@ -1090,27 +1181,7 @@ export function ViewSettings({
               <ChartPage db={db} go={setPage} set={set} view={view} />
             </Group>
           ) : null}
-          <Group title="Exibição">
-            {view.type === "table" ? (
-              <>
-                <Toggle
-                  label="Linhas verticais"
-                  on={view.verticalLines !== false}
-                  onChange={(on) => set({ verticalLines: on })}
-                />
-                <Toggle
-                  label="Quebrar texto"
-                  on={Boolean(view.wrap)}
-                  onChange={(on) => set({ wrap: on })}
-                />
-              </>
-            ) : null}
-            <Toggle
-              label="Mostrar ícone da página"
-              on={view.showIcon !== false}
-              onChange={(on) => set({ showIcon: on })}
-            />
-          </Group>
+          <DisplayToggles set={set} view={view} />
           <Group>
             <button
               className={ROW}
