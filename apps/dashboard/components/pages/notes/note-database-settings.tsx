@@ -259,6 +259,66 @@ const CHART_KINDS: { kind: ChartKind; label: string; icon: IconName }[] = [
   { kind: "donut", label: "Rosca", icon: "IconPieChart2" },
 ];
 
+/** Search field at the top of a sheet page. */
+function SearchField({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <div className="mb-4 flex h-11 items-center gap-2 rounded-2xl border border-border/60 bg-card px-3.5 md:h-9 md:rounded-xl">
+      <Icon
+        className="size-4 shrink-0 text-muted-foreground"
+        name="IconMagnifyingGlass"
+      />
+      <input
+        className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground md:text-sm"
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        value={value}
+      />
+    </div>
+  );
+}
+
+/** Section title with an action on the right ("Ocultar todas"). */
+function SectionTitle({
+  title,
+  action,
+  onAction,
+}: {
+  title: string;
+  action?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div className="flex items-center justify-between px-3.5 pb-1.5">
+      <span className="text-muted-foreground text-xs">{title}</span>
+      {action && onAction ? (
+        <button
+          className="font-medium text-foreground/80 text-xs hover:text-foreground"
+          onClick={onAction}
+          type="button"
+        >
+          {action}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+const CHECK_LABEL: Record<string, string> = {
+  Yes: "Marcado",
+  No: "Desmarcado",
+};
+
+const LIST =
+  "overflow-hidden rounded-2xl border border-border/60 bg-card [&>*+*]:border-border/60 [&>*+*]:border-t";
+
 function FilterPage({
   db,
   view,
@@ -268,81 +328,204 @@ function FilterPage({
   view: DbView;
   set: (p: Partial<DbView>) => void;
 }) {
+  const [q, setQ] = useState("");
   const cols = db.columns.filter(
     (c) => OPTION_TYPES.has(c.type) || c.type === "checkbox"
   );
-  const toggle = (column: string, value: string) => {
-    const filters = [...(view.filters ?? [])];
-    const f = filters.find((x) => x.column === column) ?? {
-      column,
-      values: [],
-    };
-    const values = f.values.includes(value)
-      ? f.values.filter((v) => v !== value)
-      : [...f.values, value];
+  const filters = view.filters ?? [];
+  const setValues = (column: string, values: string[]) =>
     set({
       filters: [
         ...filters.filter((x) => x.column !== column),
         { column, values },
       ],
     });
+  const toggle = (column: string, value: string) => {
+    const now = filters.find((x) => x.column === column)?.values ?? [];
+    setValues(
+      column,
+      now.includes(value) ? now.filter((v) => v !== value) : [...now, value]
+    );
   };
   if (cols.length === 0) {
     return (
-      <p className="px-2 py-3 text-muted-foreground text-xs">
+      <p className="px-3.5 py-3 text-muted-foreground text-sm">
         Filtros usam propriedades de seleção, status, relação ou caixa.
       </p>
     );
   }
+  const active = filters.reduce((n, f) => n + f.values.length, 0);
+  const term = q.trim().toLowerCase();
   return (
-    <div className="max-h-[55vh] overflow-y-auto rounded-2xl border border-border/60 bg-card p-1 md:max-h-80">
+    <>
+      <SearchField onChange={setQ} placeholder="Buscar valor…" value={q} />
+      {active > 0 ? (
+        <div className={cn(LIST, "mb-1")}>
+          <button
+            className={cn(ROW, "justify-between")}
+            onClick={() => set({ filters: [] })}
+            type="button"
+          >
+            <span>
+              {active} filtro{active > 1 ? "s" : ""} ativo
+              {active > 1 ? "s" : ""}
+            </span>
+            <span className="text-[13px] text-destructive">Limpar</span>
+          </button>
+        </div>
+      ) : null}
       {cols.map((c) => {
-        const values =
+        const values = (
           c.type === "checkbox"
             ? ["Yes", "No"]
-            : (c.options ?? []).map((o) => o.name);
-        const chosen =
-          view.filters?.find((f) => f.column === c.id)?.values ?? [];
+            : (c.options ?? []).map((o) => o.name)
+        ).filter((v) => !term || v.toLowerCase().includes(term));
+        if (values.length === 0) {
+          return null;
+        }
+        const chosen = filters.find((f) => f.column === c.id)?.values ?? [];
         return (
-          <div className="mb-2" key={c.id}>
-            <p className="px-1.5 pb-1 font-medium text-muted-foreground text-xs">
-              {c.name}
-            </p>
-            {values.map((v) => (
-              <button
-                className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-muted"
-                key={v}
-                onClick={() => toggle(c.id, v)}
-                type="button"
-              >
-                <span
-                  className={cn(
-                    "inline-flex size-4 items-center justify-center rounded-[5px] border",
-                    chosen.includes(v)
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-muted-foreground/40"
-                  )}
-                >
-                  {chosen.includes(v) ? (
-                    <Icon className="size-3" name="IconCheckmark1Small" />
-                  ) : null}
-                </span>
-                <Pill name={v} option={c.options?.find((o) => o.name === v)} />
-              </button>
-            ))}
+          <div className="mt-5" key={c.id}>
+            <SectionTitle
+              action={chosen.length > 0 ? "Limpar" : undefined}
+              onAction={() => setValues(c.id, [])}
+              title={c.name}
+            />
+            <div className={LIST}>
+              {values.map((v) => {
+                const on = chosen.includes(v);
+                const label = c.type === "checkbox" ? (CHECK_LABEL[v] ?? v) : v;
+                return (
+                  <button
+                    aria-pressed={on}
+                    className={ROW}
+                    key={v}
+                    onClick={() => toggle(c.id, v)}
+                    type="button"
+                  >
+                    <span className="flex min-w-0 flex-1">
+                      <Pill
+                        name={label}
+                        option={c.options?.find((o) => o.name === v)}
+                      />
+                    </span>
+                    <span
+                      className={cn(
+                        "flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+                        on
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-foreground/20"
+                      )}
+                    >
+                      {on ? (
+                        <Icon className="size-3.5" name="IconCheckmark1Small" />
+                      ) : null}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         );
       })}
-      {(view.filters ?? []).some((f) => f.values.length > 0) ? (
-        <button
-          className={cn(ROW, "text-muted-foreground")}
-          onClick={() => set({ filters: [] })}
-          type="button"
+    </>
+  );
+}
+
+/** Notion's "Property visibility": shown / hidden sections, eye toggles. */
+function PropertiesPage({
+  db,
+  view,
+  set,
+}: {
+  db: Database;
+  view: DbView;
+  set: (p: Partial<DbView>) => void;
+}) {
+  const [q, setQ] = useState("");
+  const hidden = new Set(view.hidden ?? []);
+  const term = q.trim().toLowerCase();
+  const match = (c: DbColumn) => !term || c.name.toLowerCase().includes(term);
+  const shown = db.columns.filter((c) => !hidden.has(c.id) && match(c));
+  const off = db.columns.filter((c) => hidden.has(c.id) && match(c));
+  const flip = (id: string) =>
+    set({
+      hidden: hidden.has(id)
+        ? [...hidden].filter((h) => h !== id)
+        : [...hidden, id],
+    });
+  const row = (c: DbColumn) => {
+    const isOff = hidden.has(c.id);
+    const locked = c.type === "title";
+    return (
+      <button
+        className={cn(ROW, locked && "cursor-default")}
+        disabled={locked}
+        key={c.id}
+        onClick={() => flip(c.id)}
+        type="button"
+      >
+        <Icon
+          className={cn(
+            "size-[18px]",
+            isOff ? "text-muted-foreground/60" : "text-foreground/70"
+          )}
+          name={TYPE_ICON[c.type]}
+        />
+        <span
+          className={cn("flex-1 truncate", isOff && "text-muted-foreground")}
         >
-          Limpar filtros
-        </button>
+          {c.name}
+        </span>
+        {locked ? (
+          <Icon className="size-4 text-muted-foreground/50" name="IconLock" />
+        ) : (
+          <Icon
+            className={cn(
+              "size-[18px]",
+              isOff ? "text-muted-foreground/50" : "text-foreground"
+            )}
+            name={isOff ? "IconEyeClosed" : "IconEyeOpen"}
+          />
+        )}
+      </button>
+    );
+  };
+  const where = VIEW_LABEL[view.type].toLowerCase();
+  return (
+    <>
+      <SearchField
+        onChange={setQ}
+        placeholder="Buscar propriedade…"
+        value={q}
+      />
+      {shown.length > 0 ? (
+        <div className="mt-1">
+          <SectionTitle
+            action={shown.length > 1 ? "Ocultar todas" : undefined}
+            onAction={() =>
+              set({
+                hidden: db.columns
+                  .filter((c) => c.type !== "title")
+                  .map((c) => c.id),
+              })
+            }
+            title={`Visíveis na ${where}`}
+          />
+          <div className={LIST}>{shown.map(row)}</div>
+        </div>
       ) : null}
-    </div>
+      {off.length > 0 ? (
+        <div className="mt-5">
+          <SectionTitle
+            action="Mostrar todas"
+            onAction={() => set({ hidden: [] })}
+            title="Ocultas"
+          />
+          <div className={LIST}>{off.map(row)}</div>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -570,7 +753,7 @@ function Panel({
         >
           <SheetTitle className="sr-only">Configurações da view</SheetTitle>
           <div className="mx-auto mb-3 h-1.5 w-10 shrink-0 rounded-full bg-foreground/15" />
-          {children}
+          <div className="shrink-0">{children}</div>
         </SheetContent>
       </Sheet>
     );
@@ -638,55 +821,8 @@ export function ViewSettings({
     case "properties":
       body = (
         <>
-          <Back onBack={back} title="Visibilidade de propriedades" />
-          <div className="flex justify-end px-1 pb-1">
-            <button
-              className="text-muted-foreground text-xs underline-offset-2 hover:text-foreground hover:underline"
-              onClick={() =>
-                set({
-                  hidden:
-                    hidden.size > 0
-                      ? []
-                      : db.columns
-                          .filter((c) => c.type !== "title")
-                          .map((c) => c.id),
-                })
-              }
-              type="button"
-            >
-              {hidden.size > 0 ? "Mostrar todas" : "Ocultar todas"}
-            </button>
-          </div>
-          <div className="max-h-[55vh] overflow-y-auto rounded-2xl border border-border/60 bg-card p-1 md:max-h-80">
-            {db.columns.map((c) => (
-              <button
-                className={cn(ROW, "disabled:opacity-60")}
-                disabled={c.type === "title"}
-                key={c.id}
-                onClick={() =>
-                  set({
-                    hidden: hidden.has(c.id)
-                      ? [...hidden].filter((h) => h !== c.id)
-                      : [...hidden, c.id],
-                  })
-                }
-                type="button"
-              >
-                <Icon
-                  className="size-4 text-muted-foreground"
-                  name={TYPE_ICON[c.type]}
-                />
-                <span className="flex-1 truncate">{c.name}</span>
-                <Icon
-                  className={cn(
-                    "size-4",
-                    hidden.has(c.id) && "text-muted-foreground/50"
-                  )}
-                  name={hidden.has(c.id) ? "IconEyeClosed" : "IconEyeOpen"}
-                />
-              </button>
-            ))}
-          </div>
+          <Back onBack={back} title="Propriedades" />
+          <PropertiesPage db={db} set={set} view={view} />
         </>
       );
       break;
