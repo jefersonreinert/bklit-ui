@@ -52,6 +52,7 @@ type Page =
   | "lng"
   | "cover"
   | "chart"
+  | "map"
   | "chart-x"
   | "chart-y";
 
@@ -685,51 +686,156 @@ function Segmented<T extends string>({
   );
 }
 
+/** Choice cards (like the layout grid) for a small set of options. */
+function Cards<T extends string>({
+  options,
+  value,
+  onPick,
+  cols = 3,
+}: {
+  options: { v: T; label: string; preview: ReactNode }[];
+  value: T;
+  onPick: (v: T) => void;
+  cols?: 2 | 3;
+}) {
+  return (
+    <div
+      className={cn(
+        "grid gap-2.5 rounded-3xl border border-border/60 bg-card p-2.5 md:gap-2 md:p-2",
+        cols === 2 ? "grid-cols-2" : "grid-cols-3"
+      )}
+    >
+      {options.map((o) => (
+        <button
+          aria-pressed={value === o.v}
+          className={cn(
+            "flex flex-col items-center justify-center gap-1.5 rounded-2xl border bg-background px-1 py-3.5 text-[13px] transition-colors md:py-3 md:text-xs",
+            value === o.v
+              ? "border-primary text-foreground ring-1 ring-primary"
+              : "border-border/70 text-muted-foreground hover:text-foreground"
+          )}
+          key={o.v}
+          onClick={() => onPick(o.v)}
+          type="button"
+        >
+          <span className="flex h-6 items-center justify-center">
+            {o.preview}
+          </span>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Marker shapes drawn as in the map. */
+const MARKER_PATH: Record<string, string> = {
+  pin: "M12 2C8 2 5 5 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-4-3-7-7-7z",
+  circle: "M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z",
+  diamond: "M12 3l8 9-8 9-8-9z",
+  square: "M5 5h14v14H5z",
+  triangle: "M12 4l9 16H3z",
+};
+const shape = (k: string) => (
+  <svg aria-hidden="true" className="size-6" viewBox="0 0 24 24">
+    <path d={MARKER_PATH[k]} fill="currentColor" />
+  </svg>
+);
+
+/** The map view's own page: data columns, style, camera, marker, extras. */
 function MapPage({
+  db,
   view,
   set,
+  go,
 }: {
+  db: Database;
   view: DbView;
   set: (p: Partial<DbView>) => void;
+  go: (p: Page) => void;
 }) {
   const m = { ...DEFAULT_MAP, ...view.map };
   const setMap = (p: Partial<MapSettings>) => set({ map: { ...m, ...p } });
   return (
     <>
-      <div className="px-1.5 py-2">
-        <p className="px-2 pb-1 text-muted-foreground text-xs">Estilo</p>
-        <Segmented
+      <SectionTitle title="Dados" />
+      <div className={LIST}>
+        <Row
+          icon="IconMapPin"
+          label="Local"
+          onClick={() => go("place")}
+          value={nameOf(db, view.placeColumn) ?? "—"}
+        />
+        <Row
+          icon="IconArrowsAllSides"
+          label="Latitude"
+          onClick={() => go("lat")}
+          value={nameOf(db, view.latColumn) ?? "—"}
+        />
+        <Row
+          icon="IconArrowsAllSides"
+          label="Longitude"
+          onClick={() => go("lng")}
+          value={nameOf(db, view.lngColumn) ?? "—"}
+        />
+      </div>
+      <div className="mt-5">
+        <SectionTitle title="Estilo" />
+        <Cards
+          cols={2}
           onPick={(v) => setMap({ style: v })}
-          options={MAP_STYLES}
+          options={MAP_STYLES.map((o) => ({
+            ...o,
+            preview: <Icon className="size-6 md:size-5" name={o.icon} />,
+          }))}
           value={m.style}
         />
       </div>
-      <div className="px-1.5 py-2">
-        <p className="px-2 pb-1 text-muted-foreground text-xs">Câmera</p>
-        <Segmented
+      <div className="mt-5">
+        <SectionTitle title="Câmera" />
+        <Cards
           onPick={(v) => setMap({ camera: v })}
-          options={MAP_CAMERAS}
+          options={MAP_CAMERAS.map((o) => ({
+            ...o,
+            preview: (
+              <Icon
+                className={cn(
+                  "size-6 md:size-5",
+                  o.v === "pointer" &&
+                    "[transform:perspective(40px)_rotateY(18deg)]",
+                  o.v === "tilt" &&
+                    "[transform:perspective(40px)_rotateX(28deg)]"
+                )}
+                name="IconGlobe"
+              />
+            ),
+          }))}
           value={m.camera}
         />
       </div>
-      <div className="px-1.5 py-2">
-        <p className="px-2 pb-1 text-muted-foreground text-xs">Marcador</p>
-        <Segmented
+      <div className="mt-5">
+        <SectionTitle title="Marcador" />
+        <Cards
           onPick={(v) => setMap({ marker: v })}
-          options={MAP_MARKERS.slice(0, 3)}
+          options={MAP_MARKERS.slice(0, 3).map((o) => ({
+            ...o,
+            preview: shape(o.v),
+          }))}
           value={m.marker}
         />
       </div>
-      <Toggle
-        label="Grade de latitude/longitude"
-        on={m.graticule}
-        onChange={(on) => setMap({ graticule: on })}
-      />
-      <Toggle
-        label="Fundo com textura"
-        on={m.background}
-        onChange={(on) => setMap({ background: on })}
-      />
+      <Group title="Exibição">
+        <Toggle
+          label="Grade de latitude/longitude"
+          on={m.graticule}
+          onChange={(on) => setMap({ graticule: on })}
+        />
+        <Toggle
+          label="Fundo com textura"
+          on={m.background}
+          onChange={(on) => setMap({ background: on })}
+        />
+      </Group>
     </>
   );
 }
@@ -913,10 +1019,13 @@ export function ViewSettings({
   const hidden = new Set(view.hidden ?? []);
   const shown = db.columns.filter((c) => !hidden.has(c.id)).length;
   const back = () => setPage("main");
-  const pickTo = (key: keyof DbView) => (id: string | null) => {
-    set({ [key]: id } as Partial<DbView>);
-    back();
-  };
+  const pickTo =
+    (key: keyof DbView, then: Page = "main") =>
+    (id: string | null) => {
+      set({ [key]: id } as Partial<DbView>);
+      setPage(then);
+    };
+  const toMap = () => setPage("map");
   let body: ReactNode = null;
   switch (page) {
     case "layout":
@@ -962,6 +1071,14 @@ export function ViewSettings({
         <>
           <Back onBack={back} title="Ordenar" />
           <SortPage db={db} set={set} view={view} />
+        </>
+      );
+      break;
+    case "map":
+      body = (
+        <>
+          <Back onBack={back} title="Mapa" />
+          <MapPage db={db} go={setPage} set={set} view={view} />
         </>
       );
       break;
@@ -1011,11 +1128,12 @@ export function ViewSettings({
     case "place":
       body = (
         <>
-          <Back onBack={back} title="Local" />
+          <Back onBack={toMap} title="Local" />
           <ColumnList
             columns={of(db, ["place", "text"])}
-            onPick={pickTo("placeColumn")}
+            onPick={pickTo("placeColumn", "map")}
             selected={view.placeColumn}
+            title="Endereço ou nome do lugar"
           />
         </>
       );
@@ -1025,14 +1143,15 @@ export function ViewSettings({
       body = (
         <>
           <Back
-            onBack={back}
+            onBack={toMap}
             title={page === "lat" ? "Latitude" : "Longitude"}
           />
           <ColumnList
             columns={of(db, ["number", "text"])}
             none="Nenhuma (usar o local)"
-            onPick={pickTo(page === "lat" ? "latColumn" : "lngColumn")}
+            onPick={pickTo(page === "lat" ? "latColumn" : "lngColumn", "map")}
             selected={page === "lat" ? view.latColumn : view.lngColumn}
+            title="Coluna com números"
           />
         </>
       );
@@ -1177,31 +1296,18 @@ export function ViewSettings({
             ) : null}
           </Group>
           {view.type === "map" ? (
-            <>
-              <Group title="Dados do mapa">
-                <Row
-                  icon="IconMapPin"
-                  label="Local"
-                  onClick={() => setPage("place")}
-                  value={nameOf(db, view.placeColumn)}
-                />
-                <Row
-                  icon="IconArrowsAllSides"
-                  label="Latitude"
-                  onClick={() => setPage("lat")}
-                  value={nameOf(db, view.latColumn) ?? "—"}
-                />
-                <Row
-                  icon="IconArrowsAllSides"
-                  label="Longitude"
-                  onClick={() => setPage("lng")}
-                  value={nameOf(db, view.lngColumn) ?? "—"}
-                />
-              </Group>
-              <Group title="Aparência do mapa">
-                <MapPage set={set} view={view} />
-              </Group>
-            </>
+            <Group title="Mapa">
+              <Row
+                icon="IconMap"
+                label="Dados e aparência"
+                onClick={() => setPage("map")}
+                value={
+                  MAP_STYLES.find(
+                    (o) => o.v === { ...DEFAULT_MAP, ...view.map }.style
+                  )?.label
+                }
+              />
+            </Group>
           ) : null}
           {view.type === "chart" ? (
             <Group title="Gráfico">
