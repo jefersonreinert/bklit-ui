@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { readGithubConnection } from "@/lib/server/github-connector";
 import {
   googleConfig,
+  hasAllGoogleScopes,
   hasScope,
   hasYoutube,
   readGoogleConnection,
@@ -44,6 +45,7 @@ export async function GET(request: NextRequest) {
           : {}),
         youtube: hasYoutube(google),
         youtubeManage: hasScope(google, YOUTUBE_MANAGE_SCOPE),
+        full: hasAllGoogleScopes(google),
       },
       github: github
         ? {

@@ -17,12 +17,25 @@ export const GOOGLE_SCOPES = [
   "openid",
   "email",
   "profile",
-  // Read, label, draft and send (no permanent delete)
-  "https://www.googleapis.com/auth/gmail.modify",
-  "https://www.googleapis.com/auth/drive.readonly",
+  // Everything in Gmail, incl. permanent delete; settings (filters,
+  // vacation, signature) and forwarding
+  "https://mail.google.com/",
+  "https://www.googleapis.com/auth/gmail.settings.basic",
+  "https://www.googleapis.com/auth/gmail.settings.sharing",
+  // Drive: read, create, edit, move, share, trash
+  "https://www.googleapis.com/auth/drive",
   // Your channel, playlists (incl. private), subscriptions and likes, plus
   // creating/renaming playlists and saving videos to them
   "https://www.googleapis.com/auth/youtube",
+  "https://www.googleapis.com/auth/calendar",
+  "https://www.googleapis.com/auth/spreadsheets",
+  "https://www.googleapis.com/auth/documents",
+  "https://www.googleapis.com/auth/presentations",
+  "https://www.googleapis.com/auth/contacts",
+  "https://www.googleapis.com/auth/tasks",
+  "https://www.googleapis.com/auth/forms.body",
+  // Cloud APIs of the project (and the list of the ones enabled)
+  "https://www.googleapis.com/auth/cloud-platform",
 ];
 
 export const YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
@@ -48,6 +61,10 @@ export interface GoogleConnection {
 export const hasScope = (c: GoogleConnection | null, scope: string) =>
   Boolean(c?.scopes?.includes(scope));
 
+/** The login granted every permission the app asks for today. */
+export const hasAllGoogleScopes = (c: GoogleConnection | null) =>
+  GOOGLE_SCOPES.slice(3).every((s) => hasScope(c, s));
+
 /** Read access to the user's YouTube (either scope grants it). */
 export const hasYoutube = (c: GoogleConnection | null) =>
   hasScope(c, YOUTUBE_SCOPE) || hasScope(c, YOUTUBE_MANAGE_SCOPE);
@@ -69,11 +86,14 @@ interface TokenResponse {
  * A value pasted from a phone often comes back as a link
  * ("http://123-abc.apps.googleusercontent.com/") or with spaces: keep the bare value.
  */
+const URL_SCHEME = /^https?:\/\//i;
+const TRAILING_SLASHES = /\/+$/;
+
 export function cleanOAuthValue(v: string | undefined) {
   return (v ?? "")
     .trim()
-    .replace(/^https?:\/\//i, "")
-    .replace(/\/+$/, "")
+    .replace(URL_SCHEME, "")
+    .replace(TRAILING_SLASHES, "")
     .trim();
 }
 

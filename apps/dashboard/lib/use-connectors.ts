@@ -23,6 +23,8 @@ export interface ConnectorsStatus {
     youtube?: boolean;
     /** …and can create/rename playlists and save videos to them. */
     youtubeManage?: boolean;
+    /** Granted every permission the app asks for (else: reconnect). */
+    full?: boolean;
   };
   /** GitHub personal access token saved for this browser. */
   github: { connected: boolean; login?: string; connectedAt?: number };

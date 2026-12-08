@@ -3,8 +3,8 @@ import { GoogleApiError, gmailFetch } from "./gmail";
 /**
  * Organizing the mailbox for the assistant: trash, archive, move, mark,
  * labels. Works on threads (from gmail_search) or on everything a Gmail
- * search matches. "Delete" always means the Trash (recoverable for 30
- * days), never a permanent delete.
+ * search matches. "trash" is recoverable for 30 days; "delete_forever"
+ * erases for good and always needs the user's confirmation.
  */
 
 export const ORGANIZE_ACTIONS = [
@@ -21,6 +21,7 @@ export const ORGANIZE_ACTIONS = [
   "unstar",
   "spam",
   "not_spam",
+  "delete_forever",
 ] as const;
 export type OrganizeAction = (typeof ORGANIZE_ACTIONS)[number];
 
@@ -233,6 +234,20 @@ export async function applyAction(
   labelId?: string
 ) {
   if (ids.length === 0) {
+    return;
+  }
+  if (action === "delete_forever") {
+    for (let i = 0; i < ids.length; i += BATCH) {
+      await gmailFetch(token, "/messages/batchDelete", {
+        method: "POST",
+        body: JSON.stringify({ ids: ids.slice(i, i + BATCH) }),
+      }).catch((e: unknown) => {
+        // batchDelete answers with an empty body
+        if (!(e instanceof SyntaxError)) {
+          throw e;
+        }
+      });
+    }
     return;
   }
   const change = changeFor(action, labelId);
