@@ -19,6 +19,9 @@ function fakeGmail(total: number) {
     calls.push({ method, url, body });
     const json = (v: unknown, status = 200) =>
       Promise.resolve(new Response(JSON.stringify(v), { status }));
+    if (url.endsWith("/messages/send") || url.endsWith("/drafts/send")) {
+      return json({ id: "sent1", threadId: "th1" });
+    }
     if (url.includes("/messages/batchModify")) {
       return Promise.resolve(new Response(null, { status: 204 }));
     }
@@ -130,5 +133,50 @@ describe("gmail_labels", () => {
       new_name: "x",
     });
     assert.equal(r.isError, true);
+  });
+});
+
+describe("gmail_send", () => {
+  const mail = {
+    to: "fornecedor@example.com",
+    subject: "Pedido",
+    body: "Olá, segue o pedido.",
+  };
+
+  it("only previews without confirm", async () => {
+    const calls = fakeGmail(0);
+    const r = await runGoogleTool("tok", "gmail_send", mail);
+    assert.equal(r.isError, false);
+    assert.ok(r.content.startsWith("PRÉVIA"));
+    assert.ok(r.content.includes("Para: fornecedor@example.com"));
+    assert.equal(calls.length, 0);
+  });
+
+  it("sends once confirmed", async () => {
+    const calls = fakeGmail(0);
+    const r = await runGoogleTool("tok", "gmail_send", {
+      ...mail,
+      confirm: true,
+    });
+    assert.ok(r.content.startsWith("E-mail enviado"));
+    const send = calls.find((c) => c.url.endsWith("/messages/send"));
+    const raw = Buffer.from(
+      String((send?.body as { raw: string }).raw),
+      "base64url"
+    ).toString("utf8");
+    assert.ok(raw.includes("To: fornecedor@example.com"));
+  });
+
+  it("sends an existing draft once confirmed", async () => {
+    const calls = fakeGmail(0);
+    const preview = await runGoogleTool("tok", "gmail_send", {
+      draft_id: "d1",
+    });
+    assert.equal(calls.length, 0);
+    assert.ok(preview.content.includes("NADA foi enviado"));
+    await runGoogleTool("tok", "gmail_send", { draft_id: "d1", confirm: true });
+    assert.deepEqual(calls.find((c) => c.url.endsWith("/drafts/send"))?.body, {
+      id: "d1",
+    });
   });
 });
