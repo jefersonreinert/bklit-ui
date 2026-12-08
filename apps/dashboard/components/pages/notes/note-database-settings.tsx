@@ -14,6 +14,8 @@ import {
   type Database,
   type DbColumn,
   type DbView,
+  DEFAULT_MAP,
+  type MapSettings,
   newView,
   OPTION_TYPES,
   VIEW_LABEL,
@@ -399,6 +401,97 @@ function ChartPage({
   );
 }
 
+const MAP_STYLES: { v: MapSettings["style"]; label: string; icon: IconName }[] =
+  [
+    { v: "regions", label: "Regiões", icon: "IconMap" },
+    { v: "dots", label: "Pontos", icon: "IconDotGrid1x3Horizontal" },
+  ];
+const MAP_CAMERAS: { v: MapSettings["camera"]; label: string }[] = [
+  { v: "flat", label: "Plana" },
+  { v: "pointer", label: "3D" },
+  { v: "tilt", label: "Inclinada" },
+];
+const MAP_MARKERS: { v: MapSettings["marker"]; label: string }[] = [
+  { v: "pin", label: "Pino" },
+  { v: "circle", label: "Círculo" },
+  { v: "diamond", label: "Losango" },
+  { v: "square", label: "Quadrado" },
+  { v: "triangle", label: "Triângulo" },
+];
+
+function Segmented<T extends string>({
+  options,
+  value,
+  onPick,
+}: {
+  options: { v: T; label: string }[];
+  value: T;
+  onPick: (v: T) => void;
+}) {
+  return (
+    <div className="flex gap-1 px-2 py-1">
+      {options.map((o) => (
+        <button
+          className={cn(
+            "flex-1 truncate rounded-md border px-1.5 py-1 text-xs",
+            value === o.v
+              ? "border-foreground/60 bg-foreground/[0.06] text-foreground"
+              : "text-muted-foreground hover:bg-muted"
+          )}
+          key={o.v}
+          onClick={() => onPick(o.v)}
+          type="button"
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function MapPage({
+  view,
+  set,
+}: {
+  view: DbView;
+  set: (p: Partial<DbView>) => void;
+}) {
+  const m = { ...DEFAULT_MAP, ...view.map };
+  const setMap = (p: Partial<MapSettings>) => set({ map: { ...m, ...p } });
+  return (
+    <>
+      <p className="px-2 pt-1 text-muted-foreground text-xs">Estilo</p>
+      <Segmented
+        onPick={(v) => setMap({ style: v })}
+        options={MAP_STYLES}
+        value={m.style}
+      />
+      <p className="px-2 pt-1 text-muted-foreground text-xs">Câmera</p>
+      <Segmented
+        onPick={(v) => setMap({ camera: v })}
+        options={MAP_CAMERAS}
+        value={m.camera}
+      />
+      <p className="px-2 pt-1 text-muted-foreground text-xs">Marcador</p>
+      <Segmented
+        onPick={(v) => setMap({ marker: v })}
+        options={MAP_MARKERS.slice(0, 3)}
+        value={m.marker}
+      />
+      <Toggle
+        label="Grade de latitude/longitude"
+        on={m.graticule}
+        onChange={(on) => setMap({ graticule: on })}
+      />
+      <Toggle
+        label="Fundo com textura"
+        on={m.background}
+        onChange={(on) => setMap({ background: on })}
+      />
+    </>
+  );
+}
+
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one menu with a page per setting, like Notion's
 export function ViewSettings({
   db,
@@ -698,12 +791,15 @@ export function ViewSettings({
             />
           ) : null}
           {view.type === "map" ? (
-            <Row
-              icon="IconMapPin"
-              label="Local"
-              onClick={() => setPage("place")}
-              value={nameOf(db, view.placeColumn)}
-            />
+            <>
+              <Row
+                icon="IconMapPin"
+                label="Local"
+                onClick={() => setPage("place")}
+                value={nameOf(db, view.placeColumn)}
+              />
+              <MapPage set={set} view={view} />
+            </>
           ) : null}
           {["gallery", "feed", "board"].includes(view.type) ? (
             <Row

@@ -18,6 +18,7 @@ import {
   VIEW_ICON,
   type ViewProps,
 } from "./note-database-cells";
+import { MapView } from "./note-database-map";
 import { AddView, ViewSettings } from "./note-database-settings";
 import {
   BoardView,
@@ -26,7 +27,6 @@ import {
   FeedView,
   GalleryView,
   ListView,
-  MapView,
   NewButton,
   TableView,
   TimelineView,
