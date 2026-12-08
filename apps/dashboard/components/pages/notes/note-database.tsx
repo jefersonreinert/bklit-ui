@@ -187,7 +187,7 @@ export function DatabaseBlock({
           )}
           {filtered > 0 ? (
             <button
-              className={cn(TOOL, "text-sky-600")}
+              className={cn(TOOL, "text-foreground")}
               onClick={() =>
                 change({
                   ...db,
@@ -200,7 +200,7 @@ export function DatabaseBlock({
               type="button"
             >
               <Icon className="size-4" name="IconFilter2" />
-              <span className="rounded-full bg-sky-500/15 px-1.5 text-xs">
+              <span className="rounded-full bg-foreground/10 px-1.5 text-xs">
                 {filtered}
               </span>
             </button>

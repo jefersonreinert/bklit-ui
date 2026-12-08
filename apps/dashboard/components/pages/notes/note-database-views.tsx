@@ -31,10 +31,11 @@ import {
 import { cn } from "@/lib/utils";
 import {
   BAND,
+  barFill,
   CellEditor,
   CellView,
+  chartColor,
   FileImage,
-  HEX,
   OptionPill,
   Properties,
   RowTitle,
@@ -42,6 +43,7 @@ import {
   rowCover,
   rowName,
   TYPE_ICON,
+  tone,
   type ViewProps,
 } from "./note-database-cells";
 import { NoteIcon } from "./note-hero";
@@ -129,7 +131,7 @@ export function TableView({
   const title = titleColumn(db);
   const lines = view.verticalLines !== false;
   return (
-    <div className="overflow-x-auto rounded-xl border bg-background">
+    <div className="overflow-x-auto rounded-xl border bg-card/40">
       <table className="w-full min-w-max border-collapse text-left">
         <thead>
           <tr className="border-b bg-muted/40">
@@ -149,7 +151,7 @@ export function TableView({
                   <span className="truncate">{c.name}</span>
                   {view.sort?.column === c.id ? (
                     <Icon
-                      className="size-3 text-sky-600"
+                      className="size-3 text-foreground"
                       name={
                         view.sort.dir === "asc"
                           ? "IconArrowUp"
@@ -172,7 +174,7 @@ export function TableView({
                 c.id === title?.id ? (
                   <td
                     className={cn(
-                      "sticky left-0 z-[1] bg-background p-0 group-hover:bg-muted/30",
+                      "sticky left-0 z-[1] bg-[color-mix(in_oklch,var(--background)_98%,var(--foreground))] p-0 group-hover:bg-muted/30",
                       lines && "border-r"
                     )}
                     key={c.id}
@@ -192,7 +194,7 @@ export function TableView({
                       </button>
                       {r.page ? (
                         <button
-                          className="shrink-0 rounded-md border bg-background px-1.5 py-0.5 text-[11px] text-muted-foreground opacity-0 shadow-sm transition-opacity hover:text-foreground group-hover:opacity-100"
+                          className="shrink-0 rounded-md border bg-card px-1.5 py-0.5 text-[11px] text-muted-foreground opacity-0 shadow-sm transition-opacity hover:text-foreground group-hover:opacity-100"
                           onClick={() => r.page && actions.open(r.page)}
                           type="button"
                         >
@@ -267,7 +269,7 @@ export function BoardView({
           aria-label={g.key || `Sem ${group.name}`}
           className={cn(
             "flex w-64 shrink-0 flex-col gap-2 rounded-xl p-2 transition-colors",
-            over === g.key ? "bg-sky-500/10" : "bg-muted/40"
+            over === g.key ? "bg-foreground/10" : "bg-foreground/[0.03]"
           )}
           key={g.key || "_none"}
           onDragLeave={() => setOver(null)}
@@ -297,7 +299,7 @@ export function BoardView({
             const cover = rowCover(r, view.coverColumn);
             return (
               <button
-                className="flex flex-col gap-2 overflow-hidden rounded-lg border bg-background text-left shadow-sm transition-shadow hover:shadow-md"
+                className="flex flex-col gap-2 overflow-hidden rounded-lg border bg-card text-left shadow-xs transition-shadow hover:shadow-md"
                 draggable
                 key={r.id}
                 onClick={() => r.page && actions.open(r.page)}
@@ -336,7 +338,7 @@ export function GalleryView({ db, view, rows, columns, actions }: ViewProps) {
         const cover = rowCover(r, view.coverColumn);
         return (
           <button
-            className="group flex flex-col overflow-hidden rounded-xl border bg-background text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
+            className="group flex flex-col overflow-hidden rounded-xl border bg-card text-left shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md"
             key={r.id}
             onClick={() => r.page && actions.open(r.page)}
             type="button"
@@ -385,7 +387,7 @@ export function ListView({ db, view, rows, columns, actions }: ViewProps) {
     (c) => OPTION_TYPES.has(c.type) || c.type === "date" || c.type === "number"
   );
   return (
-    <div className="divide-y rounded-xl border bg-background">
+    <div className="divide-y rounded-xl border bg-card/40">
       {rows.map((r) => (
         <button
           className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/40"
@@ -437,7 +439,7 @@ export function FeedView({ db, view, rows, columns, actions }: ViewProps) {
           .slice(0, 320);
         return (
           <button
-            className="flex flex-col gap-3 rounded-2xl border bg-background p-4 text-left shadow-sm transition-shadow hover:shadow-md"
+            className="flex flex-col gap-3 rounded-2xl border bg-card p-4 text-left shadow-xs transition-shadow hover:shadow-md"
             key={r.id}
             onClick={() => r.page && actions.open(r.page)}
             type="button"
@@ -571,7 +573,7 @@ export function CalendarView({ db, view, rows, actions, addRow }: ViewProps) {
           </button>
         </div>
       </div>
-      <div className="overflow-x-auto rounded-xl border bg-background">
+      <div className="overflow-x-auto rounded-xl border bg-card/40">
         <div className="grid min-w-[640px] grid-cols-7">
           {WEEKDAYS.map((w) => (
             <div
@@ -598,7 +600,8 @@ export function CalendarView({ db, view, rows, actions, addRow }: ViewProps) {
                   <span
                     className={cn(
                       "flex size-6 items-center justify-center rounded-full text-xs",
-                      t === today && "bg-[#d97757] font-semibold text-white",
+                      t === today &&
+                        "bg-primary font-semibold text-primary-foreground",
                       !inMonth && "text-muted-foreground/60"
                     )}
                   >
@@ -618,13 +621,13 @@ export function CalendarView({ db, view, rows, actions, addRow }: ViewProps) {
                   return (
                     <button
                       className={cn(
-                        "truncate rounded-md border bg-background px-1.5 py-0.5 text-left text-[12px] shadow-sm hover:bg-muted",
+                        "truncate rounded-md border bg-card px-1.5 py-0.5 text-left text-[12px] shadow-xs hover:bg-muted",
                         color && "border-l-[3px]"
                       )}
                       key={r.id}
                       onClick={() => r.page && actions.open(r.page)}
                       style={
-                        color ? { borderLeftColor: HEX[color] } : undefined
+                        color ? { borderLeftColor: tone(color) } : undefined
                       }
                       type="button"
                     >
@@ -692,7 +695,7 @@ export function TimelineView({ db, view, rows, actions }: ViewProps) {
   );
   const today = dayStart(Date.now());
   return (
-    <div className="overflow-x-auto rounded-xl border bg-background">
+    <div className="overflow-x-auto rounded-xl border bg-card/40">
       <div className="relative" style={{ width: 220 + days * dayW }}>
         <div className="sticky top-0 z-10 flex border-b bg-muted/40 text-[11px] text-muted-foreground">
           <div className="sticky left-0 z-10 w-[220px] shrink-0 border-r bg-muted/90 px-3 py-2 backdrop-blur">
@@ -712,16 +715,16 @@ export function TimelineView({ db, view, rows, actions }: ViewProps) {
         </div>
         {today >= from && today <= to ? (
           <div
-            className="pointer-events-none absolute top-0 bottom-0 w-px bg-[#d97757]"
+            className="pointer-events-none absolute top-0 bottom-0 w-px bg-foreground/40"
             style={{ left: 220 + ((today - from) / DAY) * dayW + dayW / 2 }}
           />
         ) : null}
         {items.map(({ r, span }) => {
-          const color = rowColor(db, r) ?? "blue";
+          const color = rowColor(db, r);
           return (
             <div className="flex h-10 border-b last:border-b-0" key={r.id}>
               <button
-                className="sticky left-0 z-[1] w-[220px] shrink-0 border-r bg-background px-3 text-left hover:bg-muted/40"
+                className="sticky left-0 z-[1] w-[220px] shrink-0 border-r bg-[color-mix(in_oklch,var(--background)_98%,var(--foreground))] px-3 text-left hover:bg-muted/40"
                 onClick={() => r.page && actions.open(r.page)}
                 type="button"
               >
@@ -735,12 +738,12 @@ export function TimelineView({ db, view, rows, actions }: ViewProps) {
               </button>
               <div className="relative flex-1">
                 <button
-                  className="absolute top-1.5 flex h-7 items-center truncate rounded-md px-2 text-left text-[12px] text-white shadow-sm hover:brightness-110"
+                  className="absolute top-1.5 flex h-7 items-center truncate rounded-md px-2 text-left text-[12px] text-primary-foreground shadow-xs hover:brightness-110"
                   onClick={() => r.page && actions.open(r.page)}
                   style={{
                     left: ((dayStart(span.start) - from) / DAY) * dayW,
                     width: Math.max(span.days * dayW, 24),
-                    background: HEX[color],
+                    background: barFill(tone(color)),
                   }}
                   title={rowName(db, r, actions)}
                   type="button"
@@ -795,7 +798,7 @@ function Bars({
                 style={{
                   left: `${((Math.min(0, p.value) - min) / range) * 100}%`,
                   width: `${(Math.abs(p.value) / range) * 100}%`,
-                  background: colors[i],
+                  background: barFill(colors[i] ?? chartColor(0)),
                 }}
               />
             </div>
@@ -833,7 +836,7 @@ function Bars({
                 style={{
                   top: `${((max - Math.max(0, p.value)) / range) * 100}%`,
                   height: `${Math.max((Math.abs(p.value) / range) * 100, 0.6)}%`,
-                  background: colors[i],
+                  background: barFill(colors[i] ?? chartColor(0), p.value < 0),
                 }}
                 title={`${p.label}: ${valueFmt.format(p.value)}`}
               />
@@ -847,7 +850,7 @@ function Bars({
                       }
                     : {
                         top: `calc(${((max - p.value) / range) * 100}% - 18px)`,
-                        color: "white",
+                        color: "var(--primary-foreground)",
                       }
                 }
               >
@@ -891,18 +894,12 @@ export function ChartView({ db, view, rows }: ViewProps) {
     </div>
   );
   if (s.kind === "bar" || s.kind === "bar-horizontal") {
-    const colors = points.map((p, i) => {
-      const c = x.options?.find((o) => o.name === p.label)?.color;
-      if (c && c !== "gray") {
-        return HEX[c];
-      }
-      if (p.value < 0) {
-        return HEX.red;
-      }
-      return `var(--chart-${(i % 5) + 1})`;
-    });
+    // the app's chart ramp; losses take a lighter shade below zero
+    const colors = points.map((p, i) =>
+      p.value < 0 ? chartColor(3) : chartColor(i === 0 ? 0 : i)
+    );
     return (
-      <div className="rounded-xl border bg-background">
+      <div className="rounded-xl border bg-card/40">
         {header}
         <Bars
           colors={colors}
@@ -933,7 +930,7 @@ export function ChartView({ db, view, rows }: ViewProps) {
           })),
         };
   return (
-    <div className="rounded-xl border bg-background p-2">
+    <div className="rounded-xl border bg-card/40 p-2">
       <AiChart complete source={JSON.stringify(spec)} />
     </div>
   );
@@ -1117,7 +1114,7 @@ export function MapView({ db, view, rows, actions }: ViewProps) {
       ))}
       {pins.map(({ r, at }) => {
         const p = project(at[0], at[1], z);
-        const color = HEX[rowColor(db, r) ?? "red"];
+        const color = tone(rowColor(db, r));
         return (
           <button
             className="group absolute -translate-x-1/2 -translate-y-full"
@@ -1127,7 +1124,7 @@ export function MapView({ db, view, rows, actions }: ViewProps) {
             style={{ left: p.x - left, top: p.y - top }}
             type="button"
           >
-            <span className="mb-1 hidden max-w-48 truncate rounded-md bg-background px-2 py-1 text-[12px] shadow-md group-hover:block">
+            <span className="mb-1 hidden max-w-48 truncate rounded-md bg-popover px-2 py-1 text-[12px] shadow-md group-hover:block">
               {rowName(db, r, actions)}
             </span>
             <svg
@@ -1139,14 +1136,14 @@ export function MapView({ db, view, rows, actions }: ViewProps) {
             >
               <path
                 d="M12 0C5.4 0 0 5.3 0 11.8 0 20.6 12 30 12 30s12-9.4 12-18.2C24 5.3 18.6 0 12 0z"
-                fill={color}
+                style={{ fill: color }}
               />
               <circle cx="12" cy="11.5" fill="white" r="4.5" />
             </svg>
           </button>
         );
       })}
-      <div className="absolute top-2 right-2 flex flex-col overflow-hidden rounded-lg border bg-background shadow">
+      <div className="absolute top-2 right-2 flex flex-col overflow-hidden rounded-lg border bg-popover shadow">
         <button
           aria-label="Aproximar"
           className="p-1.5 hover:bg-muted"
@@ -1166,7 +1163,7 @@ export function MapView({ db, view, rows, actions }: ViewProps) {
           <Icon className="size-4" name="IconMinusSmall" />
         </button>
       </div>
-      <span className="absolute right-1 bottom-1 rounded bg-background/80 px-1 text-[10px] text-muted-foreground">
+      <span className="absolute right-1 bottom-1 rounded bg-popover/80 px-1 text-[10px] text-muted-foreground">
         © OpenStreetMap
       </span>
     </div>

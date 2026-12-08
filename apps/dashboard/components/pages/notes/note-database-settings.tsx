@@ -95,12 +95,12 @@ function Toggle({
       <span
         className={cn(
           "relative h-5 w-9 rounded-full transition-colors",
-          on ? "bg-sky-500" : "bg-muted-foreground/30"
+          on ? "bg-primary" : "bg-foreground/15"
         )}
       >
         <span
           className={cn(
-            "absolute top-0.5 size-4 rounded-full bg-white shadow transition-all",
+            "absolute top-0.5 size-4 rounded-full bg-background shadow-sm transition-all",
             on ? "left-[18px]" : "left-0.5"
           )}
         />
@@ -140,7 +140,7 @@ export function LayoutGrid({
           className={cn(
             "flex flex-col items-center gap-1 rounded-xl border px-1 py-2.5 text-xs transition-colors hover:bg-muted",
             value === t
-              ? "border-sky-500 text-sky-600 ring-1 ring-sky-500"
+              ? "border-foreground/60 bg-foreground/[0.06] text-foreground"
               : "text-muted-foreground"
           )}
           key={t}
@@ -290,7 +290,7 @@ function FilterPage({
                   className={cn(
                     "inline-flex size-4 items-center justify-center rounded-[5px] border",
                     chosen.includes(v)
-                      ? "border-sky-500 bg-sky-500 text-white"
+                      ? "border-primary bg-primary text-primary-foreground"
                       : "border-muted-foreground/40"
                   )}
                 >
@@ -347,7 +347,7 @@ function ChartPage({
             className={cn(
               "flex flex-col items-center gap-1 rounded-lg border p-1.5 text-[10px]",
               s.kind === k.kind
-                ? "border-sky-500 text-sky-600"
+                ? "border-foreground/60 bg-foreground/[0.06] text-foreground"
                 : "text-muted-foreground hover:bg-muted"
             )}
             key={k.kind}
@@ -452,7 +452,7 @@ export function ViewSettings({
           <Back onBack={back} title="Visibilidade de propriedades" />
           <div className="flex justify-end px-1 pb-1">
             <button
-              className="text-sky-600 text-xs"
+              className="text-muted-foreground text-xs underline-offset-2 hover:text-foreground hover:underline"
               onClick={() =>
                 set({
                   hidden:
@@ -755,7 +755,7 @@ export function ViewSettings({
           </button>
           {db.views.length > 1 ? (
             <button
-              className={cn(ROW, "text-red-600")}
+              className={cn(ROW, "text-destructive")}
               onClick={remove}
               type="button"
             >
