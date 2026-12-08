@@ -20,6 +20,8 @@ import {
   PieCenter,
   PieChart,
   PieSlice,
+  renderPatternPreset,
+  useChartFillStyle,
   XAxis,
   YAxis,
 } from "@bklitui/ui/charts";
@@ -267,6 +269,8 @@ function BarsChart({ spec }: { spec: ChartSpec }) {
           fill={single ? `url(#${gid})` : color(i)}
           key={s.key}
           lineCap={4}
+          // names the colour, so Configurações → Gráficos (texture…) applies
+          stroke={single ? color(0) : undefined}
         />
       ))}
       {horizontal ? <BarYAxis /> : <BarXAxis />}
@@ -281,13 +285,59 @@ function BarsChart({ spec }: { spec: ChartSpec }) {
   );
 }
 
+type FillStyle = ReturnType<typeof useChartFillStyle>;
+
+/**
+ * Paint of a pie/donut slice under Configurações → Gráficos (gradient,
+ * solid or texture, in the slice colour); undefined keeps the original.
+ */
+function slicePaint(style: FillStyle, color: string, id: string) {
+  if (style.mode === "default") {
+    return { paint: undefined, defs: null };
+  }
+  if (style.mode === "solid") {
+    return { paint: color, defs: null };
+  }
+  if (style.mode === "gradient") {
+    return {
+      paint: `url(#${id})`,
+      defs: (
+        <radialGradient id={id} key={id}>
+          <stop offset="35%" stopColor={color} stopOpacity={0.45} />
+          <stop offset="100%" stopColor={color} stopOpacity={1} />
+        </radialGradient>
+      ),
+    };
+  }
+  return {
+    paint: `url(#${id})`,
+    defs: (
+      <g key={id}>
+        {renderPatternPreset(style.pattern, id, {
+          color,
+          scale: style.scale,
+          opacity: style.opacity,
+          tileBackground: style.tint
+            ? `color-mix(in oklch, ${color} 22%, transparent)`
+            : undefined,
+        })}
+      </g>
+    ),
+  };
+}
+
 function PieBlock({ spec }: { spec: ChartSpec }) {
   const [hover, setHover] = useState<number | null>(null);
+  const fillStyle = useChartFillStyle();
+  const pid = useMemo(() => `ai-pie-${++gradientSeq}`, []);
   const data = (spec.slices ?? []).map((s, i) => ({
     label: s.label,
     value: Number(s.value) || 0,
     color: color(i),
   }));
+  const paints = data.map((d, i) =>
+    slicePaint(fillStyle, d.color, `${pid}-${i}`)
+  );
   return (
     <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
       <PieChart
@@ -297,8 +347,11 @@ function PieBlock({ spec }: { spec: ChartSpec }) {
         onHoverChange={setHover}
         size={200}
       >
+        {paints.some((p) => p.defs) ? (
+          <defs>{paints.map((p) => p.defs)}</defs>
+        ) : null}
         {data.map((d, i) => (
-          <PieSlice index={i} key={d.label} />
+          <PieSlice fill={paints[i]?.paint} index={i} key={d.label} />
         ))}
         {spec.type === "donut" ? (
           <PieCenter

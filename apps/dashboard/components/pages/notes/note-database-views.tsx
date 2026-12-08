@@ -931,7 +931,8 @@ export function ChartView({ db, view, rows }: ViewProps) {
           slices: positive.map((p) => ({ label: p.label, value: p.value })),
         }
       : {
-          type: "line",
+          // a line with its area below, so it takes the chart texture too
+          type: "area",
           title: label,
           description: `por ${x.name} · total ${valueFmt.format(total)}`,
           x: "label",
