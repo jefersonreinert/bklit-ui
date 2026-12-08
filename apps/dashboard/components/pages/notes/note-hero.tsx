@@ -186,14 +186,11 @@ function SubPages({
   notes: Note[];
   onOpen: (n: Note) => void;
 }) {
-  // Rows of a database on this page are shown by the database itself
-  const hasDb = note.content.includes("```database");
-  const children = childrenOf(notes, note.id).filter(
-    (c) => !(hasDb && note.content.includes(`"page":"${c.id}"`))
-  );
-  if (hasDb && children.length === 0) {
+  // A database page lists its rows itself (like Notion): no sub-page list
+  if (note.content.includes("```database")) {
     return null;
   }
+  const children = childrenOf(notes, note.id);
   const add = () => {
     const child = createNote({ title: "Nova página", parentId: note.id });
     onOpen(child);
