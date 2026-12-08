@@ -41,6 +41,12 @@ import {
 import { NoteIcon } from "./note-hero";
 
 const DAY = 86_400_000;
+/** Cards per board column (the rest counted). */
+const BOARD_CAP = 20;
+/** Board columns drawn at most. */
+const BOARD_GROUPS = 30;
+/** Timeline rows drawn at most. */
+const TIMELINE_CAP = 400;
 const MIN_WIDTH: Partial<Record<ColumnType, number>> = {
   title: 220,
   text: 260,
@@ -242,7 +248,7 @@ export function BoardView({
       </Empty>
     );
   }
-  const groups = groupRows(db, rows, group.id);
+  const groups = groupRows(db, rows, group.id).slice(0, BOARD_GROUPS);
   const drop = (e: DragEvent, key: string) => {
     e.preventDefault();
     setOver(null);
@@ -287,7 +293,7 @@ export function BoardView({
               {g.rows.length}
             </span>
           </div>
-          {g.rows.map((r) => {
+          {g.rows.slice(0, BOARD_CAP).map((r) => {
             const cover = rowCover(r, view.coverColumn);
             return (
               <button
@@ -313,6 +319,11 @@ export function BoardView({
               </button>
             );
           })}
+          {g.rows.length > BOARD_CAP ? (
+            <span className="px-2 text-muted-foreground text-xs">
+              +{(g.rows.length - BOARD_CAP).toLocaleString()} itens
+            </span>
+          ) : null}
           <NewButton onClick={() => addRow({ [group.id]: g.key })} />
         </section>
       ))}
@@ -660,7 +671,8 @@ export function TimelineView({ db, view, rows, actions }: ViewProps) {
     .filter((x): x is { r: DbRow; span: NonNullable<typeof x.span> } =>
       Boolean(x.span)
     )
-    .sort((a, b) => a.span.start - b.span.start);
+    .sort((a, b) => a.span.start - b.span.start)
+    .slice(0, TIMELINE_CAP);
   if (!view.dateColumn) {
     return (
       <Empty>Escolha uma propriedade de data nas configurações da view.</Empty>
@@ -902,7 +914,8 @@ export function ChartView({ db, view, rows }: ViewProps) {
         {header}
         <Bars
           colors={colors}
-          horizontal={s.kind === "bar-horizontal"}
+          // many categories don't fit side by side: list them as rows
+          horizontal={s.kind === "bar-horizontal" || points.length > 8}
           points={points}
         />
       </div>

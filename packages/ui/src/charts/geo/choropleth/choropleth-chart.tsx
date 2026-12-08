@@ -5,6 +5,7 @@
 
 import type { FeatureCollection, GeoJSON, Geometry } from "geojson";
 import type { Transition } from "motion/react";
+import { ChoroplethPoints } from "./choropleth-points";
 import { domAnimation, LazyMotion } from "motion/react";
 import React, {
   memo,
@@ -112,6 +113,7 @@ const SVG_COMPONENT_NAMES = new Set([
   "ChoroplethTooltip",
   "ChoroplethDotGrid",
   "ChoroplethMarker",
+  "ChoroplethPoints",
 ]);
 
 const SVG_COMPONENT_TYPES = new Set<unknown>([
@@ -120,6 +122,7 @@ const SVG_COMPONENT_TYPES = new Set<unknown>([
   ChoroplethTooltipLayer,
   ChoroplethDotGridLayer,
   ChoroplethMarkerLayer,
+  ChoroplethPoints,
 ]);
 
 // Static layers drawn behind the map: they don't zoom or tilt.

@@ -10,6 +10,7 @@ import {
   ChoroplethGraticule,
   ChoroplethMarker,
   type ChoroplethPerspective,
+  ChoroplethPoints,
   ChoroplethTooltip,
   countPointsByFeature,
   useChoroplethCamera,
@@ -22,6 +23,7 @@ import {
   type DbRow,
   DEFAULT_MAP,
   type MapSettings,
+  numberValue,
 } from "@/lib/notes/database";
 import {
   RowTitle,
@@ -40,6 +42,10 @@ import { Empty } from "./note-database-views";
  */
 
 const GEO_CACHE = "cb:geo:v1";
+/** Above this many items the map draws dots instead of markers. */
+const MARKERS_MAX = 300;
+/** Places listed under the map. */
+const LIST_MAX = 12;
 /** Chart scale steps for 1…n items (empty regions use --chart-scale-01). */
 const SCALE = [2, 3, 4, 5].map((n) => `var(--chart-scale-0${n})`);
 
@@ -105,50 +111,88 @@ const PERSPECTIVE: Record<
   },
 };
 
-/** Flies to the items when they all sit in one small area (a city, an island). */
+/**
+ * Frames the items: the country holding most of them (its main landmass,
+ * as the choropleth camera does), or the area when they sit close together.
+ */
 function FocusItems({
   points,
+  counts,
   ready,
 }: {
   points: [number, number][];
+  counts: number[];
   /** Every address has been looked up. */
   ready: boolean;
 }) {
   const camera = useChoroplethCamera();
+  const cameraRef = useRef(camera);
+  cameraRef.current = camera;
   const done = useRef(false);
   useEffect(() => {
     if (done.current || !ready || points.length === 0) {
       return;
     }
-    const lons = points.map((p) => p[0]);
-    const lats = points.map((p) => p[1]);
-    const span = Math.max(
-      Math.max(...lons) - Math.min(...lons),
-      Math.max(...lats) - Math.min(...lats)
-    );
-    if (span > 25) {
+    let top = -1;
+    counts.forEach((n, i) => {
+      if (n > (counts[top] ?? 0)) {
+        top = i;
+      }
+    });
+    const share = top >= 0 ? (counts[top] ?? 0) / points.length : 0;
+    // the bulk of the items (5th–95th percentile): far-off ones don't count
+    const q = (values: number[]) => {
+      const v = [...values].sort((x, y) => x - y);
+      const at = (f: number) => v[Math.floor(f * (v.length - 1))] ?? 0;
+      return [at(0.05), at(0.95)] as const;
+    };
+    const [lon0, lon1] = q(points.map((p) => p[0]));
+    const [lat0, lat1] = q(points.map((p) => p[1]));
+    const close = Math.max(lon1 - lon0, lat1 - lat0) <= 25;
+    if (!(share >= 0.6 || close)) {
       return;
     }
-    done.current = true;
-    const center: [number, number] = [
-      (Math.max(...lons) + Math.min(...lons)) / 2,
-      (Math.max(...lats) + Math.min(...lats)) / 2,
-    ];
-    const t = setTimeout(() => camera.focusPoint(center, "__items__"), 900);
+    const t = setTimeout(() => {
+      done.current = true;
+      if (share >= 0.6) {
+        cameraRef.current.focusFeature(top);
+      } else {
+        cameraRef.current.focusPoint(
+          [(lon0 + lon1) / 2, (lat0 + lat1) / 2],
+          "__items__"
+        );
+      }
+    }, 900);
     return () => clearTimeout(t);
-  }, [camera, points, ready]);
+  }, [points, counts, ready]);
   return null;
 }
 
 export function MapView({ db, view, rows, actions }: ViewProps) {
   const settings = { ...DEFAULT_MAP, ...view.map };
   const col = db.columns.find((c) => c.id === view.placeColumn);
-  const places = rows.map((r) => (col ? (r.cells[col.id] ?? "").trim() : ""));
+  const latCol = db.columns.find((c) => c.id === view.latColumn);
+  const lngCol = db.columns.find((c) => c.id === view.lngColumn);
+  /** Coordinates written in the row ([lat, lon]), when the base has them. */
+  const direct = (r: DbRow): [number, number] | null => {
+    if (!(latCol && lngCol)) {
+      return null;
+    }
+    const lat = numberValue(r.cells[latCol.id] ?? "");
+    const lon = numberValue(r.cells[lngCol.id] ?? "");
+    return Number.isFinite(lat) && Number.isFinite(lon) ? [lat, lon] : null;
+  };
+  const places = rows.map((r) =>
+    col && !direct(r) ? (r.cells[col.id] ?? "").trim() : ""
+  );
   const { locate, pending } = useGeocode([...new Set(places.filter(Boolean))]);
   const { worldData } = useWorldDataStandalone();
   const fill = useChartFillStyle();
   const pins = rows
-    .map((r, i) => ({ r, at: places[i] ? locate(places[i] ?? "") : null }))
+    .map((r, i) => ({
+      r,
+      at: direct(r) ?? (places[i] ? locate(places[i] ?? "") : null),
+    }))
     .filter((p): p is { r: DbRow; at: [number, number] } => Boolean(p.at));
   // [lon, lat] of every item, stable while the coordinates don't change
   const coordsKey = pins.map((p) => `${p.at[1]},${p.at[0]}`).join("|");
@@ -203,7 +247,7 @@ export function MapView({ db, view, rows, actions }: ViewProps) {
       )
     : null;
 
-  if (!col) {
+  if (!(col || (latCol && lngCol))) {
     return (
       <Empty>Escolha uma propriedade de local nas configurações da view.</Empty>
     );
@@ -211,6 +255,8 @@ export function MapView({ db, view, rows, actions }: ViewProps) {
   if (!worldData) {
     return <Empty>Carregando o mapa…</Empty>;
   }
+  // thousands of items: one light layer of dots instead of a marker each
+  const many = pins.length > MARKERS_MAX;
   return (
     <div className="flex flex-col gap-2">
       <div className="overflow-hidden rounded-xl border bg-card/40">
@@ -249,7 +295,14 @@ export function MapView({ db, view, rows, actions }: ViewProps) {
               stroke="var(--chart-grid)"
             />
           )}
-          {pins.map(({ r, at }) => (
+          {many ? (
+            <ChoroplethPoints
+              colors={pins.map(({ r }) => tone(rowColor(db, r)))}
+              points={points}
+              radius={pins.length > 5000 ? 1.2 : 2}
+            />
+          ) : null}
+          {(many ? [] : pins).map(({ r, at }) => (
             <ChoroplethMarker
               color={tone(rowColor(db, r))}
               coordinates={[at[1], at[0]]}
@@ -261,7 +314,7 @@ export function MapView({ db, view, rows, actions }: ViewProps) {
               stroke="var(--background)"
             />
           ))}
-          <FocusItems points={points} ready={pending === 0} />
+          <FocusItems counts={counts} points={points} ready={pending === 0} />
           <ChoroplethTooltip
             getFeatureValue={(f) => countOf(f as ChoroplethFeature)}
             valueLabel="Itens"
@@ -270,7 +323,7 @@ export function MapView({ db, view, rows, actions }: ViewProps) {
       </div>
       {pins.length > 0 ? (
         <div className="flex flex-wrap gap-1.5">
-          {pins.map(({ r }) => (
+          {pins.slice(0, LIST_MAX).map(({ r, at }) => (
             <button
               className="flex max-w-56 items-center gap-1.5 rounded-lg border bg-card px-2 py-1 text-left text-[12.5px] hover:bg-muted"
               key={r.id}
@@ -279,11 +332,19 @@ export function MapView({ db, view, rows, actions }: ViewProps) {
             >
               <RowTitle actions={actions} db={db} row={r} size="sm" />
               <span className="truncate text-muted-foreground">
-                · {places[rows.indexOf(r)] ?? ""}
+                ·{" "}
+                {places[rows.indexOf(r)] ||
+                  `${at[0].toFixed(2)}, ${at[1].toFixed(2)}`}
               </span>
             </button>
           ))}
         </div>
+      ) : null}
+      {pins.length > LIST_MAX ? (
+        <p className="px-1 text-muted-foreground text-xs">
+          {pins.length.toLocaleString()} itens no mapa — a lista mostra os{" "}
+          {LIST_MAX} primeiros (use a busca ou os filtros).
+        </p>
       ) : null}
       {pending > 0 ? (
         <p className="flex items-center gap-1.5 px-1 text-muted-foreground text-xs">

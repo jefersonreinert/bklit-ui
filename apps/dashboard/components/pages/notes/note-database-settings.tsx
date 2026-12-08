@@ -42,6 +42,8 @@ type Page =
   | "date"
   | "end"
   | "place"
+  | "lat"
+  | "lng"
   | "cover"
   | "chart-x"
   | "chart-y";
@@ -675,6 +677,23 @@ export function ViewSettings({
         </>
       );
       break;
+    case "lat":
+    case "lng":
+      body = (
+        <>
+          <Back
+            onBack={back}
+            title={page === "lat" ? "Latitude" : "Longitude"}
+          />
+          <ColumnList
+            columns={of(db, ["number", "text"])}
+            none="Nenhuma (usar o local)"
+            onPick={pickTo(page === "lat" ? "latColumn" : "lngColumn")}
+            selected={page === "lat" ? view.latColumn : view.lngColumn}
+          />
+        </>
+      );
+      break;
     case "cover":
       body = (
         <>
@@ -797,6 +816,18 @@ export function ViewSettings({
                 label="Local"
                 onClick={() => setPage("place")}
                 value={nameOf(db, view.placeColumn)}
+              />
+              <Row
+                icon="IconArrowsAllSides"
+                label="Latitude"
+                onClick={() => setPage("lat")}
+                value={nameOf(db, view.latColumn) ?? "—"}
+              />
+              <Row
+                icon="IconArrowsAllSides"
+                label="Longitude"
+                onClick={() => setPage("lng")}
+                value={nameOf(db, view.lngColumn) ?? "—"}
               />
               <MapPage set={set} view={view} />
             </>

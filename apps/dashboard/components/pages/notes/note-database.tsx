@@ -5,12 +5,14 @@ import { Icon } from "@/lib/icons";
 import {
   activeView,
   type Database,
+  type DbRow,
   type DbView,
   parseDatabase,
   titleColumn,
   viewColumns,
   visibleRows,
 } from "@/lib/notes/database";
+import { fileBlob, replaceFile } from "@/lib/notes/db";
 import { cn } from "@/lib/utils";
 import {
   type DatabaseActions,
@@ -33,6 +35,26 @@ import {
 } from "./note-database-views";
 
 export type { DatabaseActions } from "./note-database-cells";
+
+async function loadRows(ref: string): Promise<DbRow[]> {
+  const blob = await fileBlob(ref.replace(ATT, ""));
+  if (!blob) {
+    throw new Error("missing rows");
+  }
+  return JSON.parse(await blob.text()) as DbRow[];
+}
+
+function saveRows(ref: string, rows: DbRow[]) {
+  replaceFile(
+    ref.replace(ATT, ""),
+    new Blob([JSON.stringify(rows)], { type: "application/json" })
+  );
+}
+
+const ATT = /^att:/;
+/** Rows drawn at once in lists (more on demand). */
+const PAGE = 100;
+const PAGED = new Set<DbView["type"]>(["table", "list", "gallery", "feed"]);
 
 /**
  * A Notion-style database inside a note: several saved views (table,
@@ -77,10 +99,46 @@ export function DatabaseBlock({
   const [db, setDb] = useState(parsed);
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
   const pos = useRef({ start, end });
   pos.current = { start, end };
-  useEffect(() => setDb(parsed), [parsed]);
+  const [rowsError, setRowsError] = useState(false);
+  const rowsRef = parsed?.rowsRef;
+  // Big databases: rows come from their attachment
+  useEffect(() => {
+    if (!parsed) {
+      setDb(null);
+      return;
+    }
+    if (!rowsRef) {
+      setDb(parsed);
+      return;
+    }
+    let alive = true;
+    loadRows(rowsRef)
+      .then((rows) => {
+        if (alive) {
+          setDb({ ...parsed, rows });
+        }
+      })
+      .catch(() => alive && setRowsError(true));
+    return () => {
+      alive = false;
+    };
+  }, [parsed, rowsRef]);
 
+  if (
+    parsed?.rowsRef &&
+    (!db || (db.rows.length === 0 && (parsed.rowCount ?? 0) > 0))
+  ) {
+    return (
+      <p className="not-prose my-5 rounded-xl border p-6 text-center text-muted-foreground text-sm">
+        {rowsError
+          ? "Os registros desta base não estão neste aparelho (importe o arquivo aqui)."
+          : `Carregando ${(parsed.rowCount ?? 0).toLocaleString()} registros…`}
+      </p>
+    );
+  }
   if (!db) {
     return (
       <pre className="my-3 overflow-x-auto rounded-2xl border bg-muted/60 p-4 font-mono text-xs">
@@ -91,6 +149,18 @@ export function DatabaseBlock({
   const act = actions ?? NOOP;
   const change = (next: Database) => {
     setDb(next);
+    if (next.rowsRef) {
+      // rows go back to their attachment only when they changed
+      if (next.rows !== db.rows) {
+        saveRows(next.rowsRef, next.rows);
+      }
+      act.save(
+        pos.current.start,
+        pos.current.end,
+        JSON.stringify({ ...next, rows: [], rowCount: next.rows.length })
+      );
+      return;
+    }
     act.save(pos.current.start, pos.current.end, JSON.stringify(next));
   };
   const view = activeView(db);
@@ -124,7 +194,10 @@ export function DatabaseBlock({
     change({ ...db, rows: [...db.rows, { id: page, page, cells }] });
     act.open(page);
   };
-  const rows = visibleRows(db, query, view);
+  const all = visibleRows(db, query, view);
+  // long lists render in pages; calendar, timeline, chart and map use all
+  const paged = PAGED.has(view.type) && all.length > limit;
+  const rows = paged ? all.slice(0, limit) : all;
   const columns = viewColumns(db, view);
   const props: ViewProps = {
     db,
@@ -210,10 +283,19 @@ export function DatabaseBlock({
         </div>
       </div>
       <Render {...props} />
+      {paged ? (
+        <button
+          className="w-full rounded-lg py-2 text-muted-foreground text-sm hover:bg-muted hover:text-foreground"
+          onClick={() => setLimit((n) => n + PAGE * 2)}
+          type="button"
+        >
+          Mostrar mais ({(all.length - limit).toLocaleString()} restantes)
+        </button>
+      ) : null}
       <div className="px-1 text-muted-foreground text-xs">
-        {rows.length === db.rows.length
-          ? `${db.rows.length} registros`
-          : `${rows.length} de ${db.rows.length} registros`}
+        {all.length === db.rows.length
+          ? `${db.rows.length.toLocaleString()} registros`
+          : `${all.length.toLocaleString()} de ${db.rows.length.toLocaleString()} registros`}
       </div>
     </div>
   );

@@ -317,3 +317,54 @@ describe("databasesToMarkdown", () => {
     assert.ok(md.endsWith("fim"));
   });
 });
+
+describe("geographic databases", () => {
+  const communes = databaseFromCsv(
+    [
+      [
+        "Name",
+        "Department Code",
+        "INSEE Code",
+        "Latitude",
+        "Longitude",
+        "Population",
+        "Region Name",
+      ],
+      ["Ajaccio", "2A", "2A004", "41.93", "8.74", "71361", "Corse"],
+      [
+        "Lyon",
+        "69",
+        "69123",
+        "45.76",
+        "4.83",
+        "522250",
+        "Auvergne-Rhône-Alpes",
+      ],
+      [
+        "Annecy",
+        "74",
+        "74010",
+        "45.9",
+        "6.12",
+        "130721",
+        "Auvergne-Rhône-Alpes",
+      ],
+      ["Paris", "75", "75056", "48.86", "2.35", "2133111", "Île-de-France"],
+    ],
+    () => undefined
+  );
+
+  it("keeps codes as text and maps by latitude/longitude", () => {
+    assert.equal(type(communes, "Department Code"), "text");
+    assert.equal(type(communes, "INSEE Code"), "text");
+    const map = communes.views.find((v) => v.type === "map");
+    assert.equal(map?.latColumn, col(communes, "Latitude"));
+    assert.equal(map?.lngColumn, col(communes, "Longitude"));
+  });
+
+  it("charts a quantity, not the coordinates", () => {
+    const chart = communes.views.find((v) => v.type === "chart")?.chart;
+    assert.equal(chart?.y, col(communes, "Population"));
+    assert.equal(chart?.x, col(communes, "Region Name"));
+  });
+});
