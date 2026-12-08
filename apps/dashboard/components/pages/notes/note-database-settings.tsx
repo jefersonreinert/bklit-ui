@@ -1,11 +1,17 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { Icon, type IconName } from "@/lib/icons";
 import {
   type Aggregate,
@@ -49,7 +55,21 @@ type Page =
   | "chart-y";
 
 const ROW =
-  "flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm hover:bg-muted";
+  "flex w-full items-center gap-3 px-3.5 py-3 text-left text-[15px] transition-colors hover:bg-foreground/[0.04] active:bg-foreground/[0.07] md:py-2.5 md:text-sm";
+
+/** A rounded group of rows on the theme's card color (Notion's sheet). */
+function Group({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <div className="mt-4 first:mt-0">
+      {title ? (
+        <p className="px-3.5 pb-1.5 text-muted-foreground text-xs">{title}</p>
+      ) : null}
+      <div className="overflow-hidden rounded-2xl border border-border/60 bg-card [&>*+*]:border-border/60 [&>*+*]:border-t">
+        {children}
+      </div>
+    </div>
+  );
+}
 
 function Row({
   icon,
@@ -64,10 +84,10 @@ function Row({
 }) {
   return (
     <button className={ROW} onClick={onClick} type="button">
-      <Icon className="size-4 text-muted-foreground" name={icon} />
+      <Icon className="size-[18px] text-foreground/70" name={icon} />
       <span className="flex-1">{label}</span>
       {value ? (
-        <span className="max-w-32 truncate text-muted-foreground text-xs">
+        <span className="max-w-36 truncate text-[13px] text-muted-foreground">
           {value}
         </span>
       ) : null}
@@ -113,21 +133,26 @@ function Toggle({
   );
 }
 
-function Back({ title, onBack }: { title: string; onBack: () => void }) {
+/** Sheet header: centered title, back arrow on sub-pages. */
+function Header({ title, onBack }: { title: string; onBack?: () => void }) {
   return (
-    <div className="mb-1 flex items-center gap-1 border-b pb-1.5">
-      <button
-        aria-label="Voltar"
-        className="rounded-md p-1 hover:bg-muted"
-        onClick={onBack}
-        type="button"
-      >
-        <Icon className="size-4" name="IconChevronLeft" />
-      </button>
-      <span className="font-medium text-sm">{title}</span>
+    <div className="relative mb-4 flex h-8 items-center justify-center">
+      {onBack ? (
+        <button
+          aria-label="Voltar"
+          className="absolute left-0 rounded-full p-1.5 hover:bg-foreground/[0.06]"
+          onClick={onBack}
+          type="button"
+        >
+          <Icon className="size-5" name="IconChevronLeft" />
+        </button>
+      ) : null}
+      <span className="font-semibold text-[16px]">{title}</span>
     </div>
   );
 }
+
+const Back = Header;
 
 /** The 3×3 layout grid of Notion. */
 export function LayoutGrid({
@@ -177,12 +202,12 @@ function ColumnList({
   return (
     <div className="flex flex-col">
       <input
-        className="mb-1 h-8 rounded-md bg-muted/60 px-2 text-sm outline-none"
+        className="mb-3 h-10 w-full rounded-xl border border-border/60 bg-card px-3.5 text-[15px] outline-none md:h-9 md:text-sm"
         onChange={(e) => setQ(e.target.value)}
         placeholder="Buscar propriedade…"
         value={q}
       />
-      <div className="max-h-72 overflow-y-auto">
+      <div className="max-h-[55vh] overflow-y-auto rounded-2xl border border-border/60 bg-card md:max-h-72 [&>*+*]:border-border/60 [&>*+*]:border-t">
         {none ? (
           <button className={ROW} onClick={() => onPick(null)} type="button">
             <span className="flex-1">{none}</span>
@@ -270,7 +295,7 @@ function FilterPage({
     );
   }
   return (
-    <div className="max-h-80 overflow-y-auto">
+    <div className="max-h-[55vh] overflow-y-auto rounded-2xl border border-border/60 bg-card p-1 md:max-h-80">
       {cols.map((c) => {
         const values =
           c.type === "checkbox"
@@ -462,24 +487,30 @@ function MapPage({
   const setMap = (p: Partial<MapSettings>) => set({ map: { ...m, ...p } });
   return (
     <>
-      <p className="px-2 pt-1 text-muted-foreground text-xs">Estilo</p>
-      <Segmented
-        onPick={(v) => setMap({ style: v })}
-        options={MAP_STYLES}
-        value={m.style}
-      />
-      <p className="px-2 pt-1 text-muted-foreground text-xs">Câmera</p>
-      <Segmented
-        onPick={(v) => setMap({ camera: v })}
-        options={MAP_CAMERAS}
-        value={m.camera}
-      />
-      <p className="px-2 pt-1 text-muted-foreground text-xs">Marcador</p>
-      <Segmented
-        onPick={(v) => setMap({ marker: v })}
-        options={MAP_MARKERS.slice(0, 3)}
-        value={m.marker}
-      />
+      <div className="px-1.5 py-2">
+        <p className="px-2 pb-1 text-muted-foreground text-xs">Estilo</p>
+        <Segmented
+          onPick={(v) => setMap({ style: v })}
+          options={MAP_STYLES}
+          value={m.style}
+        />
+      </div>
+      <div className="px-1.5 py-2">
+        <p className="px-2 pb-1 text-muted-foreground text-xs">Câmera</p>
+        <Segmented
+          onPick={(v) => setMap({ camera: v })}
+          options={MAP_CAMERAS}
+          value={m.camera}
+        />
+      </div>
+      <div className="px-1.5 py-2">
+        <p className="px-2 pb-1 text-muted-foreground text-xs">Marcador</p>
+        <Segmented
+          onPick={(v) => setMap({ marker: v })}
+          options={MAP_MARKERS.slice(0, 3)}
+          value={m.marker}
+        />
+      </div>
       <Toggle
         label="Grade de latitude/longitude"
         on={m.graticule}
@@ -491,6 +522,69 @@ function MapPage({
         onChange={(on) => setMap({ background: on })}
       />
     </>
+  );
+}
+
+const COMPACT = "(max-width: 767px)";
+
+/** True on phones (the menus open as bottom sheets there). */
+function useCompact() {
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia(COMPACT);
+    const read = () => setCompact(mq.matches);
+    read();
+    mq.addEventListener("change", read);
+    return () => mq.removeEventListener("change", read);
+  }, []);
+  return compact;
+}
+
+/**
+ * The menu's container: a bottom sheet on phones (Notion-style, with a
+ * grabber), a popover on larger screens. Both use the theme's solid
+ * background so the database never shows through.
+ */
+function Panel({
+  trigger,
+  children,
+  open,
+  onOpenChange,
+  align = "end",
+}: {
+  trigger: React.ReactElement;
+  children: ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  align?: "start" | "end";
+}) {
+  const compact = useCompact();
+  if (compact) {
+    return (
+      <Sheet onOpenChange={onOpenChange} open={open}>
+        <SheetTrigger render={trigger} />
+        <SheetContent
+          className="max-h-[88dvh] gap-0 overflow-y-auto rounded-t-[28px] border-border/60 bg-background px-4 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl"
+          showCloseButton={false}
+          side="bottom"
+        >
+          <SheetTitle className="sr-only">Configurações da view</SheetTitle>
+          <div className="mx-auto mb-3 h-1.5 w-10 shrink-0 rounded-full bg-foreground/15" />
+          {children}
+        </SheetContent>
+      </Sheet>
+    );
+  }
+  return (
+    <Popover onOpenChange={onOpenChange} open={open}>
+      <PopoverTrigger render={trigger} />
+      <PopoverContent
+        align={align}
+        className="max-h-[75vh] w-[340px] overflow-y-auto rounded-2xl border-border/60 bg-background p-3 shadow-xl"
+      >
+        {children}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -563,7 +657,7 @@ export function ViewSettings({
               {hidden.size > 0 ? "Mostrar todas" : "Ocultar todas"}
             </button>
           </div>
-          <div className="max-h-80 overflow-y-auto">
+          <div className="max-h-[55vh] overflow-y-auto rounded-2xl border border-border/60 bg-card p-1 md:max-h-80">
             {db.columns.map((c) => (
               <button
                 className={cn(ROW, "disabled:opacity-60")}
@@ -752,165 +846,187 @@ export function ViewSettings({
       };
       body = (
         <>
-          <input
-            aria-label="Nome da view"
-            className="mb-1 h-9 w-full rounded-lg bg-muted/60 px-2.5 font-medium text-sm outline-none"
-            onChange={(e) => set({ name: e.target.value })}
-            value={view.name}
-          />
-          <Row
-            icon={VIEW_ICON[view.type]}
-            label="Layout"
-            onClick={() => setPage("layout")}
-            value={VIEW_LABEL[view.type]}
-          />
-          <Row
-            icon="IconEyeOpen"
-            label="Visibilidade de propriedades"
-            onClick={() => setPage("properties")}
-            value={String(shown)}
-          />
-          <Row
-            icon="IconFilter2"
-            label="Filtro"
-            onClick={() => setPage("filter")}
-            value={
-              (view.filters ?? []).reduce((n, f) => n + f.values.length, 0) ||
-              undefined
-            }
-          />
-          <Row
-            icon="IconArrowsRepeat"
-            label="Ordenar"
-            onClick={() => setPage("sort")}
-            value={nameOf(db, view.sort?.column)}
-          />
-          {view.type === "board" ? (
+          <Header title="Configurações" />
+          <Group>
+            <div className="flex items-center gap-3 px-3.5 py-2">
+              <Icon
+                className="size-[18px] text-foreground/70"
+                name={VIEW_ICON[view.type]}
+              />
+              <input
+                aria-label="Nome da view"
+                className="h-8 min-w-0 flex-1 bg-transparent font-medium text-[15px] outline-none md:text-sm"
+                onChange={(e) => set({ name: e.target.value })}
+                value={view.name}
+              />
+            </div>
+          </Group>
+          <Group>
             <Row
-              icon="IconLayoutColumn"
-              label="Agrupar por"
-              onClick={() => setPage("group")}
-              value={nameOf(db, view.groupBy)}
+              icon={VIEW_ICON[view.type]}
+              label="Layout"
+              onClick={() => setPage("layout")}
+              value={VIEW_LABEL[view.type]}
             />
-          ) : null}
-          {view.type === "calendar" || view.type === "timeline" ? (
             <Row
-              icon="IconCalendar1"
-              label={view.type === "calendar" ? "Mostrar por" : "Início"}
-              onClick={() => setPage("date")}
-              value={nameOf(db, view.dateColumn)}
+              icon="IconEyeOpen"
+              label="Visibilidade de propriedades"
+              onClick={() => setPage("properties")}
+              value={String(shown)}
             />
-          ) : null}
-          {view.type === "timeline" ? (
             <Row
-              icon="IconCalendarCheck"
-              label="Fim"
-              onClick={() => setPage("end")}
-              value={nameOf(db, view.endColumn)}
+              icon="IconFilter2"
+              label="Filtro"
+              onClick={() => setPage("filter")}
+              value={
+                (view.filters ?? []).reduce((n, f) => n + f.values.length, 0) ||
+                undefined
+              }
             />
-          ) : null}
+            <Row
+              icon="IconArrowsRepeat"
+              label="Ordenar"
+              onClick={() => setPage("sort")}
+              value={nameOf(db, view.sort?.column)}
+            />
+            {view.type === "board" ? (
+              <Row
+                icon="IconLayoutColumn"
+                label="Agrupar por"
+                onClick={() => setPage("group")}
+                value={nameOf(db, view.groupBy)}
+              />
+            ) : null}
+            {view.type === "calendar" || view.type === "timeline" ? (
+              <Row
+                icon="IconCalendar1"
+                label={view.type === "calendar" ? "Mostrar por" : "Início"}
+                onClick={() => setPage("date")}
+                value={nameOf(db, view.dateColumn)}
+              />
+            ) : null}
+            {view.type === "timeline" ? (
+              <Row
+                icon="IconCalendarCheck"
+                label="Fim"
+                onClick={() => setPage("end")}
+                value={nameOf(db, view.endColumn)}
+              />
+            ) : null}
+            {["gallery", "feed", "board"].includes(view.type) ? (
+              <Row
+                icon="IconImages1"
+                label="Imagem do card"
+                onClick={() => setPage("cover")}
+                value={nameOf(db, view.coverColumn) ?? "Nenhuma"}
+              />
+            ) : null}
+          </Group>
           {view.type === "map" ? (
             <>
-              <Row
-                icon="IconMapPin"
-                label="Local"
-                onClick={() => setPage("place")}
-                value={nameOf(db, view.placeColumn)}
-              />
-              <Row
-                icon="IconArrowsAllSides"
-                label="Latitude"
-                onClick={() => setPage("lat")}
-                value={nameOf(db, view.latColumn) ?? "—"}
-              />
-              <Row
-                icon="IconArrowsAllSides"
-                label="Longitude"
-                onClick={() => setPage("lng")}
-                value={nameOf(db, view.lngColumn) ?? "—"}
-              />
-              <MapPage set={set} view={view} />
+              <Group title="Dados do mapa">
+                <Row
+                  icon="IconMapPin"
+                  label="Local"
+                  onClick={() => setPage("place")}
+                  value={nameOf(db, view.placeColumn)}
+                />
+                <Row
+                  icon="IconArrowsAllSides"
+                  label="Latitude"
+                  onClick={() => setPage("lat")}
+                  value={nameOf(db, view.latColumn) ?? "—"}
+                />
+                <Row
+                  icon="IconArrowsAllSides"
+                  label="Longitude"
+                  onClick={() => setPage("lng")}
+                  value={nameOf(db, view.lngColumn) ?? "—"}
+                />
+              </Group>
+              <Group title="Aparência do mapa">
+                <MapPage set={set} view={view} />
+              </Group>
             </>
-          ) : null}
-          {["gallery", "feed", "board"].includes(view.type) ? (
-            <Row
-              icon="IconImages1"
-              label="Imagem do card"
-              onClick={() => setPage("cover")}
-              value={nameOf(db, view.coverColumn) ?? "Nenhuma"}
-            />
           ) : null}
           {view.type === "chart" ? (
-            <ChartPage db={db} go={setPage} set={set} view={view} />
+            <Group title="Gráfico">
+              <ChartPage db={db} go={setPage} set={set} view={view} />
+            </Group>
           ) : null}
-          <div className="my-1 border-t" />
-          {view.type === "table" ? (
-            <>
-              <Toggle
-                label="Linhas verticais"
-                on={view.verticalLines !== false}
-                onChange={(on) => set({ verticalLines: on })}
-              />
-              <Toggle
-                label="Quebrar texto"
-                on={Boolean(view.wrap)}
-                onChange={(on) => set({ wrap: on })}
-              />
-            </>
-          ) : null}
-          <Toggle
-            label="Mostrar ícone da página"
-            on={view.showIcon !== false}
-            onChange={(on) => set({ showIcon: on })}
-          />
-          <div className="my-1 border-t" />
-          <button
-            className={ROW}
-            onClick={() => {
-              const copy = { ...newView(db, view.type), ...view };
-              copy.id = newView(db, view.type).id;
-              copy.name = `${view.name} (cópia)`;
-              onChange({ ...db, views: [...db.views, copy], active: copy.id });
-            }}
-            type="button"
-          >
-            <Icon
-              className="size-4 text-muted-foreground"
-              name="IconSquareBehindSquare1"
+          <Group title="Exibição">
+            {view.type === "table" ? (
+              <>
+                <Toggle
+                  label="Linhas verticais"
+                  on={view.verticalLines !== false}
+                  onChange={(on) => set({ verticalLines: on })}
+                />
+                <Toggle
+                  label="Quebrar texto"
+                  on={Boolean(view.wrap)}
+                  onChange={(on) => set({ wrap: on })}
+                />
+              </>
+            ) : null}
+            <Toggle
+              label="Mostrar ícone da página"
+              on={view.showIcon !== false}
+              onChange={(on) => set({ showIcon: on })}
             />
-            Duplicar view
-          </button>
-          {db.views.length > 1 ? (
+          </Group>
+          <Group>
             <button
-              className={cn(ROW, "text-destructive")}
-              onClick={remove}
+              className={ROW}
+              onClick={() => {
+                const copy = { ...newView(db, view.type), ...view };
+                copy.id = newView(db, view.type).id;
+                copy.name = `${view.name} (cópia)`;
+                onChange({
+                  ...db,
+                  views: [...db.views, copy],
+                  active: copy.id,
+                });
+              }}
               type="button"
             >
-              <Icon className="size-4" name="IconTrashCan" />
-              Apagar view
+              <Icon
+                className="size-[18px] text-foreground/70"
+                name="IconSquareBehindSquare1"
+              />
+              Duplicar view
             </button>
-          ) : null}
+            {db.views.length > 1 ? (
+              <button
+                className={cn(ROW, "text-destructive")}
+                onClick={remove}
+                type="button"
+              >
+                <Icon className="size-[18px]" name="IconTrashCan" />
+                Apagar view
+              </button>
+            ) : null}
+          </Group>
         </>
       );
     }
   }
+  const trigger = (
+    <button aria-label="Configurações da view" className={TOOL} type="button">
+      <Icon className="size-4" name="IconSettingsSliderHor" />
+    </button>
+  );
   return (
-    <Popover onOpenChange={(o) => !o && setPage("main")}>
-      <PopoverTrigger
-        render={
-          <button
-            aria-label="Configurações da view"
-            className={TOOL}
-            type="button"
-          >
-            <Icon className="size-4" name="IconSettingsSliderHor" />
-          </button>
+    <Panel
+      onOpenChange={(o) => {
+        if (!o) {
+          setPage("main");
         }
-      />
-      <PopoverContent align="end" className="w-[300px] p-2">
-        {body}
-      </PopoverContent>
-    </Popover>
+      }}
+      trigger={trigger}
+    >
+      {body}
+    </Panel>
   );
 }
 
@@ -924,28 +1040,28 @@ export function AddView({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger
-        render={
-          <button
-            aria-label="Nova view"
-            className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-            type="button"
-          >
-            <Icon className="size-4" name="IconPlusMedium" />
-          </button>
-        }
+    <Panel
+      align="start"
+      onOpenChange={setOpen}
+      open={open}
+      trigger={
+        <button
+          aria-label="Nova view"
+          className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+          type="button"
+        >
+          <Icon className="size-4" name="IconPlusMedium" />
+        </button>
+      }
+    >
+      <Header title="Nova view" />
+      <LayoutGrid
+        onPick={(t) => {
+          const v = newView(db, t);
+          onChange({ ...db, views: [...db.views, v], active: v.id });
+          setOpen(false);
+        }}
       />
-      <PopoverContent align="start" className="w-[300px] p-2">
-        <p className="px-1 pb-2 font-medium text-sm">Nova view</p>
-        <LayoutGrid
-          onPick={(t) => {
-            const v = newView(db, t);
-            onChange({ ...db, views: [...db.views, v], active: v.id });
-            setOpen(false);
-          }}
-        />
-      </PopoverContent>
-    </Popover>
+    </Panel>
   );
 }
