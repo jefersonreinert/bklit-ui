@@ -73,7 +73,8 @@ export type ViewType =
   | "gallery"
   | "chart"
   | "feed"
-  | "map";
+  | "map"
+  | "custom";
 
 export const VIEW_TYPES: ViewType[] = [
   "table",
@@ -85,6 +86,7 @@ export const VIEW_TYPES: ViewType[] = [
   "chart",
   "feed",
   "map",
+  "custom",
 ];
 
 export interface DbFilter {
@@ -127,6 +129,14 @@ export const DEFAULT_MAP: MapSettings = {
   background: false,
 };
 
+export interface CustomViewCode {
+  code: string;
+  /** "notes" / "databases": extra access beyond its own database. */
+  access: ("notes" | "databases")[];
+  prompt?: string;
+  state?: unknown;
+}
+
 export interface DbView {
   id: string;
   name: string;
@@ -151,6 +161,8 @@ export interface DbView {
   coverColumn?: string | null;
   chart?: ChartSettings;
   map?: MapSettings;
+  /** Custom view: a mini app Claude wrote for this database. */
+  custom?: CustomViewCode;
   wrap?: boolean;
   showIcon?: boolean;
   verticalLines?: boolean;
@@ -466,6 +478,7 @@ export const VIEW_LABEL: Record<ViewType, string> = {
   chart: "Gráfico",
   feed: "Feed",
   map: "Mapa",
+  custom: "Personalizada",
 };
 
 const filledIn = (db: Database, c: DbColumn) =>

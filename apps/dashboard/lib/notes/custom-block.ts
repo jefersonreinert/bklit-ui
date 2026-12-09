@@ -152,6 +152,7 @@ const BRIDGE = `(() => {
   let seq = 0;
   const waiting = new Map();
   const themeListeners = [];
+  const dataListeners = [];
   const call = (method, args) => new Promise((resolve, reject) => {
     const id = ++seq;
     waiting.set(id, { resolve, reject });
@@ -179,11 +180,21 @@ const BRIDGE = `(() => {
       set: (value) => call("state.set", [value]),
     },
     openNote: (idOrTitle) => call("notes.open", [idOrTitle]),
+    view: {
+      get: () => call("view.get"),
+      update: (rowId, cells) => call("view.update", [rowId, cells]),
+      open: (rowId) => call("view.open", [rowId]),
+      onChange: (fn) => dataListeners.push(fn),
+    },
   };
   applyTheme(window.casa.theme);
   addEventListener("message", (e) => {
     if (e.source !== parent || !e.data || e.data.casa !== 1) return;
     const d = e.data;
+    if (d.event === "data") {
+      for (const fn of dataListeners) { try { fn(); } catch {} }
+      return;
+    }
     if (d.theme) {
       window.casa.theme = d.theme;
       applyTheme(d.theme);

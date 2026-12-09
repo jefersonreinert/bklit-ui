@@ -63,13 +63,13 @@ function approvedSet(): Set<string> {
   }
 }
 
-function approve(b: Pick<CustomBlock, "id" | "code" | "access">) {
+export function approve(b: Pick<CustomBlock, "id" | "code" | "access">) {
   const set = approvedSet();
   set.add(approvalKey(b));
   localStorage.setItem(APPROVED_KEY, JSON.stringify([...set].slice(-300)));
 }
 
-const isApproved = (b: CustomBlock) =>
+export const isApproved = (b: CustomBlock) =>
   b.access.length === 0 || approvedSet().has(approvalKey(b));
 
 /* --------------------------------- frame --------------------------------- */
@@ -111,6 +111,13 @@ function blockTheme(): BlockTheme {
 
 type Call = (method: string, args: unknown[]) => Promise<unknown>;
 
+/** casa.view.*: the database a custom view lives in. */
+export interface ViewBridge {
+  get: () => unknown;
+  update: (rowId: string, cells: Record<string, string>) => boolean;
+  open: (rowId: string) => void;
+}
+
 interface FrameMessage {
   casa?: number;
   id?: number;
@@ -134,16 +141,19 @@ async function answer(win: Window, d: FrameMessage, call: Call) {
   }
 }
 
-function BlockFrame({
+export function BlockFrame({
   code,
   title,
   onCall,
   fill = false,
+  dataVersion,
 }: {
   code: string;
   title: string;
   onCall: Call;
   fill?: boolean;
+  /** Changes when the data behind the block changes (casa.view.onChange). */
+  dataVersion?: unknown;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [srcdoc, setSrcdoc] = useState("");
@@ -158,6 +168,18 @@ function BlockFrame({
     setFailure("");
     setSrcdoc(buildSrcdoc(code, blockTheme()));
   }, [code]);
+
+  // Data changes are announced to the running block (not on first load)
+  const seenData = useRef(dataVersion);
+  useEffect(() => {
+    if (seenData.current !== dataVersion) {
+      seenData.current = dataVersion;
+      frame.current?.contentWindow?.postMessage(
+        { casa: 1, event: "data" },
+        "*"
+      );
+    }
+  }, [dataVersion]);
 
   // Theme changes are sent to the running block
   useEffect(() => {
@@ -212,12 +234,13 @@ function BlockFrame({
 }
 
 /** Answers the block's casa.* calls, within the access it declares. */
-function useBridge(
+export function useBridge(
   block: CustomBlock | GeneratedBlock,
   opts: {
     state: () => unknown;
     setState: (v: unknown) => void;
     open: (id: string) => void;
+    view?: ViewBridge;
   }
 ): Call {
   const latest = useRef({ block, opts });
@@ -262,10 +285,39 @@ function useBridge(
       case "databases.get":
         need("databases");
         return await getDatabase(args[0]);
+      case "view.get":
+      case "view.update":
+      case "view.open":
+        return viewCall(o.view, method, args);
       default:
         throw new Error(`Função desconhecida: ${method}`);
     }
   }, []);
+}
+
+function viewCall(
+  view: ViewBridge | undefined,
+  method: string,
+  args: unknown[]
+) {
+  if (!view) {
+    throw new Error(
+      "casa.view só existe em visualizações personalizadas de uma base."
+    );
+  }
+  if (method === "view.get") {
+    return view.get();
+  }
+  const rowId = String(args[0] ?? "");
+  if (method === "view.open") {
+    view.open(rowId);
+    return true;
+  }
+  const raw = (args[1] ?? {}) as Record<string, unknown>;
+  const cells = Object.fromEntries(
+    Object.entries(raw).map(([k, v]) => [k, v == null ? "" : String(v)])
+  );
+  return view.update(rowId, cells);
 }
 
 /* --------------------------------- block --------------------------------- */
@@ -273,7 +325,7 @@ function useBridge(
 const SMALL =
   "flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
 
-function ToolButton({
+export function ToolButton({
   icon,
   label,
   onClick,
@@ -298,7 +350,7 @@ function ToolButton({
   );
 }
 
-function Approval({
+export function Approval({
   block,
   onApprove,
 }: {
@@ -331,7 +383,7 @@ function Approval({
   );
 }
 
-function FullScreen({
+export function FullScreen({
   title,
   onClose,
   children,
@@ -571,12 +623,24 @@ const IDEAS = [
   "Calculadora de custo de prato e margem",
 ];
 
-function StudioPreview({ block }: { block: GeneratedBlock }) {
+function StudioPreview({
+  block,
+  view,
+}: {
+  block: GeneratedBlock;
+  view?: ViewBridge;
+}) {
   const [state, setState] = useState<unknown>(null);
+  // The preview reads the real data but never changes it
   const call = useBridge(block, {
     state: () => state,
     setState,
     open: () => undefined,
+    view: view && {
+      get: view.get,
+      update: () => true,
+      open: () => undefined,
+    },
   });
   return (
     <div className="overflow-hidden rounded-xl border bg-card/40">
@@ -598,17 +662,27 @@ export function BlockStudio({
   noteTitle,
   onSave,
   onClose,
+  context,
+  view,
+  ideas = IDEAS,
+  heading = "Novo bloco personalizado",
+  saveLabel = "Inserir na nota",
 }: {
-  initial?: GeneratedBlock;
+  initial?: GeneratedBlock & { prompt?: string };
   noteTitle: string;
   onSave: (block: GeneratedBlock, prompt: string) => void;
   onClose: () => void;
+  /** Extra prompt context (a custom view: its database). */
+  context?: string;
+  /** A custom view previews with its database. */
+  view?: ViewBridge;
+  ideas?: string[];
+  heading?: string;
+  saveLabel?: string;
 }) {
   const writer = useBlockWriter();
   const [request, setRequest] = useState("");
-  const [lastPrompt, setLastPrompt] = useState(
-    (initial as CustomBlock | undefined)?.prompt ?? ""
-  );
+  const [lastPrompt, setLastPrompt] = useState(initial?.prompt ?? "");
   const [draft, setDraft] = useState<GeneratedBlock | undefined>(initial);
   const writing = writer.state.status === "writing";
 
@@ -634,7 +708,7 @@ export function BlockStudio({
       return;
     }
     setLastPrompt(lastPrompt && draft ? `${lastPrompt}\n${r}` : r);
-    writer.start({ request: r, current: draft, noteTitle });
+    writer.start({ request: r, current: draft, noteTitle, context });
     setRequest("");
   };
 
@@ -645,7 +719,7 @@ export function BlockStudio({
       <div className="flex items-center gap-2 border-b px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <Icon className="size-4 text-muted-foreground" name="IconApps" />
         <span className="flex-1 truncate font-medium text-sm">
-          {initial ? `Editar "${initial.title}"` : "Novo bloco personalizado"}
+          {initial ? `Editar "${initial.title}"` : heading}
         </span>
         <button
           className="rounded-full px-3 py-1.5 text-sm hover:bg-muted"
@@ -660,12 +734,14 @@ export function BlockStudio({
           onClick={() => draft && onSave(draft, lastPrompt)}
           type="button"
         >
-          {initial ? "Salvar" : "Inserir na nota"}
+          {initial ? "Salvar" : saveLabel}
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-5">
-          {draft && !writing ? <StudioPreview block={draft} /> : null}
+          {draft && !writing ? (
+            <StudioPreview block={draft} view={view} />
+          ) : null}
           {writing && writer.state.status === "writing" ? (
             <div className="rounded-xl border bg-card/40 p-4">
               <div className="flex items-center gap-2 text-sm">
@@ -698,7 +774,7 @@ export function BlockStudio({
                 dados na nota.
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {IDEAS.map((idea) => (
+                {ideas.map((idea) => (
                   <button
                     className="rounded-full border bg-background px-3 py-1.5 text-xs hover:bg-muted"
                     key={idea}
