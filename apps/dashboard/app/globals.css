@@ -552,3 +552,29 @@
 html {
   touch-action: manipulation;
 }
+
+/*
+ * Code blocks in notes (Shiki css-variables theme): quiet colours from
+ * each theme — no blue; keywords in the ink colour, strings in the
+ * theme's chart tones, comments muted.
+ */
+.note-code {
+  --shiki-foreground: var(--foreground);
+  --shiki-background: transparent;
+  --shiki-token-keyword: #8a4b2e;
+  --shiki-token-function: var(--foreground);
+  --shiki-token-string: #5f7a3a;
+  --shiki-token-string-expression: #5f7a3a;
+  --shiki-token-constant: #b0562f;
+  --shiki-token-parameter: #7a5a45;
+  --shiki-token-punctuation: var(--muted-foreground);
+  --shiki-token-comment: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
+  --shiki-token-link: var(--chart-2);
+}
+.dark .note-code {
+  --shiki-token-keyword: #e8c9a0;
+  --shiki-token-string: #b5c98e;
+  --shiki-token-string-expression: #b5c98e;
+  --shiki-token-constant: #e59a7c;
+  --shiki-token-parameter: #d4c0a8;
+}

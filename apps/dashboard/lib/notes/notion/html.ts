@@ -219,7 +219,12 @@ const BY_TAG: Record<string, Handler> = {
   HR: () => ["---"],
   PRE: (el) => {
     const code = el.querySelector("code") ?? el;
-    const lang = LANG.exec(code.className)?.[1] ?? "";
+    // Notion: data-notion-code-syntax="python" (older exports: the class)
+    const lang = (
+      el.getAttribute("data-notion-code-syntax") ??
+      LANG.exec(code.className)?.[1] ??
+      ""
+    ).toLowerCase();
     return [
       `\`\`\`${lang}`,
       (code.textContent ?? "").replace(TRAILING_NL, ""),

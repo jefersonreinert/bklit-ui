@@ -1,15 +1,17 @@
 "use client";
 
 import { Fragment, type ReactNode } from "react";
+import { isMermaid } from "@/lib/notes/code-lang";
 import { DATABASE_LANG } from "@/lib/notes/database";
 import { cn } from "@/lib/utils";
+import { CodeBlock, MermaidBlock } from "./note-code";
 import { type DatabaseActions, DatabaseBlock } from "./note-database";
 import { ChartEmbed, MediaEmbed } from "./note-embeds";
 
 /**
  * Markdown for notes (no innerHTML): headings, paragraphs, nested lists,
  * tasks, quotes, callouts (a quote starting with an emoji), toggles
- * (<details>), code, $$ equations, tables, rules, [[links]], page links
+ * (<details>), code (coloured per language; ```mermaid drawn), $$ equations, tables, rules, [[links]], page links
  * (note:<id>), #tags, links, media embeds (images, video, YouTube, audio,
  * PDFs, files), ```chart blocks and ```database blocks (Notion-style
  * databases).
@@ -240,16 +242,12 @@ const parseFence: Parser = (ctx, i) => {
     const source = [lang.slice(5).trim(), ...body].join("\n").trim();
     return { node: <ChartEmbed source={source} />, next };
   }
+  const code = body.join("\n");
   return {
-    node: (
-      <pre className="my-3 overflow-x-auto rounded-2xl border bg-muted/60 p-4 font-mono text-[13px] leading-relaxed">
-        {lang ? (
-          <span className="mb-2 block text-muted-foreground text-xs">
-            {lang}
-          </span>
-        ) : null}
-        {body.join("\n")}
-      </pre>
+    node: isMermaid(lang) ? (
+      <MermaidBlock code={code} />
+    ) : (
+      <CodeBlock code={code} lang={lang} />
     ),
     next,
   };
