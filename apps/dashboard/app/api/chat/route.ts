@@ -127,6 +127,11 @@ API disponível em window.casa (todas as chamadas retornam Promise):
 - casa.state.get() / casa.state.set(objeto JSON) → dados próprios do bloco salvos na nota (máx. 50 KB), sempre permitido. Use para guardar o que a pessoa digita/marca.
 - casa.openNote(idOuTitulo) → abre uma nota no app (exige ACCESS notes).
 - casa.theme → {vars, dark, font}; casa.onTheme(fn) quando o tema muda.
+Só em VISUALIZAÇÕES PERSONALIZADAS de uma base de dados (o pedido dirá), sempre permitido, sem ACCESS:
+- casa.view.get() → {name, columns:[{name,type,options}], titleColumn, rows:[{id, pageId, title, cells:{<nome da coluna>: texto}}], totalRows} — as linhas já com os filtros, a ordem e a busca da visualização.
+- casa.view.update(rowId, {<nome da coluna>: novoValor}) → altera células (texto; múltiplos separados por ", "; caixa de seleção "Yes"/"No"; datas "YYYY-MM-DD").
+- casa.view.open(rowId) → abre a página da linha.
+- casa.view.onChange(fn) → chamado quando os dados mudam; então chame casa.view.get() de novo e redesenhe.
 Trate erros (mostre uma mensagem amigável) e estados vazios. Se receber o código atual, devolva o código COMPLETO já alterado.`,
 };
 

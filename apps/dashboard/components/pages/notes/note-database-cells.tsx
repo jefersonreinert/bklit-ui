@@ -158,6 +158,7 @@ export const VIEW_ICON: Record<ViewType, IconName> = {
   chart: "IconPieChart2",
   feed: "IconNewspaper",
   map: "IconMap",
+  custom: "IconApps",
 };
 
 const URL_SCHEME = /^https?:\/\/(www\.)?/;

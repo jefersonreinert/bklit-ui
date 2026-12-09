@@ -27,6 +27,7 @@ function buildPrompt(input: {
   request: string;
   current?: GeneratedBlock;
   noteTitle: string;
+  context?: string;
 }) {
   const dbs = databasesForPrompt();
   const titles = currentNotes()
@@ -36,6 +37,7 @@ function buildPrompt(input: {
     .join(" · ");
   return [
     `Nota onde o bloco fica: "${input.noteTitle || "Sem título"}"`,
+    input.context ?? null,
     dbs ? `Bases de dados existentes nas notas:\n${dbs}` : null,
     titles ? `Algumas notas existentes: ${titles}` : null,
     input.current
@@ -63,6 +65,7 @@ export function useBlockWriter() {
       request: string;
       current?: GeneratedBlock;
       noteTitle: string;
+      context?: string;
     }) => {
       abort.current?.abort();
       const controller = new AbortController();

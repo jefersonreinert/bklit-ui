@@ -20,6 +20,7 @@ import {
   VIEW_ICON,
   type ViewProps,
 } from "./note-database-cells";
+import { CustomView } from "./note-database-custom";
 import { MapView } from "./note-database-map";
 import { AddView, ViewSettings } from "./note-database-settings";
 import {
@@ -58,7 +59,7 @@ const PAGED = new Set<DbView["type"]>(["table", "list", "gallery", "feed"]);
 
 /**
  * A Notion-style database inside a note: several saved views (table,
- * board, timeline, calendar, list, gallery, chart, feed, map), each with
+ * board, timeline, calendar, list, gallery, chart, feed, map, custom), each with
  * its own filters, sort, grouping and visible properties. Every change is
  * written back into the note's ```database block.
  */
@@ -73,6 +74,7 @@ const RENDER: Record<DbView["type"], (p: ViewProps) => React.ReactNode> = {
   chart: ChartView,
   feed: FeedView,
   map: MapView,
+  custom: CustomView,
 };
 
 const NOOP: DatabaseActions = {
