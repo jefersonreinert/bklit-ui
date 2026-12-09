@@ -1577,7 +1577,7 @@ export function AiPage() {
                 })}
               </div>
             </div>
-            <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
+            <div className="mx-auto w-full max-w-3xl shrink-0 px-3 pb-3 md:px-4">
               <Composer
                 canSend={attachments.length > 0}
                 connectors={connectorsMenu}
