@@ -64,8 +64,11 @@ export function NoteAiBar({
   state,
   onStart,
   onStop,
+  onCustomBlock,
 }: {
   state: WriterState;
+  /** Opens the custom block studio (Claude writes a mini app). */
+  onCustomBlock?: () => void;
   onStart: (instruction: string, mode: WriteMode) => void;
   onStop: () => void;
 }) {
@@ -132,6 +135,19 @@ export function NoteAiBar({
               </p>
             ) : null}
             <div className="flex gap-1.5 overflow-x-auto px-1 pt-1 pb-0.5">
+              {onCustomBlock ? (
+                <button
+                  className="flex shrink-0 items-center gap-1.5 rounded-full border bg-background px-3 py-1.5 text-xs transition-colors hover:bg-muted"
+                  onClick={() => {
+                    setOpen(false);
+                    onCustomBlock();
+                  }}
+                  type="button"
+                >
+                  <Icon className="size-3.5" name="IconApps" />
+                  Bloco personalizado
+                </button>
+              ) : null}
               {QUICK.map((q) => (
                 <button
                   className="shrink-0 rounded-full border bg-background px-3 py-1.5 text-xs transition-colors hover:bg-muted"

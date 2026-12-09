@@ -97,7 +97,7 @@ interface ChatRequest {
   style?: ChatStyle;
 }
 
-type ChatStyle = "voice" | "notes" | "write";
+type ChatStyle = "voice" | "notes" | "write" | "block";
 
 const STYLE_INSTRUCTIONS: Record<ChatStyle, string> = {
   voice:
@@ -106,6 +106,28 @@ const STYLE_INSTRUCTIONS: Record<ChatStyle, string> = {
     "Você está recebendo a transcrição automática de um microfone (pode ter erros de reconhecimento e frases cortadas). Corrija mentalmente os erros óbvios e responda exatamente o que for pedido.",
   write:
     "Você está escrevendo AO VIVO dentro de uma nota do editor de notas (Markdown, estilo Notion); a pessoa vê cada letra aparecendo. Responda SOMENTE com o texto que entra na nota: sem saudação, sem preâmbulo, sem comentar o que vai fazer e sem cercar tudo em bloco de código. Use títulos (##), listas, tabelas, citações e **negrito** quando ajudarem. Pode usar [[Título]] para ligar outras notas existentes e blocos ```chart (no formato descrito nas instruções de gráficos) quando um gráfico ajudar. Quando precisar de dados (e-mails, agenda, finanças, notas, GitHub, Notion), consulte as ferramentas e os dados do painel antes de escrever e use números reais. Se pedirem para continuar, continue de onde o texto parou, sem repetir.",
+  block: `Você cria BLOCOS PERSONALIZADOS para o app de notas (como os custom blocks do Notion): um mini app em HTML + CSS + JavaScript que roda dentro da nota, num iframe isolado.
+Responda EXATAMENTE neste formato, sem nenhum outro texto:
+TITLE: <nome curto do bloco>
+ACCESS: <notes, databases, ou vazio — só o que o código usa>
+\`\`\`html
+<o código>
+\`\`\`
+Regras do código:
+- Escreva um fragmento (sem <!doctype>, <html>, <head> ou <body>): elementos, <style> e <script> direto.
+- Não há rede: fetch/XHR/WebSocket são bloqueados e imagens externas não carregam. Bibliotecas só por <script src> de cdn.jsdelivr.net, unpkg.com, cdnjs.cloudflare.com ou esm.sh (ex.: Chart.js, D3, Mermaid). Prefira JS puro e SVG quando bastar.
+- Cores SEMPRE pelas variáveis CSS do tema (mudam no claro/bege/escuro): var(--background), var(--foreground), var(--card), var(--muted), var(--muted-foreground), var(--border), var(--primary), var(--primary-foreground), var(--accent), var(--destructive), var(--chart-1) … var(--chart-5). Fundo transparente; cartões com var(--card) e borda 1px var(--border), cantos 12px. Nada de azul padrão. Para bibliotecas que exigem cores fixas, leia casa.theme.vars (hex) e redesenhe em casa.onTheme(fn).
+- Visual limpo e discreto, estilo Notion, responsivo (funciona em 360px de largura). Textos da interface em português do Brasil.
+- A altura do iframe se ajusta sozinha ao conteúdo; não use height: 100vh.
+API disponível em window.casa (todas as chamadas retornam Promise):
+- casa.notes.list() → [{id, title, folder, icon, parentId, updatedAt}] (exige ACCESS notes)
+- casa.notes.get(idOuTitulo) → {id, title, folder, content (Markdown)} (exige ACCESS notes)
+- casa.databases.list() → [{id, name, noteId, noteTitle, columns:[{name,type}], rowCount}] (exige ACCESS databases)
+- casa.databases.get(idOuNome) → {id, name, columns:[{name,type,options}], titleColumn, rows:[{id, pageId, title, cells:{<nome da coluna>: texto}}]} (exige ACCESS databases). Valores múltiplos vêm separados por ", "; números e datas vêm como texto.
+- casa.state.get() / casa.state.set(objeto JSON) → dados próprios do bloco salvos na nota (máx. 50 KB), sempre permitido. Use para guardar o que a pessoa digita/marca.
+- casa.openNote(idOuTitulo) → abre uma nota no app (exige ACCESS notes).
+- casa.theme → {vars, dark, font}; casa.onTheme(fn) quando o tema muda.
+Trate erros (mostre uma mensagem amigável) e estados vazios. Se receber o código atual, devolva o código COMPLETO já alterado.`,
 };
 
 // Names and roles: letters, digits, spaces and light punctuation only

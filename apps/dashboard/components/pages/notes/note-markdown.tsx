@@ -2,9 +2,11 @@
 
 import { Fragment, type ReactNode } from "react";
 import { isMermaid } from "@/lib/notes/code-lang";
+import { CUSTOM_LANG } from "@/lib/notes/custom-block";
 import { DATABASE_LANG } from "@/lib/notes/database";
 import { cn } from "@/lib/utils";
 import { CodeBlock, MermaidBlock } from "./note-code";
+import { type CustomBlockActions, CustomBlockView } from "./note-custom";
 import { type DatabaseActions, DatabaseBlock } from "./note-database";
 import { ChartEmbed, MediaEmbed } from "./note-embeds";
 
@@ -14,7 +16,7 @@ import { ChartEmbed, MediaEmbed } from "./note-embeds";
  * (<details>), code (coloured per language; ```mermaid drawn), $$ equations, tables, rules, [[links]], page links
  * (note:<id>), #tags, links, media embeds (images, video, YouTube, audio,
  * PDFs, files), ```chart blocks and ```database blocks (Notion-style
- * databases).
+ * databases) and ```custom blocks (mini apps written by Claude).
  */
 
 export interface MarkdownActions {
@@ -29,6 +31,8 @@ export interface MarkdownActions {
   onOpenId?: (id: string) => void;
   /** Editing of ```database blocks (read-only without it). */
   database?: DatabaseActions;
+  /** Editing of ```custom blocks (read-only without it). */
+  custom?: CustomBlockActions;
 }
 
 const INLINE =
@@ -230,6 +234,19 @@ const parseFence: Parser = (ctx, i) => {
       node: (
         <DatabaseBlock
           actions={ctx.actions.database}
+          end={j + ctx.offset}
+          source={body.join("\n")}
+          start={i + ctx.offset}
+        />
+      ),
+      next,
+    };
+  }
+  if (lang === CUSTOM_LANG) {
+    return {
+      node: (
+        <CustomBlockView
+          actions={ctx.actions.custom}
           end={j + ctx.offset}
           source={body.join("\n")}
           start={i + ctx.offset}
