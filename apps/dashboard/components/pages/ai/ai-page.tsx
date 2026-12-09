@@ -1592,10 +1592,6 @@ export function AiPage() {
                 streaming={streaming}
                 value={draft}
               />
-              <p className="mt-2 text-center text-[11px] text-muted-foreground">
-                O assistente pode cometer erros. Confira informações importantes
-                no painel.
-              </p>
             </div>
           </>
         )}
