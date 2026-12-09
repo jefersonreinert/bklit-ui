@@ -26,6 +26,7 @@ import type { Note } from "@/lib/notes/types";
 import { connectedKeys, useConnectors } from "@/lib/use-connectors";
 import { cn } from "@/lib/utils";
 import { NoteAiBar } from "./note-ai";
+import { BlockStudio, newCustomBlockText } from "./note-custom";
 import { NoteEditor } from "./note-editor";
 import { NoteHero, NoteIcon } from "./note-hero";
 import { type MarkdownActions, NoteMarkdown } from "./note-markdown";
@@ -404,9 +405,20 @@ function NoteArea({ note, s }: { note: Note; s: NotesState }) {
       },
       deleteRow: (id) => deleteNote(id),
     },
+    custom: {
+      save: (start, end, text) => {
+        const base = latest.current;
+        const lines = base.content.split("\n");
+        lines.splice(start, end - start + 1, ...(text ? text.split("\n") : []));
+        saveNote({ ...base, content: lines.join("\n") });
+      },
+      open: (id) => s.open(id),
+      noteTitle: note.title,
+    },
   };
   const latest = useRef(note);
   latest.current = note;
+  const [studio, setStudio] = useState(false);
   const { status } = useConnectors();
   const writer = useLiveWriter((content) =>
     saveNote({ ...latest.current, content })
@@ -490,6 +502,7 @@ function NoteArea({ note, s }: { note: Note; s: NotesState }) {
           ) : null}
         </div>
         <NoteAiBar
+          onCustomBlock={() => setStudio(true)}
           onStart={(instruction, mode) =>
             writer.start({
               title: note.title,
@@ -503,6 +516,21 @@ function NoteArea({ note, s }: { note: Note; s: NotesState }) {
           onStop={writer.stop}
           state={writer.state}
         />
+        {studio ? (
+          <BlockStudio
+            noteTitle={note.title}
+            onClose={() => setStudio(false)}
+            onSave={(g, prompt) => {
+              const base = latest.current;
+              const text = base.content.trimEnd();
+              saveNote({
+                ...base,
+                content: `${text}${text ? "\n\n" : ""}${newCustomBlockText(g, prompt)}\n`,
+              });
+              setStudio(false);
+            }}
+          />
+        ) : null}
       </div>
       <SidePanel note={note} notes={s.notes} onOpen={(n) => s.open(n.id)} />
     </>

@@ -179,7 +179,7 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }) {
 /* ---------------------------------------------------------------- Mermaid */
 
 /** Theme class on <html> (light / beige / dark), to redraw diagrams. */
-function useThemeKey() {
+export function useThemeKey() {
   const [key, setKey] = useState("");
   useEffect(() => {
     const el = document.documentElement;
@@ -193,7 +193,7 @@ function useThemeKey() {
 }
 
 /** A CSS colour (oklch, var…) as #rrggbb, which Mermaid can read. */
-function hex(cssVar: string, fallback: string) {
+export function hex(cssVar: string, fallback: string) {
   const probe = document.createElement("span");
   probe.style.color = `var(${cssVar}, ${fallback})`;
   document.body.appendChild(probe);

@@ -60,7 +60,7 @@ function buildPrompt(input: {
     .join("\n\n");
 }
 
-async function readEvents(
+export async function readEvents(
   body: ReadableStream<Uint8Array>,
   onEvent: (e: ChatStreamEvent) => void
 ) {

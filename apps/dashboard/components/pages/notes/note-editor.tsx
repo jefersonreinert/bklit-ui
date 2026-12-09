@@ -22,6 +22,7 @@ import { Icon, type IconName } from "@/lib/icons";
 import { addFile } from "@/lib/notes/db";
 import type { Note } from "@/lib/notes/types";
 import { cn } from "@/lib/utils";
+import { BlockStudio, newCustomBlockText } from "./note-custom";
 
 const OPEN_LINK = /\[\[([^\]\n]*)$/;
 const CLOSE_LINK = /^\]\]/;
@@ -293,6 +294,9 @@ export function NoteEditor({
   const [uploading, setUploading] = useState(0);
   const [over, setOver] = useState(false);
   const [suggest, setSuggest] = useState<string | null>(null);
+  const [studio, setStudio] = useState(false);
+  /** Where the custom block goes (the textarea loses focus meanwhile). */
+  const caret = useRef<{ start: number; end: number } | null>(null);
 
   const current = (): Edit => {
     const el = ref.current;
@@ -406,6 +410,41 @@ export function NoteEditor({
         </button>
         <LinkMenu onInsert={(b) => apply(insertBlock(current(), b))} />
         <ChartMenu onPick={(b) => apply(insertBlock(current(), b))} />
+        <button
+          aria-label="Bloco personalizado"
+          className={TOOL}
+          onClick={() => {
+            const { start, end } = current();
+            caret.current = { start, end };
+            setStudio(true);
+          }}
+          title="Bloco personalizado (criado pelo Claude)"
+          type="button"
+        >
+          <Icon className="size-[18px]" name="IconApps" />
+        </button>
+        {studio ? (
+          <BlockStudio
+            noteTitle={note.title}
+            onClose={() => setStudio(false)}
+            onSave={(g, prompt) => {
+              const now = current();
+              const max = now.value.length;
+              const at = caret.current ?? now;
+              apply(
+                insertBlock(
+                  {
+                    value: now.value,
+                    start: Math.min(at.start, max),
+                    end: Math.min(at.end, max),
+                  },
+                  newCustomBlockText(g, prompt)
+                )
+              );
+              setStudio(false);
+            }}
+          />
+        ) : null}
         <input
           className="hidden"
           multiple
