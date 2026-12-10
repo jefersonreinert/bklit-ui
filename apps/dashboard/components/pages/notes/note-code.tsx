@@ -291,9 +291,19 @@ function useMermaid(code: string, themeKey: string) {
           theme: "base",
           themeVariables: mermaidTheme(),
         });
-        const { svg } = await mermaid.render(`mmd${base}${Date.now()}`, code);
-        if (alive) {
-          setOut({ svg });
+        // Check first: a failed render leaves Mermaid's big "Syntax error"
+        // picture at the end of the page
+        await mermaid.parse(code);
+        const id = `mmd${base}${Date.now()}`;
+        try {
+          const { svg } = await mermaid.render(id, code);
+          if (alive) {
+            setOut({ svg });
+          }
+        } finally {
+          for (const leftover of [id, `d${id}`]) {
+            document.getElementById(leftover)?.remove();
+          }
         }
       } catch (error) {
         if (alive) {
@@ -335,8 +345,9 @@ function MermaidPreview({ svg, error }: { svg?: string; error?: string }) {
   }, [full]);
   if (error) {
     return (
-      <p className="px-4 pb-4 text-destructive text-xs">
-        Não deu para desenhar o diagrama: {error.split("\n")[0]}
+      <p className="px-4 pb-4 text-muted-foreground text-xs">
+        Não é um diagrama Mermaid válido, então mostro o texto.{" "}
+        <span className="opacity-70">({error.split("\n")[0]})</span>
       </p>
     );
   }
@@ -415,6 +426,9 @@ export function MermaidBlock({ code }: { code: string }) {
       }
     >
       {view === "code" ? <CodeLines code={code} raw="mermaid" /> : null}
+      {view === "preview" && error ? (
+        <CodeLines code={code} raw="text" />
+      ) : null}
       {view === "preview" ? preview : null}
       {view === "split" ? (
         <div className="grid gap-2 md:grid-cols-2">

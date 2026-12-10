@@ -7,8 +7,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
+import { Composer, useComposerKit } from "@/components/pages/ai/composer";
+import { OverlayLayer } from "@/components/ui/overlay-layer";
 import { Spinner } from "@/components/ui/spinner";
 import { type GeneratedBlock, useBlockWriter } from "@/lib/ai/block-writer";
+import { type ChatModelId, DEFAULT_MODEL } from "@/lib/ai-models";
 import { Icon, type IconName } from "@/lib/icons";
 import {
   ACCESS_LABEL,
@@ -691,6 +695,9 @@ export function BlockStudio({
 }) {
   const writer = useBlockWriter();
   const [request, setRequest] = useState("");
+  const kit = useComposerKit(setRequest);
+  // Blocks are code: the strongest model unless another is picked
+  const [model, setModel] = useState<ChatModelId>(DEFAULT_MODEL);
   const [lastPrompt, setLastPrompt] = useState(initial?.prompt ?? "");
   const [draft, setDraft] = useState<GeneratedBlock | undefined>(initial);
   const writing = writer.state.status === "writing";
@@ -712,134 +719,143 @@ export function BlockStudio({
   }, [onClose, writing]);
 
   const run = (text: string) => {
-    const r = text.trim();
-    if (!r) {
+    const images = kit.attachments.map((a) => a.full ?? a.thumb);
+    const r =
+      text.trim() ||
+      (images.length ? "Crie o bloco a partir da imagem anexada." : "");
+    if (!r || writing) {
       return;
     }
     setLastPrompt(lastPrompt && draft ? `${lastPrompt}\n${r}` : r);
-    writer.start({ request: r, current: draft, noteTitle, context });
+    writer.start({
+      request: r,
+      current: draft,
+      noteTitle,
+      context,
+      images,
+      connectors: kit.connectors,
+      model,
+    });
     setRequest("");
+    kit.clear();
   };
 
   const changed = draft && draft !== initial;
 
-  return (
-    <div className="fixed inset-0 z-[100] flex flex-col bg-background">
-      <div className="flex items-center gap-2 border-b px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <Icon className="size-4 text-muted-foreground" name="IconApps" />
-        <span className="flex-1 truncate font-medium text-sm">
-          {initial ? `Editar "${initial.title}"` : heading}
-        </span>
-        <button
-          className="rounded-full px-3 py-1.5 text-sm hover:bg-muted"
-          onClick={onClose}
-          type="button"
-        >
-          Cancelar
-        </button>
-        <button
-          className="rounded-full bg-foreground px-4 py-1.5 text-background text-sm disabled:opacity-40"
-          disabled={!changed || writing}
-          onClick={() => draft && onSave(draft, lastPrompt)}
-          type="button"
-        >
-          {initial ? "Salvar" : saveLabel}
-        </button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-5">
-          {draft && !writing ? (
-            <StudioPreview block={draft} view={view} />
-          ) : null}
-          {writing && writer.state.status === "writing" ? (
-            <div className="rounded-xl border bg-card/40 p-4">
-              <div className="flex items-center gap-2 text-sm">
-                <Spinner className="size-4" />
-                Claude está escrevendo o bloco…
-                <span className="text-muted-foreground text-xs">
-                  {writer.state.chars.toLocaleString("pt-BR")} caracteres
-                </span>
-                <button
-                  className="ml-auto rounded-full bg-muted px-3 py-1 text-xs"
-                  onClick={writer.stop}
-                  type="button"
-                >
-                  Parar
-                </button>
-              </div>
-              <pre className="mt-3 max-h-56 overflow-hidden whitespace-pre-wrap break-words font-mono text-[11.5px] text-muted-foreground leading-5">
-                {writer.state.preview}
-              </pre>
-            </div>
-          ) : null}
-          {writer.state.status === "error" ? (
-            <p className="text-destructive text-sm">{writer.state.message}</p>
-          ) : null}
-          {draft || writing ? null : (
-            <div className="flex flex-col gap-2">
-              <p className="text-muted-foreground text-sm">
-                Descreva o bloco e o Claude escreve o código. Ele pode ler suas
-                notas e bases de dados (com sua permissão) e guardar os próprios
-                dados na nota.
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {ideas.map((idea) => (
+  // Above the app and its assistant button; the composer's menus open
+  // one layer higher
+  return createPortal(
+    <OverlayLayer.Provider value="z-[90]">
+      <div className="fixed inset-0 z-[80] flex flex-col bg-background">
+        <div className="flex items-center gap-2 border-b px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+          <Icon className="size-4 text-muted-foreground" name="IconApps" />
+          <span className="flex-1 truncate font-medium text-sm">
+            {initial ? `Editar "${initial.title}"` : heading}
+          </span>
+          <button
+            className="rounded-full px-3 py-1.5 text-sm hover:bg-muted"
+            onClick={onClose}
+            type="button"
+          >
+            Cancelar
+          </button>
+          <button
+            className="rounded-full bg-foreground px-4 py-1.5 text-background text-sm disabled:opacity-40"
+            disabled={!changed || writing}
+            onClick={() => draft && onSave(draft, lastPrompt)}
+            type="button"
+          >
+            {initial ? "Salvar" : saveLabel}
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-5">
+            {draft && !writing ? (
+              <StudioPreview block={draft} view={view} />
+            ) : null}
+            {writing && writer.state.status === "writing" ? (
+              <div className="rounded-xl border bg-card/40 p-4">
+                <div className="flex items-center gap-2 text-sm">
+                  <Spinner className="size-4" />
+                  Claude está escrevendo o bloco…
+                  <span className="text-muted-foreground text-xs">
+                    {writer.state.chars.toLocaleString("pt-BR")} caracteres
+                  </span>
                   <button
-                    className="rounded-full border bg-background px-3 py-1.5 text-xs hover:bg-muted"
-                    key={idea}
-                    onClick={() => run(idea)}
+                    className="ml-auto rounded-full bg-muted px-3 py-1 text-xs"
+                    onClick={writer.stop}
                     type="button"
                   >
-                    {idea}
+                    Parar
                   </button>
-                ))}
+                </div>
+                <pre className="mt-3 max-h-56 overflow-hidden whitespace-pre-wrap break-words font-mono text-[11.5px] text-muted-foreground leading-5">
+                  {writer.state.preview}
+                </pre>
               </div>
-            </div>
-          )}
+            ) : null}
+            {writer.state.status === "error" ? (
+              <p className="text-destructive text-sm">{writer.state.message}</p>
+            ) : null}
+            {draft || writing ? null : (
+              <div className="flex flex-col gap-2">
+                <p className="text-muted-foreground text-sm">
+                  Descreva o bloco e o Claude escreve o código. Ele pode ler
+                  suas notas e bases de dados (com sua permissão) e guardar os
+                  próprios dados na nota.
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {ideas.map((idea) => (
+                    <button
+                      className="rounded-full border bg-background px-3 py-1.5 text-xs hover:bg-muted"
+                      key={idea}
+                      onClick={() => run(idea)}
+                      type="button"
+                    >
+                      {idea}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
-      <form
-        className="border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-        onSubmit={(e) => {
-          e.preventDefault();
-          run(request);
-        }}
-      >
-        <div className="mx-auto flex max-w-4xl items-end gap-2 rounded-[24px] border bg-popover p-2">
-          <textarea
-            aria-label="Descrição do bloco"
-            className="field-sizing-content max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 pt-1.5 text-[16px] leading-relaxed outline-none placeholder:text-muted-foreground"
-            disabled={writing}
-            onChange={(e) => setRequest(e.target.value)}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault();
-                run(request);
-              }
-            }}
+        <div className="mx-auto w-full max-w-4xl shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <Composer
+            autoFocus={!initial}
+            canSend={kit.attachments.length > 0}
+            connectors={kit.menu}
+            extras={kit.extras}
+            idle={
+              <button
+                aria-label="Escreva o pedido"
+                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background opacity-40"
+                disabled
+                type="button"
+              >
+                <Icon className="size-5" name="IconArrowUp" />
+              </button>
+            }
+            label="Descrição do bloco"
+            model={model}
+            onChange={setRequest}
+            onModelChange={setModel}
+            onStop={writer.stop}
+            onSubmit={() => run(request)}
             placeholder={
               draft
                 ? "O que mudar? Ex.: adicione um filtro por setor…"
-                : "Ex.: um painel com as vendas da base Pedidos por mês…"
+                : "Descreva o bloco, ou envie uma imagem dele…"
             }
-            rows={1}
+            preview={kit.preview}
+            streaming={writing}
             value={request}
           />
-          <button
-            aria-label={draft ? "Ajustar com Claude" : "Criar com Claude"}
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#d97757] text-white disabled:opacity-40"
-            disabled={!request.trim() || writing}
-            type="submit"
-          >
-            <Icon className="size-5" name="IconArrowUp" />
-          </button>
         </div>
-      </form>
-    </div>
+        {kit.camera}
+      </div>
+    </OverlayLayer.Provider>,
+    document.body
   );
 }
 
