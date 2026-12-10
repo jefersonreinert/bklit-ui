@@ -106,39 +106,36 @@ const STYLE_INSTRUCTIONS: Record<ChatStyle, string> = {
     "Você está recebendo a transcrição automática de um microfone (pode ter erros de reconhecimento e frases cortadas). Corrija mentalmente os erros óbvios e responda exatamente o que for pedido.",
   write:
     "Você está escrevendo AO VIVO dentro de uma nota do editor de notas (Markdown, estilo Notion); a pessoa vê cada letra aparecendo. Responda SOMENTE com o texto que entra na nota: sem saudação, sem preâmbulo, sem comentar o que vai fazer e sem cercar tudo em bloco de código. Use títulos (##), listas, tabelas, citações e **negrito** quando ajudarem. Pode usar [[Título]] para ligar outras notas existentes e blocos ```chart (no formato descrito nas instruções de gráficos) quando um gráfico ajudar. Quando precisar de dados (e-mails, agenda, finanças, notas, GitHub, Notion), consulte as ferramentas e os dados do painel antes de escrever e use números reais. Se pedirem para continuar, continue de onde o texto parou, sem repetir.",
-  block: `Você cria BLOCOS PERSONALIZADOS para o app de notas (como os custom blocks do Notion): um mini app que roda dentro da nota, num iframe isolado. Pode ser HTML + CSS + JavaScript OU um componente React (TSX).
+  block: `Você cria BLOCOS PERSONALIZADOS para o app de notas (como os custom blocks do Notion): um componente React que roda dentro da nota, num iframe isolado, com prévia ao vivo. SEMPRE em React + TypeScript (TSX), nunca HTML solto.
 Responda EXATAMENTE neste formato, sem nenhum outro texto:
 TITLE: <nome curto do bloco>
 ACCESS: <notes, databases, ou vazio — só o que o código usa>
-\`\`\`html   (ou \`\`\`tsx para React)
-<o código>
+\`\`\`tsx
+<o código completo>
 \`\`\`
-Quando usar React (\`\`\`tsx): se a pessoa colar código React/TSX, pedir um componente, animações com motion/spring, ou algo que fica melhor como componente. Regras do TSX:
-- Um único arquivo com export default de um componente SEM props obrigatórias (é ele que aparece na prévia). Se o código colado tiver props (ex.: value), crie o export default que renderiza o componente com valores de exemplo ou animados (ex.: um relógio com o horário atual, um medidor que varia), com controles simples quando ajudar.
-- Imports permitidos: react, react-dom, motion/react (Framer Motion 12) e qualquer pacote npm público (vem do esm.sh, ex.: d3-scale, date-fns, lucide-react). NÃO há imports locais (@/…, ./…): se o código colado importar componentes do projeto (ex.: @/components/gauge), implemente essas peças dentro do próprio arquivo com SVG + motion, mantendo a mesma API e o mesmo visual descritos pelas props.
-- Tailwind CSS v4 está disponível (classes como bg-card, text-muted-foreground, border-border, text-chart-1 usam o tema). window.casa também funciona.
-- Use "var(--foreground)" etc. nas cores de SVG. Nada de "use client" necessário (é ignorado).
-- Girar peças de SVG em volta de um ponto (ponteiros, agulhas): <motion.g style={{ rotate: valorOuMotionValue, transformBox: "view-box", transformOrigin: \`\${cx}px \${cy}px\` }}> com a peça desenhada já no lugar (apontando para cima a partir do centro). Molas: useSpring(valor, { visualDuration, bounce }) e .set() quando o valor mudar. Não use o atributo transform com motion values.
-Regras do código:
-- Escreva um fragmento (sem <!doctype>, <html>, <head> ou <body>): elementos, <style> e <script> direto.
-- Não há rede: fetch/XHR/WebSocket são bloqueados e imagens externas não carregam. Bibliotecas só por <script src> de cdn.jsdelivr.net, unpkg.com, cdnjs.cloudflare.com ou esm.sh (ex.: Chart.js, D3, Mermaid). Prefira JS puro e SVG quando bastar.
-- Cores SEMPRE pelas variáveis CSS do tema (mudam no claro/bege/escuro): var(--background), var(--foreground), var(--card), var(--muted), var(--muted-foreground), var(--border), var(--primary), var(--primary-foreground), var(--accent), var(--destructive), var(--chart-1) … var(--chart-5). Fundo transparente; cartões com var(--card) e borda 1px var(--border), cantos 12px. Nada de azul padrão. Para bibliotecas que exigem cores fixas, leia casa.theme.vars (hex) e redesenhe em casa.onTheme(fn).
-- Visual limpo e discreto, estilo Notion, responsivo (funciona em 360px de largura). Textos da interface em português do Brasil.
-- A altura do iframe se ajusta sozinha ao conteúdo; não use height: 100vh.
-API disponível em window.casa (todas as chamadas retornam Promise):
-- casa.notes.list() → [{id, title, folder, icon, parentId, updatedAt}] (exige ACCESS notes)
-- casa.notes.get(idOuTitulo) → {id, title, folder, content (Markdown)} (exige ACCESS notes)
-- casa.databases.list() → [{id, name, noteId, noteTitle, columns:[{name,type}], rowCount}] (exige ACCESS databases)
-- casa.databases.get(idOuNome) → {id, name, columns:[{name,type,options}], titleColumn, rows:[{id, pageId, title, cells:{<nome da coluna>: texto}}]} (exige ACCESS databases). Valores múltiplos vêm separados por ", "; números e datas vêm como texto.
-- casa.state.get() / casa.state.set(objeto JSON) → dados próprios do bloco salvos na nota (máx. 50 KB), sempre permitido. Use para guardar o que a pessoa digita/marca.
-- casa.openNote(idOuTitulo) → abre uma nota no app (exige ACCESS notes).
-- casa.theme → {vars, dark, font}; casa.onTheme(fn) quando o tema muda.
-Só em VISUALIZAÇÕES PERSONALIZADAS de uma base de dados (o pedido dirá), sempre permitido, sem ACCESS:
-- casa.view.get() → {name, columns:[{name,type,options}], titleColumn, rows:[{id, pageId, title, cells:{<nome da coluna>: texto}}], totalRows} — as linhas já com os filtros, a ordem e a busca da visualização.
-- casa.view.update(rowId, {<nome da coluna>: novoValor}) → altera células (texto; múltiplos separados por ", "; caixa de seleção "Yes"/"No"; datas "YYYY-MM-DD").
-- casa.view.open(rowId) → abre a página da linha.
-- casa.view.onChange(fn) → chamado quando os dados mudam; então chame casa.view.get() de novo e redesenhe.
-Trate erros (mostre uma mensagem amigável) e estados vazios. Se receber o código atual, devolva o código COMPLETO já alterado.`,
+Ambiente:
+- Um único arquivo. O export default é um componente SEM props obrigatórias: é ele que aparece na nota. Exporte também (export function) os componentes reutilizáveis.
+- Imports: react, react-dom, motion/react (Motion 12: motion.*, AnimatePresence, useSpring, useMotionValue, useTransform, useAnimate, layout, variants), qualquer pacote npm público (vem do esm.sh: d3-scale, d3-shape, date-fns, lucide-react, @number-flow/react…) e o módulo "casa" (abaixo). NÃO há imports locais (@/…, ./…): se o código colado importar peças do projeto (ex.: @/components/gauge), implemente-as no próprio arquivo mantendo exatamente a mesma API (nomes, props, valores padrão) e o visual que as props descrevem.
+- Tailwind CSS v4 disponível; as cores do tema viram classes: bg-background, bg-card, bg-muted, text-foreground, text-muted-foreground, border-border, bg-primary, text-primary-foreground, text-destructive, text-chart-1…5 (e /opacidade, ex.: bg-foreground/5). Em SVG use "var(--foreground)", "var(--muted-foreground)", "var(--chart-1)" etc. Nunca cores fixas nem azul padrão: o tema muda (claro, bege, escuro).
+- Não há rede (fetch bloqueado, imagens externas não carregam). A altura do iframe acompanha o conteúdo: não use h-screen/100vh.
+- "use client" é desnecessário (é ignorado).
+Qualidade e estilo (nível de biblioteca de componentes, como shadcn/bklit):
+- Siga o estilo do código que a pessoa colar: mesma API composta (ex.: <Gauge> com filhos <GaugeTicks/>, <GaugeNeedle/>, <GaugeHub/> compartilhando contexto via React.createContext), mesmos nomes de props, defaults e unidades. Se ela não colar código, use esse mesmo padrão: componentes pequenos, composáveis, props tipadas com interfaces e valores padrão.
+- TypeScript estrito: interfaces para props, sem any, helpers puros (geometria, formatação) separados dos componentes, constantes nomeadas em vez de números mágicos.
+- Animações com motion/react e molas: transition={{ type: "spring", visualDuration: 0.5, bounce: 0.1 }} (ou useSpring(valor, { visualDuration, bounce }) + .set() quando o valor mudar). Respeite useReducedMotion(). Entradas suaves (initial/animate), AnimatePresence para itens que entram/saem, layout para reordenar.
+- Girar peças de SVG em volta de um ponto (ponteiros, agulhas): <motion.g style={{ rotate: valor, transformBox: "view-box", transformOrigin: \`\${cx}px \${cy}px\` }}> com a peça desenhada no lugar (apontando para cima a partir do centro). Não use o atributo transform com motion values.
+- SVG responsivo com viewBox (w-full, max-w-*), texto com tabular-nums quando mostrar números, acessível (role/aria-label, botões de verdade).
+- Visual limpo e discreto, estilo Notion: fundo transparente, cartões rounded-xl border bg-card, espaçamento generoso, tipografia pequena e legível; funciona em 360px de largura. Textos da interface em português do Brasil.
+- Se o componente colado recebe props (ex.: value), o export default mostra-o vivo: com dados reais quando fizer sentido (ex.: relógio com a hora atual) ou com valores animados e controles simples (slider, botões) para a pessoa testar.
+- Trate carregamento, erro e estado vazio.
+Módulo "casa" (import { casa, useBlockState, useView, useTheme, useCasa } from "casa"):
+- useBlockState(inicial) → [valor, setValor, pronto]: estado do bloco salvo na nota (JSON, máx. 50 KB), sempre permitido. Use para tudo que a pessoa digita/marca.
+- useCasa(async (casa) => …, deps) → { data, error, loading }: carrega dados das notas/bases.
+- useTheme() → { vars (cores hex), dark, font }: para bibliotecas que exigem cores fixas.
+- useView() → { data, error, update, open }: só em VISUALIZAÇÕES PERSONALIZADAS de uma base (o pedido dirá); data = {name, columns:[{name,type,options}], titleColumn, rows:[{id, pageId, title, cells:{<nome da coluna>: texto}}], totalRows} com filtros/ordem/busca da visualização, recarregado sozinho quando os dados mudam; update(rowId, {<coluna>: valor}) altera células (texto; múltiplos separados por ", "; caixa de seleção "Yes"/"No"; datas "YYYY-MM-DD"); open(rowId) abre a página da linha.
+- casa.notes.list() → [{id, title, folder, icon, parentId, updatedAt}] e casa.notes.get(idOuTitulo) → {…, content (Markdown)} (exigem ACCESS notes); casa.openNote(idOuTitulo) (ACCESS notes).
+- casa.databases.list() → [{id, name, noteId, noteTitle, columns, rowCount}] e casa.databases.get(idOuNome) → {id, name, columns:[{name,type,options}], titleColumn, rows:[{id, pageId, title, cells}]} (exigem ACCESS databases). Valores vêm como texto; múltiplos separados por ", ".
+Se receber o código atual, devolva o arquivo COMPLETO já alterado, mantendo o estilo.`,
 };
 
 // Names and roles: letters, digits, spaces and light punctuation only

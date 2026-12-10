@@ -102,6 +102,8 @@ const TITLE_LINE = /^\s*TITLE:\s*(.+)$/im;
 const ACCESS_SPLIT = /[,\s]+/;
 const ACCESS_LINE = /^\s*ACCESS:\s*(.*)$/im;
 const CODE_FENCE = /```([a-z]*)\s*\n([\s\S]*?)(?:\n```|$)/i;
+const REACT_CODE =
+  /export\s+default|from\s+["'](?:react|motion\/react|casa)["']/;
 const REACT_FENCES = new Set(["tsx", "jsx", "react", "typescript", "ts", "js"]);
 const HTML_START = /<!doctype html|<html|<div|<style|<script|<main|<body/i;
 
@@ -122,9 +124,11 @@ export function parseGenerated(text: string): {
     .filter(isAccess);
   const fence = CODE_FENCE.exec(text);
   let code = fence?.[2];
-  const lang: BlockLang = REACT_FENCES.has((fence?.[1] ?? "").toLowerCase())
-    ? "tsx"
-    : "html";
+  const lang: BlockLang =
+    REACT_FENCES.has((fence?.[1] ?? "").toLowerCase()) ||
+    REACT_CODE.test(code ?? "")
+      ? "tsx"
+      : "html";
   if (!code) {
     const at = text.search(HTML_START);
     code = at >= 0 ? text.slice(at) : "";
@@ -278,6 +282,52 @@ const TAILWIND_THEME = `@theme inline {${[
  * import map or esm.sh, local ones ("@/…", "./…") are refused, and the
  * default export is rendered inside an error boundary.
  */
+/** import … from "casa": the bridge plus React hooks around it. */
+const CASA_MODULE = `import { useCallback, useEffect, useState } from "react";
+export const casa = window.casa;
+export function useBlockState(initial) {
+  const [value, setValue] = useState(initial);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    casa.state.get().then((v) => { if (v !== null && v !== undefined) setValue(v); setReady(true); }, () => setReady(true));
+  }, []);
+  const set = useCallback((next) => setValue((prev) => {
+    const v = typeof next === "function" ? next(prev) : next;
+    casa.state.set(v).catch((e) => console.error(e));
+    return v;
+  }), []);
+  return [value, set, ready];
+}
+export function useCasa(load, deps = []) {
+  const [s, setS] = useState({ loading: true, data: undefined, error: undefined });
+  useEffect(() => {
+    let alive = true;
+    setS((p) => ({ ...p, loading: true }));
+    Promise.resolve().then(() => load(casa)).then(
+      (data) => alive && setS({ loading: false, data, error: undefined }),
+      (error) => alive && setS({ loading: false, data: undefined, error })
+    );
+    return () => { alive = false; };
+  }, deps);
+  return s;
+}
+export function useTheme() {
+  const [theme, setTheme] = useState(casa.theme);
+  useEffect(() => { casa.onTheme((t) => setTheme(t)); }, []);
+  return theme;
+}
+export function useView() {
+  const [s, setS] = useState({ data: null, error: null });
+  useEffect(() => {
+    let alive = true;
+    const load = () => casa.view.get().then((data) => alive && setS({ data, error: null }), (error) => alive && setS((p) => ({ ...p, error })));
+    load();
+    casa.view.onChange(load);
+    return () => { alive = false; };
+  }, []);
+  return { ...s, update: casa.view.update, open: casa.view.open };
+}`;
+
 const REACT_RUNNER = `import { transform } from "${ESM}/sucrase@${SUCRASE}";
 import React from "react";
 import { createRoot } from "react-dom/client";
@@ -290,7 +340,9 @@ const fail = (msg) => {
   mount.replaceChildren(pre);
 };
 const known = new Set(Object.keys(JSON.parse(document.querySelector('script[type="importmap"]').textContent).imports));
+const casaUrl = URL.createObjectURL(new Blob([${JSON.stringify(CASA_MODULE)}], { type: "text/javascript" }));
 const resolve = (spec) => {
+  if (spec === "casa") return casaUrl;
   if (known.has(spec) || /^https?:/.test(spec)) return spec;
   if (/^[.@]\\//.test(spec) || spec.startsWith("/")) throw new Error("Importação local não disponível no bloco: " + spec);
   return "${ESM}/" + spec + "?external=react,react-dom";

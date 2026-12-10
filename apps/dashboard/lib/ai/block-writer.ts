@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { preferredModel } from "@/lib/ai-model-pref";
+import { DEFAULT_MODEL } from "@/lib/ai-models";
 import {
   type BlockAccess,
   type BlockLang,
@@ -85,7 +85,8 @@ export function useBlockWriter() {
           headers: { "Content-Type": "application/json" },
           signal: controller.signal,
           body: JSON.stringify({
-            model: preferredModel(),
+            // Blocks are code: always the strongest model
+            model: DEFAULT_MODEL,
             style: "block",
             connectors: [],
             messages: [{ role: "user", content: buildPrompt(input) }],
