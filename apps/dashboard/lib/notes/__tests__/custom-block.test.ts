@@ -102,3 +102,17 @@ test("block lang round-trips", () => {
   };
   assert.deepEqual(parseCustomBlock(body(customBlockText(block))), block);
 });
+
+test("React is detected without a fence label, and casa resolves", () => {
+  const g = parseGenerated(
+    'TITLE: X\nACCESS:\n```\nimport { useBlockState } from "casa";\nexport default function X() { return null }\n```'
+  );
+  assert.equal(g.lang, "tsx");
+  const doc = buildSrcdoc(
+    "export default () => null",
+    { vars: {}, dark: false, font: "x" },
+    "tsx"
+  );
+  assert.ok(doc.includes('if (spec === "casa") return casaUrl;'));
+  assert.ok(doc.includes("export function useBlockState"));
+});
