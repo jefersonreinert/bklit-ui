@@ -210,6 +210,7 @@ export function CustomView({ db, view, rows, actions, onChange }: ViewProps) {
               title: view.name,
               access: custom.access,
               code: custom.code,
+              lang: custom.lang,
               prompt: custom.prompt,
             }
           : undefined
@@ -221,6 +222,7 @@ export function CustomView({ db, view, rows, actions, onChange }: ViewProps) {
         setView({
           custom: {
             code: g.code,
+            lang: g.lang,
             access: g.access,
             prompt,
             state: custom?.state,
@@ -260,6 +262,7 @@ export function CustomView({ db, view, rows, actions, onChange }: ViewProps) {
       dataVersion={dataVersion}
       fill={fill}
       key={`${reload}-${fill}`}
+      lang={custom.lang}
       onCall={call}
       title={view.name}
     />
