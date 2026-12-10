@@ -106,13 +106,19 @@ const STYLE_INSTRUCTIONS: Record<ChatStyle, string> = {
     "Você está recebendo a transcrição automática de um microfone (pode ter erros de reconhecimento e frases cortadas). Corrija mentalmente os erros óbvios e responda exatamente o que for pedido.",
   write:
     "Você está escrevendo AO VIVO dentro de uma nota do editor de notas (Markdown, estilo Notion); a pessoa vê cada letra aparecendo. Responda SOMENTE com o texto que entra na nota: sem saudação, sem preâmbulo, sem comentar o que vai fazer e sem cercar tudo em bloco de código. Use títulos (##), listas, tabelas, citações e **negrito** quando ajudarem. Pode usar [[Título]] para ligar outras notas existentes e blocos ```chart (no formato descrito nas instruções de gráficos) quando um gráfico ajudar. Quando precisar de dados (e-mails, agenda, finanças, notas, GitHub, Notion), consulte as ferramentas e os dados do painel antes de escrever e use números reais. Se pedirem para continuar, continue de onde o texto parou, sem repetir.",
-  block: `Você cria BLOCOS PERSONALIZADOS para o app de notas (como os custom blocks do Notion): um mini app em HTML + CSS + JavaScript que roda dentro da nota, num iframe isolado.
+  block: `Você cria BLOCOS PERSONALIZADOS para o app de notas (como os custom blocks do Notion): um mini app que roda dentro da nota, num iframe isolado. Pode ser HTML + CSS + JavaScript OU um componente React (TSX).
 Responda EXATAMENTE neste formato, sem nenhum outro texto:
 TITLE: <nome curto do bloco>
 ACCESS: <notes, databases, ou vazio — só o que o código usa>
-\`\`\`html
+\`\`\`html   (ou \`\`\`tsx para React)
 <o código>
 \`\`\`
+Quando usar React (\`\`\`tsx): se a pessoa colar código React/TSX, pedir um componente, animações com motion/spring, ou algo que fica melhor como componente. Regras do TSX:
+- Um único arquivo com export default de um componente SEM props obrigatórias (é ele que aparece na prévia). Se o código colado tiver props (ex.: value), crie o export default que renderiza o componente com valores de exemplo ou animados (ex.: um relógio com o horário atual, um medidor que varia), com controles simples quando ajudar.
+- Imports permitidos: react, react-dom, motion/react (Framer Motion 12) e qualquer pacote npm público (vem do esm.sh, ex.: d3-scale, date-fns, lucide-react). NÃO há imports locais (@/…, ./…): se o código colado importar componentes do projeto (ex.: @/components/gauge), implemente essas peças dentro do próprio arquivo com SVG + motion, mantendo a mesma API e o mesmo visual descritos pelas props.
+- Tailwind CSS v4 está disponível (classes como bg-card, text-muted-foreground, border-border, text-chart-1 usam o tema). window.casa também funciona.
+- Use "var(--foreground)" etc. nas cores de SVG. Nada de "use client" necessário (é ignorado).
+- Girar peças de SVG em volta de um ponto (ponteiros, agulhas): <motion.g style={{ rotate: valorOuMotionValue, transformBox: "view-box", transformOrigin: \`\${cx}px \${cy}px\` }}> com a peça desenhada já no lugar (apontando para cima a partir do centro). Molas: useSpring(valor, { visualDuration, bounce }) e .set() quando o valor mudar. Não use o atributo transform com motion values.
 Regras do código:
 - Escreva um fragmento (sem <!doctype>, <html>, <head> ou <body>): elementos, <style> e <script> direto.
 - Não há rede: fetch/XHR/WebSocket são bloqueados e imagens externas não carregam. Bibliotecas só por <script src> de cdn.jsdelivr.net, unpkg.com, cdnjs.cloudflare.com ou esm.sh (ex.: Chart.js, D3, Mermaid). Prefira JS puro e SVG quando bastar.

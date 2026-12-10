@@ -13,6 +13,7 @@ import { Icon, type IconName } from "@/lib/icons";
 import {
   ACCESS_LABEL,
   type BlockAccess,
+  type BlockLang,
   type BlockTheme,
   buildSrcdoc,
   type CustomBlock,
@@ -147,11 +148,13 @@ export function BlockFrame({
   onCall,
   fill = false,
   dataVersion,
+  lang,
 }: {
   code: string;
   title: string;
   onCall: Call;
   fill?: boolean;
+  lang?: BlockLang;
   /** Changes when the data behind the block changes (casa.view.onChange). */
   dataVersion?: unknown;
 }) {
@@ -166,8 +169,8 @@ export function BlockFrame({
   // The document is built once per code (state changes don't reload it)
   useEffect(() => {
     setFailure("");
-    setSrcdoc(buildSrcdoc(code, blockTheme()));
-  }, [code]);
+    setSrcdoc(buildSrcdoc(code, blockTheme(), lang));
+  }, [code, lang]);
 
   // Data changes are announced to the running block (not on first load)
   const seenData = useRef(dataVersion);
@@ -488,6 +491,7 @@ export function CustomBlockView({
       code={block.code}
       fill={fill}
       key={`${reload}-${fill}`}
+      lang={block.lang}
       onCall={call}
       title={block.title}
     />
@@ -601,7 +605,7 @@ export function CustomBlockView({
           noteTitle={actions.noteTitle}
           onClose={() => setEditing(false)}
           onSave={(g, prompt) => {
-            const next: CustomBlock = { ...block, ...g, prompt };
+            const next: CustomBlock = { ...block, ...g, lang: g.lang, prompt };
             approve(next);
             write(next);
             setEditing(false);
@@ -651,7 +655,12 @@ function StudioPreview({
           <span>Acesso: {block.access.join(", ")}</span>
         ) : null}
       </div>
-      <BlockFrame code={block.code} onCall={call} title={block.title} />
+      <BlockFrame
+        code={block.code}
+        lang={block.lang}
+        onCall={call}
+        title={block.title}
+      />
     </div>
   );
 }

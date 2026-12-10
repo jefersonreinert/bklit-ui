@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { preferredModel } from "@/lib/ai-model-pref";
-import { type BlockAccess, parseGenerated } from "@/lib/notes/custom-block";
+import {
+  type BlockAccess,
+  type BlockLang,
+  parseGenerated,
+} from "@/lib/notes/custom-block";
 import { databasesForPrompt } from "@/lib/notes/custom-data";
 import { currentNotes } from "@/lib/notes/db";
 import { readEvents } from "./live-writer";
@@ -14,6 +18,8 @@ const API = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/chat/`;
 export interface GeneratedBlock {
   title: string;
   access: BlockAccess[];
+  /** "tsx" = React component; HTML otherwise. */
+  lang?: BlockLang;
   code: string;
 }
 
@@ -41,7 +47,7 @@ function buildPrompt(input: {
     dbs ? `Bases de dados existentes nas notas:\n${dbs}` : null,
     titles ? `Algumas notas existentes: ${titles}` : null,
     input.current
-      ? `Bloco atual "${input.current.title}" (ACCESS: ${input.current.access.join(", ") || "nenhum"}):\n\`\`\`html\n${input.current.code}\n\`\`\`\n\nAltere o bloco conforme o pedido e devolva o código completo.`
+      ? `Bloco atual "${input.current.title}" (ACCESS: ${input.current.access.join(", ") || "nenhum"}):\n\`\`\`${input.current.lang === "tsx" ? "tsx" : "html"}\n${input.current.code}\n\`\`\`\n\nAltere o bloco conforme o pedido e devolva o código completo.`
       : "Crie um bloco novo.",
     `Pedido: ${input.request}`,
   ]

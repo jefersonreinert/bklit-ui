@@ -135,6 +135,8 @@ export interface CustomViewCode {
   access: ("notes" | "databases")[];
   prompt?: string;
   state?: unknown;
+  /** "tsx" = React component; HTML otherwise. */
+  lang?: "html" | "tsx";
 }
 
 export interface DbView {

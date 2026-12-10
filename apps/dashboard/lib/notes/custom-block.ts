@@ -29,8 +29,12 @@ export interface CustomBlock {
   prompt?: string;
   /** Saved by the block through casa.state.set(). */
   state?: unknown;
+  /** "tsx": a React component (default export); otherwise HTML. */
+  lang?: BlockLang;
   code: string;
 }
+
+export type BlockLang = "html" | "tsx";
 
 /** State saved by a block is capped so notes stay small. */
 export const MAX_STATE_CHARS = 50_000;
@@ -59,6 +63,7 @@ export function parseCustomBlock(source: string): CustomBlock | null {
       access: Array.isArray(raw.access) ? raw.access.filter(isAccess) : [],
       ...(typeof raw.prompt === "string" ? { prompt: raw.prompt } : {}),
       ...(raw.state === undefined ? {} : { state: raw.state }),
+      ...(raw.lang === "tsx" ? { lang: "tsx" as const } : {}),
       code: body
         .split("\n")
         .map((l) =>
@@ -96,7 +101,8 @@ export function codeHash(text: string) {
 const TITLE_LINE = /^\s*TITLE:\s*(.+)$/im;
 const ACCESS_SPLIT = /[,\s]+/;
 const ACCESS_LINE = /^\s*ACCESS:\s*(.*)$/im;
-const HTML_FENCE = /```(?:html)?\s*\n([\s\S]*?)(?:\n```|$)/i;
+const CODE_FENCE = /```([a-z]*)\s*\n([\s\S]*?)(?:\n```|$)/i;
+const REACT_FENCES = new Set(["tsx", "jsx", "react", "typescript", "ts", "js"]);
 const HTML_START = /<!doctype html|<html|<div|<style|<script|<main|<body/i;
 
 /**
@@ -106,6 +112,7 @@ const HTML_START = /<!doctype html|<html|<div|<style|<script|<main|<body/i;
 export function parseGenerated(text: string): {
   title: string;
   access: BlockAccess[];
+  lang?: BlockLang;
   code: string;
 } {
   const title = TITLE_LINE.exec(text)?.[1]?.trim() ?? "";
@@ -113,7 +120,11 @@ export function parseGenerated(text: string): {
     .split(ACCESS_SPLIT)
     .map((a) => a.trim().toLowerCase())
     .filter(isAccess);
-  let code = HTML_FENCE.exec(text)?.[1];
+  const fence = CODE_FENCE.exec(text);
+  let code = fence?.[2];
+  const lang: BlockLang = REACT_FENCES.has((fence?.[1] ?? "").toLowerCase())
+    ? "tsx"
+    : "html";
   if (!code) {
     const at = text.search(HTML_START);
     code = at >= 0 ? text.slice(at) : "";
@@ -121,6 +132,7 @@ export function parseGenerated(text: string): {
   return {
     title: title.slice(0, 80),
     access: [...new Set(access)],
+    ...(lang === "tsx" ? { lang } : {}),
     code: code.trim(),
   };
 }
@@ -137,7 +149,7 @@ export interface BlockTheme {
  */
 const CSP = [
   "default-src 'none'",
-  "script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://esm.sh",
+  "script-src 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://esm.sh",
   "style-src 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com",
   "font-src https://fonts.gstatic.com https://cdn.jsdelivr.net data:",
   "img-src data: blob:",
@@ -217,14 +229,121 @@ const BASE_STYLE =
 
 const escapeScript = (s: string) => s.replaceAll("</", "<\\/");
 
+/** Versions served to React blocks (same as the app). */
+const REACT = "19.2.0";
+const MOTION = "12.27.0";
+const SUCRASE = "3.35.0";
+const ESM = "https://esm.sh";
+
+const IMPORT_MAP = {
+  imports: {
+    react: `${ESM}/react@${REACT}`,
+    "react/jsx-runtime": `${ESM}/react@${REACT}/jsx-runtime`,
+    "react-dom": `${ESM}/react-dom@${REACT}?external=react`,
+    "react-dom/client": `${ESM}/react-dom@${REACT}/client?external=react`,
+    "motion/react": `${ESM}/motion@${MOTION}/react?external=react,react-dom`,
+    motion: `${ESM}/motion@${MOTION}?external=react,react-dom`,
+    "framer-motion": `${ESM}/framer-motion@${MOTION}?external=react,react-dom`,
+  },
+};
+
+/** Tailwind classes use the app's theme colours. */
+const TAILWIND_THEME = `@theme inline {${[
+  "background",
+  "foreground",
+  "card",
+  "card-foreground",
+  "popover",
+  "muted",
+  "muted-foreground",
+  "border",
+  "input",
+  "primary",
+  "primary-foreground",
+  "secondary",
+  "accent",
+  "accent-foreground",
+  "destructive",
+  "chart-1",
+  "chart-2",
+  "chart-3",
+  "chart-4",
+  "chart-5",
+]
+  .map((v) => `--color-${v}: var(--${v});`)
+  .join("")}}`;
+
+/**
+ * Runs a React block: TSX → JS with Sucrase, bare imports go through the
+ * import map or esm.sh, local ones ("@/…", "./…") are refused, and the
+ * default export is rendered inside an error boundary.
+ */
+const REACT_RUNNER = `import { transform } from "${ESM}/sucrase@${SUCRASE}";
+import React from "react";
+import { createRoot } from "react-dom/client";
+const mount = document.getElementById("root");
+const fail = (msg) => {
+  parent.postMessage({ casa: 1, failure: msg }, "*");
+  const pre = document.createElement("pre");
+  pre.style.cssText = "color:var(--destructive);white-space:pre-wrap;font-size:12px;margin:12px";
+  pre.textContent = msg;
+  mount.replaceChildren(pre);
+};
+const known = new Set(Object.keys(JSON.parse(document.querySelector('script[type="importmap"]').textContent).imports));
+const resolve = (spec) => {
+  if (known.has(spec) || /^https?:/.test(spec)) return spec;
+  if (/^[.@]\\//.test(spec) || spec.startsWith("/")) throw new Error("Importação local não disponível no bloco: " + spec);
+  return "${ESM}/" + spec + "?external=react,react-dom";
+};
+class Boundary extends React.Component {
+  constructor(p) { super(p); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error) { parent.postMessage({ casa: 1, failure: String(error && error.message || error) }, "*"); }
+  render() {
+    return this.state.error
+      ? React.createElement("pre", { style: { color: "var(--destructive)", whiteSpace: "pre-wrap", fontSize: 12, margin: 12 } }, String(this.state.error.message || this.state.error))
+      : this.props.children;
+  }
+}
+try {
+  const src = JSON.parse(document.getElementById("casa-src").textContent);
+  const out = transform(src, { transforms: ["typescript", "jsx"], jsxRuntime: "automatic", production: true }).code
+    .replace(/(from\\s*|import\\s*\\(\\s*|import\\s+)(["'])([^"']+)\\2/g, (_, pre, q, spec) => pre + q + resolve(spec) + q);
+  const mod = await import(URL.createObjectURL(new Blob([out], { type: "text/javascript" })));
+  const Component = mod.default ?? Object.values(mod).find((v) => typeof v === "function");
+  if (!Component) throw new Error("O código precisa de um export default com o componente.");
+  createRoot(mount).render(React.createElement(Boundary, null, React.createElement(Component)));
+} catch (e) {
+  fail(String(e && e.message || e));
+}`;
+
+const escapeJson = (v: unknown) => JSON.stringify(v).replaceAll("<", "\\u003c");
+
 /** The iframe document: CSP + base style + bridge first, then the block. */
-export function buildSrcdoc(code: string, theme: BlockTheme) {
+export function buildSrcdoc(
+  code: string,
+  theme: BlockTheme,
+  lang: BlockLang = "html"
+) {
   const head = [
     '<meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="${CSP}">`,
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
     `<style>${BASE_STYLE.replace("__FONT__", () => theme.font)}</style>`,
     `<script>${escapeScript(BRIDGE.replace("__THEME__", () => JSON.stringify(theme)))}</script>`,
+  ];
+  if (lang !== "tsx") {
+    return `<!doctype html><html><head>${head.join("")}</head><body>${code}</body></html>`;
+  }
+  head.push(
+    `<script type="importmap">${escapeJson(IMPORT_MAP)}</script>`,
+    '<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>',
+    `<style type="text/tailwindcss">${TAILWIND_THEME}</style>`
+  );
+  const body = [
+    '<div id="root"></div>',
+    `<script type="application/json" id="casa-src">${escapeJson(code)}</script>`,
+    `<script type="module">${escapeScript(REACT_RUNNER)}</script>`,
   ].join("");
-  return `<!doctype html><html><head>${head}</head><body>${code}</body></html>`;
+  return `<!doctype html><html><head>${head.join("")}</head><body>${body}</body></html>`;
 }
