@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_MODEL } from "@/lib/ai-models";
+import { toApiImage } from "@/components/pages/ai/attachments";
+import { type ChatModelId, DEFAULT_MODEL } from "@/lib/ai-models";
 import {
   type BlockAccess,
   type BlockLang,
@@ -72,6 +73,11 @@ export function useBlockWriter() {
       current?: GeneratedBlock;
       noteTitle: string;
       context?: string;
+      /** Reference pictures (screenshots, sketches) as data URLs. */
+      images?: string[];
+      /** Connectors switched on in the composer (Notion, Drive…). */
+      connectors?: string[];
+      model?: ChatModelId;
     }) => {
       abort.current?.abort();
       const controller = new AbortController();
@@ -85,11 +91,19 @@ export function useBlockWriter() {
           headers: { "Content-Type": "application/json" },
           signal: controller.signal,
           body: JSON.stringify({
-            // Blocks are code: always the strongest model
-            model: DEFAULT_MODEL,
+            // Blocks are code: the strongest model unless another is chosen
+            model: input.model ?? DEFAULT_MODEL,
             style: "block",
-            connectors: [],
-            messages: [{ role: "user", content: buildPrompt(input) }],
+            connectors: input.connectors ?? [],
+            messages: [
+              {
+                role: "user",
+                content: buildPrompt(input),
+                ...(input.images?.length
+                  ? { images: input.images.map(toApiImage) }
+                  : {}),
+              },
+            ],
           }),
         });
         if (!(res.ok && res.body)) {

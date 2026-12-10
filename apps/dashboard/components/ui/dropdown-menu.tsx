@@ -2,6 +2,7 @@
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import type * as React from "react";
+import { useOverlayLayer } from "@/components/ui/overlay-layer";
 import { Icon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 
@@ -29,12 +30,13 @@ function DropdownMenuContent({
     MenuPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset"
   >) {
+  const layer = useOverlayLayer();
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}
-        className="isolate z-50 outline-none"
+        className={cn("isolate outline-none", layer)}
         side={side}
         sideOffset={sideOffset}
       >
