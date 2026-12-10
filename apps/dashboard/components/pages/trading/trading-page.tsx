@@ -16,13 +16,13 @@ import {
   useChartCandles,
   useWebChartCandles,
 } from "@/lib/markets/chart-feed";
+import { useLiveQuotes, useTickDelay } from "@/lib/markets/live-quotes";
 import { MT5_PREFIX, MT5_SECTION } from "@/lib/markets/mt5-candles";
 import {
   type EaQuote,
   mergeEaQuotes,
   useEaQuotes,
 } from "@/lib/markets/mt5-quotes";
-import { useLiveQuotes, useTickDelay } from "@/lib/markets/live-quotes";
 import { usePineOutputs } from "@/lib/markets/pine";
 import {
   autoDigits,
@@ -66,7 +66,8 @@ import { GoToDateDialog } from "./mt5/tv/go-to-date-dialog";
 import { ReplayControls } from "./mt5/tv/replay-controls";
 import { useReplay } from "./mt5/tv/use-replay";
 import { TradePanel } from "./order/trade-panel";
-import { IndicatorsSheet, PineEditor } from "./pine/pine-editor";
+import { IndicatorsSheet } from "./pine/indicator-gallery";
+import { PineEditor } from "./pine/pine-editor";
 import { PineSync } from "./pine/pine-sync";
 import { SymbolIcon } from "./symbol-icon";
 import { SymbolOverview } from "./symbol-overview";
@@ -1189,8 +1190,8 @@ function ChartViewport({
         candles={candles}
         ea={feed.ea}
         error={feed.error}
-        loading={feed.candles === null}
         liveSymbol={feed.liveSymbol}
+        loading={feed.candles === null}
         onRetry={feed.reload}
         source={feed.source}
       />
