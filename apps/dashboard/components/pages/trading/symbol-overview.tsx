@@ -48,6 +48,7 @@ import { cn } from "@/lib/utils";
 import { RangeChart } from "./range-chart";
 import { SymbolFundamentals } from "./symbol-fundamentals";
 import { SymbolIcon } from "./symbol-icon";
+import { SymbolStats } from "./symbol-stats";
 import { TechnicalsGauge } from "./technicals-gauge";
 import { changeClass, PriceText, pct, signed } from "./trading-watchlist";
 
@@ -550,6 +551,11 @@ function Body({
                 </p>
               )}
             </section>
+            <SymbolStats
+              digits={digits}
+              points={year.data?.points}
+              price={price}
+            />
             <section className="text-sm">
               <h3 className="mb-2 font-semibold text-lg">Sobre</h3>
               <p className="text-muted-foreground">
