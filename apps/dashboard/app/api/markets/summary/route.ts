@@ -1,5 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { parseFundamentals, STATEMENT_TYPES } from "@/lib/markets/fundamentals";
+import {
+  parseFundamentals,
+  STATEMENT_FALLBACK,
+  STATEMENT_TYPES,
+} from "@/lib/markets/fundamentals";
 
 export const dynamic = "force-dynamic";
 
@@ -27,17 +31,31 @@ const MODULES = [
 ].join(",");
 
 /** Income statement, balance sheet and cash flow, yearly and quarterly. */
-const TIMESERIES = Object.keys(STATEMENT_TYPES)
+const TIMESERIES = [
+  ...Object.keys(STATEMENT_TYPES),
+  ...Object.keys(STATEMENT_FALLBACK),
+]
   .flatMap((t) => [`annual${t}`, `quarterly${t}`])
   .join(",");
 
-/** Statements from Yahoo's fundamentals timeseries (no crumb needed). */
+/**
+ * Statements from Yahoo's fundamentals timeseries. Income-statement lines
+ * (revenue, EPS) come back empty without the session cookie + crumb.
+ */
 async function statements(symbol: string): Promise<unknown> {
+  const s = session ?? (await newSession());
   const now = Math.floor(Date.now() / 1000);
   const from = now - 6 * 365 * 86_400;
+  const crumb = s ? `&crumb=${encodeURIComponent(s.crumb)}` : "";
   const res = await fetch(
-    `https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}?type=${TIMESERIES}&period1=${from}&period2=${now}`,
-    { headers: { "User-Agent": UA, Accept: "application/json" } }
+    `https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}?type=${TIMESERIES}&period1=${from}&period2=${now}${crumb}`,
+    {
+      headers: {
+        "User-Agent": UA,
+        Accept: "application/json",
+        ...(s ? { Cookie: s.cookie } : {}),
+      },
+    }
   ).catch(() => null);
   return res?.ok ? res.json().catch(() => null) : null;
 }
@@ -116,6 +134,10 @@ export async function GET(request: NextRequest) {
   const hit = cache.get(symbol);
   if (hit && Date.now() - hit.at < TTL_MS) {
     return NextResponse.json(hit.body);
+  }
+  // One session for both calls
+  if (!session) {
+    await newSession();
   }
   const [json, ts] = await Promise.all([summary(symbol), statements(symbol)]);
   if (!json) {
