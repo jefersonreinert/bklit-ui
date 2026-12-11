@@ -1,11 +1,15 @@
 "use client";
 
 import {
+  Candlestick,
+  CandlestickChart,
   LiveLine,
   LiveLineChart,
   LiveXAxis,
   LiveYAxis,
+  XAxis,
 } from "@bklitui/ui/charts";
+import { curveCatmullRom } from "@visx/curve";
 import { useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,7 +30,12 @@ import {
   RANGES,
   type RangeId,
 } from "@/lib/markets/history";
-import { useBrokerSymbol, useLiveTicks } from "@/lib/markets/live-ticks";
+import {
+  perSecond,
+  toCandles,
+  useBrokerSymbol,
+  useLiveTicks,
+} from "@/lib/markets/live-ticks";
 import { technicals } from "@/lib/markets/technicals";
 import {
   autoDigits,
@@ -287,41 +296,120 @@ function HistoryChart({
 /** Dashboard chart colour of the theme (same as the KPI cards). */
 const LIVE_COLOR = "var(--kpi-1)";
 
-/**
- * Live line of the MT5 ticks (bklit LiveLineChart): theme colour and the
- * chart fill (gradient / solid / pattern) chosen in Settings.
- */
-function LiveChart({ broker, digits }: { broker: string; digits: number }) {
-  const data = useLiveTicks(broker, true);
+/** Smooth, well-defined live curve (passes through every point). */
+const LIVE_CURVE = curveCatmullRom.alpha(0.5);
+/** Live candles: 5-second candles over the last 3 minutes. */
+const CANDLE_SEC = 5;
+const CANDLE_KEEP_SEC = 180;
+
+type LiveMode = "line" | "candles";
+
+function WaitingTicks() {
+  return (
+    <div className="flex h-56 flex-col items-center justify-center gap-2 text-muted-foreground text-sm">
+      <Spinner />
+      Esperando os ticks do MT5…
+    </div>
+  );
+}
+
+/** Line of the last minute, one point per second. */
+function LiveLineView({ broker, digits }: { broker: string; digits: number }) {
+  const ticks = useLiveTicks(broker, true);
+  const data = useMemo(() => perSecond(ticks), [ticks]);
   const format = useCallback((v: number) => formatPx(v, digits), [digits]);
-  const value = data.at(-1)?.value ?? 0;
   if (data.length < 2) {
-    return (
-      <div className="flex h-56 flex-col items-center justify-center gap-2 text-muted-foreground text-sm">
-        <Spinner />
-        Esperando os ticks do MT5…
-      </div>
-    );
+    return <WaitingTicks />;
   }
   return (
+    <LiveLineChart
+      data={data}
+      exaggerate
+      margin={{ top: 28, right: 72, bottom: 28, left: 8 }}
+      numXTicks={3}
+      style={{ height: 224 }}
+      value={data.at(-1)?.value ?? 0}
+      window={60}
+    >
+      <LiveLine
+        curve={LIVE_CURVE}
+        dataKey="value"
+        formatValue={format}
+        stroke={LIVE_COLOR}
+        strokeWidth={2.5}
+      />
+      <LiveXAxis />
+      <LiveYAxis formatValue={format} position="right" />
+    </LiveLineChart>
+  );
+}
+
+/** 5-second candles of the last 3 minutes, in the dashboard colour. */
+function LiveCandlesView({ broker }: { broker: string }) {
+  const ticks = useLiveTicks(broker, true, CANDLE_KEEP_SEC);
+  const data = useMemo(() => toCandles(ticks, CANDLE_SEC), [ticks]);
+  if (data.length < 2) {
+    return <WaitingTicks />;
+  }
+  return (
+    <CandlestickChart
+      animationDuration={0}
+      data={data}
+      margin={{ top: 28, right: 12, bottom: 28, left: 12 }}
+      style={{ height: 224 }}
+    >
+      <Candlestick
+        animate={false}
+        negativeFill="color-mix(in oklab, var(--kpi-1) 35%, transparent)"
+        positiveFill={LIVE_COLOR}
+      />
+      <XAxis />
+    </CandlestickChart>
+  );
+}
+
+/**
+ * Live chart of the MT5 ticks (bklit LiveLineChart or candles): dashboard
+ * colour and the chart fill (gradient / solid / pattern) chosen in Settings.
+ */
+function LiveChart({ broker, digits }: { broker: string; digits: number }) {
+  const [mode, setMode] = useState<LiveMode>("line");
+  return (
     <div className="relative">
-      <LiveLineChart
-        data={data}
-        exaggerate
-        margin={{ top: 24, right: 72, bottom: 28, left: 8 }}
-        numXTicks={3}
-        style={{ height: 224 }}
-        value={value}
-        window={60}
-      >
-        <LiveLine dataKey="value" formatValue={format} stroke={LIVE_COLOR} />
-        <LiveXAxis />
-        <LiveYAxis formatValue={format} position="right" />
-      </LiveLineChart>
+      {mode === "line" ? (
+        <LiveLineView broker={broker} digits={digits} />
+      ) : (
+        <LiveCandlesView broker={broker} />
+      )}
       <span className="absolute top-1 left-3 flex items-center gap-1.5 text-muted-foreground text-xs">
         <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
         MT5 · {broker} · ao vivo
       </span>
+      <div className="absolute top-0 right-2 flex rounded-full bg-muted p-0.5">
+        {(
+          [
+            ["line", "IconLineChart2", "Linha ao vivo"],
+            ["candles", "IconTradingViewCandles", "Velas ao vivo"],
+          ] as const
+        ).map(([m, icon, label]) => (
+          <button
+            aria-label={label}
+            aria-pressed={mode === m}
+            className={cn(
+              "flex size-7 items-center justify-center rounded-full transition-colors",
+              mode === m
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground"
+            )}
+            key={m}
+            onClick={() => setMode(m)}
+            title={label}
+            type="button"
+          >
+            <Icon className="size-4" name={icon} />
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
