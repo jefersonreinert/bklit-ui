@@ -191,7 +191,13 @@ function brokerSymbolOf(
  */
 export function useLiveQuotes<T extends Record<string, Quote | undefined>>(
   items: WatchItem[],
-  base: T
+  base: T,
+  /**
+   * ask: request rows the MT5 doesn't stream yet (default). Long browsing
+   * lists pass false: every row scrolled past used to be added to the
+   * collector, ~140 symbols nobody chose, and its ticks fell behind.
+   */
+  { ask = true }: { ask?: boolean } = {}
 ): T {
   const v = useLiveVersion();
   const catalog = useBrokerCatalog();
@@ -213,16 +219,19 @@ export function useLiveQuotes<T extends Record<string, Quote | undefined>>(
   // Rows the MT5 knows but doesn't stream yet: ask for them
   const asked = useRef(new Set<string>());
   useEffect(() => {
-    const ask: string[] = [];
+    if (!ask) {
+      return;
+    }
+    const want: string[] = [];
     for (const b of map.values()) {
       wanted.add(b);
       if (!(live.has(b) || asked.current.has(b))) {
         asked.current.add(b);
-        ask.push(b);
+        want.push(b);
       }
     }
-    watchRelay(ask);
-  }, [map]);
+    watchRelay(want);
+  }, [map, ask]);
 
   // Same object while a row's price doesn't move, so only moving rows redraw
   const made = useRef(

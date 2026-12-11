@@ -8,7 +8,7 @@
 //| Read only: never sends orders.                                   |
 //+------------------------------------------------------------------+
 #property copyright "Casa Brasa"
-#property version   "1.00"
+#property version   "1.01"
 #property strict
 #property description "Ticks only, in real time, to the local relay. Never trades."
 
@@ -21,6 +21,7 @@ int    g_digits[];
 long   g_lastMsc[];
 double g_lastBid[];
 double g_lastAsk[];
+bool     g_selected[];   // still in Market Watch
 int    g_sock = INVALID_HANDLE;
 ulong  g_nextConnect = 0;
 ulong  g_lastBeat = 0;
@@ -72,6 +73,8 @@ void RefreshList()
       ArrayResize(g_lastMsc, k + 1);
       ArrayResize(g_lastBid, k + 1);
       ArrayResize(g_lastAsk, k + 1);
+      ArrayResize(g_selected, k + 1);
+      g_selected[k] = true;
       g_syms[k] = s;
       g_digits[k] = (int)SymbolInfoInteger(s, SYMBOL_DIGITS);
       g_lastMsc[k] = 0;
@@ -138,10 +141,15 @@ void Poll()
    if(now - g_lastList >= 1000)
      {
       RefreshList();
+      for(int i = 0; i < ArraySize(g_syms); i++)
+         g_selected[i] = (bool)SymbolInfoInteger(g_syms[i], SYMBOL_SELECT);
       g_lastList = now;
      }
    for(int i = 0; i < ArraySize(g_syms); i++)
      {
+      // Taken out of Market Watch (relay "U|" via the candle EA): skip
+      if(!g_selected[i])
+         continue;
       MqlTick t;
       if(!SymbolInfoTick(g_syms[i], t))
          continue;
@@ -168,7 +176,7 @@ int OnInit()
   {
    RefreshList();
    EventSetMillisecondTimer(MathMax(1, InpTimerMs));
-   Print("TickFeed: v1.00 | ", ArraySize(g_syms), " symbols | every ", InpTimerMs, " ms | relay ", InpHost, ":", InpPort);
+   Print("TickFeed: v1.01 | ", ArraySize(g_syms), " symbols | every ", InpTimerMs, " ms | relay ", InpHost, ":", InpPort);
    return INIT_SUCCEEDED;
   }
 
