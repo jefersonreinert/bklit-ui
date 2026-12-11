@@ -309,11 +309,16 @@ function SymbolTab({
   );
 }
 
-function StatusLineTab() {
+function StatusLineTab({
+  settings,
+  onUpdate,
+}: {
+  settings: ChartSettings;
+  onUpdate: Update;
+}) {
   const [logo, setLogo] = useState(true);
   const [title, setTitle] = useState(true);
   const [openMarket, setOpenMarket] = useState(true);
-  const [chartValues, setChartValues] = useState(true);
   const [barChange, setBarChange] = useState(true);
   const [volume, setVolume] = useState(false);
   const [lastDay, setLastDay] = useState(false);
@@ -327,7 +332,11 @@ function StatusLineTab() {
           { label: "Logo", c: logo, s: setLogo },
           { label: "Title", c: title, s: setTitle },
           { label: "Open market status", c: openMarket, s: setOpenMarket },
-          { label: "Chart values", c: chartValues, s: setChartValues },
+          {
+            label: "OHLC values (Open, High, Low, Close)",
+            c: settings.showOhlc !== false,
+            s: (v: boolean) => onUpdate({ showOhlc: v }),
+          },
           { label: "Bar change values", c: barChange, s: setBarChange },
           { label: "Volume", c: volume, s: setVolume },
           { label: "Last day change values", c: lastDay, s: setLastDay },
@@ -667,7 +676,7 @@ function TabContent({
     case "symbol":
       return <SymbolTab onUpdate={onUpdate} settings={settings} />;
     case "status-line":
-      return <StatusLineTab />;
+      return <StatusLineTab onUpdate={onUpdate} settings={settings} />;
     case "scales":
       return <ScalesTab />;
     case "canvas":

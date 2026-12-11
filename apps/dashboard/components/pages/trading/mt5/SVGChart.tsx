@@ -174,7 +174,9 @@ export function SVGChart({ data, settings, drawingProps, goToDate, followLast, o
         </g>
 
         {compact ? (
-          <OhlcLegend precision={precision} />
+          settings.showOhlc === false ? null : (
+            <OhlcLegend precision={precision} />
+          )
         ) : (
           <ChartTooltip
             showCrosshair={false}
