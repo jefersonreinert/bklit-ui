@@ -1,5 +1,6 @@
 "use client";
 
+import { Gauge } from "@bklitui/ui/charts";
 import { useState } from "react";
 import {
   RATING_LABEL,
@@ -9,7 +10,7 @@ import {
 } from "@/lib/markets/technicals";
 import { cn } from "@/lib/utils";
 
-/** TradingView-style technical rating: needle gauge + signal tables. */
+/** Technical rating: needle gauge + signal tables. */
 
 const RATING_COLOR: Record<Rating, string> = {
   strong_sell: "text-[var(--down)]",
@@ -19,81 +20,71 @@ const RATING_COLOR: Record<Rating, string> = {
   strong_buy: "text-[var(--up)]",
 };
 
-const CX = 120;
-const CY = 112;
-const R = 88;
+/** Dashboard chart colour of the theme (same as the other gauges). */
+const COLOR = "var(--kpi-1)";
 
-/** Point on the arc for a score in [-1, 1] (left = strong sell). */
-const polar = (score: number, r = R) => {
-  const a = Math.PI * (1 - (score + 1) / 2);
-  return { x: CX + Math.cos(a) * r, y: CY - Math.sin(a) * r };
-};
+const SCALE: Rating[] = ["strong_sell", "sell", "neutral", "buy", "strong_buy"];
 
-function Gauge({ score, rating }: { score: number; rating: Rating }) {
-  const start = polar(-1);
-  const end = polar(1);
-  const needle = polar(score, R - 18);
-  const labels: [number, string, "start" | "middle" | "end"][] = [
-    [-1, "Venda forte", "end"],
-    [-0.5, "Venda", "end"],
-    [0, "Neutro", "middle"],
-    [0.5, "Compra", "start"],
-    [1, "Compra forte", "start"],
-  ];
+/**
+ * Half-dial in the dashboard colour (bklit Gauge): notches lit up to the
+ * score, a tapered gradient needle and a ruler; the verdict and the five
+ * steps of the scale underneath.
+ */
+function Dial({ score, rating }: { score: number; rating: Rating }) {
+  const value = Math.round(((Math.max(-1, Math.min(1, score)) + 1) / 2) * 100);
   return (
-    <svg
-      aria-hidden="true"
-      className="mx-auto w-full max-w-sm"
-      viewBox="-34 -6 308 146"
-    >
-      <defs>
-        <linearGradient id="tech-arc" x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0%" stopColor="var(--down)" />
-          <stop offset="50%" stopColor="var(--muted-foreground)" />
-          <stop offset="100%" stopColor="var(--up)" />
-        </linearGradient>
-      </defs>
-      <path
-        d={`M${start.x} ${start.y}A${R} ${R} 0 0 1 ${end.x} ${end.y}`}
-        fill="none"
-        stroke="url(#tech-arc)"
-        strokeLinecap="round"
-        strokeWidth="10"
-      />
-      {labels.map(([s, text, anchor]) => {
-        const p = polar(s, R + 14);
-        return (
-          <text
-            className="fill-muted-foreground text-[9px]"
-            key={text}
-            textAnchor={anchor}
-            x={p.x}
-            y={s === 0 ? p.y - 2 : p.y + 3}
-          >
-            {text}
-          </text>
-        );
-      })}
-      <line
-        className="stroke-foreground"
-        strokeLinecap="round"
-        strokeWidth="2.5"
-        x1={CX}
-        x2={needle.x}
-        y1={CY}
-        y2={needle.y}
-      />
-      <circle className="fill-foreground" cx={CX} cy={CY} r="5" />
-      <text
-        className={cn("font-semibold text-[15px]", RATING_COLOR[rating])}
-        fill="currentColor"
-        textAnchor="middle"
-        x={CX}
-        y={CY + 26}
-      >
+    <div className="flex flex-col items-center">
+      <div className="relative mx-auto aspect-[5/2] w-full max-w-[300px] overflow-hidden">
+        <div className="absolute inset-x-0 top-0 aspect-square">
+          <Gauge
+            activeFill={COLOR}
+            endAngle={360}
+            inactiveFill={COLOR}
+            inactiveFillOpacity={0.15}
+            needle={{ variant: "gradient", color: COLOR }}
+            notchCornerRadius={2}
+            notchLengthPercent={30}
+            ruler
+            spacing={36}
+            startAngle={180}
+            totalNotches={33}
+            value={value}
+          />
+        </div>
+        <span className="absolute bottom-0 left-1 text-[11px] text-muted-foreground">
+          Venda
+        </span>
+        <span className="absolute right-1 bottom-0 text-[11px] text-muted-foreground">
+          Compra
+        </span>
+      </div>
+      <p className={cn("mt-1 font-semibold text-xl", RATING_COLOR[rating])}>
         {RATING_LABEL[rating]}
-      </text>
-    </svg>
+      </p>
+      <div className="mt-2 flex w-full max-w-[320px] gap-1">
+        {SCALE.map((r) => (
+          <div className="flex flex-1 flex-col items-center gap-1" key={r}>
+            <span
+              className="h-1.5 w-full rounded-full"
+              style={{
+                background: COLOR,
+                opacity: r === rating ? 1 : 0.15,
+              }}
+            />
+            <span
+              className={cn(
+                "text-center text-[10px] leading-tight",
+                r === rating
+                  ? "font-medium text-foreground"
+                  : "text-muted-foreground"
+              )}
+            >
+              {RATING_LABEL[r]}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -177,7 +168,7 @@ export function TechnicalsGauge({
           </button>
         ))}
       </div>
-      <Gauge rating={shown.rating} score={shown.score} />
+      <Dial rating={shown.rating} score={shown.score} />
       <p className="text-center text-muted-foreground text-xs">
         Venda {data.counts.sell} · Neutro {data.counts.neutral} · Compra{" "}
         {data.counts.buy} — gráfico diário

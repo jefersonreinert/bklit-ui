@@ -15,54 +15,175 @@ interface Loaded<T> {
   loading: boolean;
 }
 
-export function useHistory(symbol: string | null, range: RangeId) {
-  const [state, setState] = useState<Loaded<History>>({
-    data: null,
-    error: null,
-    loading: false,
+/**
+ * Small stale-while-revalidate cache shared by the overview hooks: a symbol
+ * opened again shows its last data at once (memory, then localStorage for
+ * the slow-changing ones) while a fresh copy loads; the same URL is never
+ * fetched twice at the same time (1D history and the day meta, prefetches).
+ */
+interface Entry {
+  at: number;
+  data: unknown;
+}
+const memory = new Map<string, Entry>();
+const inflight = new Map<string, Promise<unknown>>();
+const STORE_PREFIX = "ov:";
+const STORE_MAX = 40;
+
+function readStored(url: string): Entry | null {
+  try {
+    const raw = localStorage.getItem(STORE_PREFIX + url);
+    return raw ? (JSON.parse(raw) as Entry) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(url: string, entry: Entry) {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(STORE_PREFIX)) {
+        keys.push(k);
+      }
+    }
+    if (keys.length >= STORE_MAX) {
+      // Drop the oldest quarter
+      const aged = keys
+        .map((k) => [k, readStored(k.slice(STORE_PREFIX.length))?.at ?? 0])
+        .sort((x, y) => Number(x[1]) - Number(y[1]));
+      for (const [k] of aged.slice(0, STORE_MAX / 4)) {
+        localStorage.removeItem(String(k));
+      }
+    }
+    localStorage.setItem(STORE_PREFIX + url, JSON.stringify(entry));
+  } catch {
+    // storage full or disabled: memory only
+  }
+}
+
+/** Last known data for a URL (memory, else localStorage when `persist`). */
+function cached<T>(url: string, persist: boolean): Entry | null {
+  const hit = memory.get(url);
+  if (hit) {
+    return hit;
+  }
+  const stored =
+    persist && typeof window !== "undefined" ? readStored(url) : null;
+  if (stored) {
+    memory.set(url, stored);
+  }
+  return stored as (Entry & { data: T }) | null;
+}
+
+/** The route answered with an error message to show. */
+class HttpError extends Error {}
+
+/** Fetch JSON once per URL at a time and remember the answer. */
+function load<T>(url: string, persist: boolean): Promise<T> {
+  const running = inflight.get(url);
+  if (running) {
+    return running as Promise<T>;
+  }
+  const p = fetch(url, { cache: "no-store" })
+    .then(async (res) => {
+      const body = (await res.json().catch(() => null)) as
+        | (T & { error?: string })
+        | null;
+      if (!(res.ok && body)) {
+        throw new HttpError(body?.error ?? "Sem dados.");
+      }
+      const entry = { at: Date.now(), data: body };
+      memory.set(url, entry);
+      if (persist) {
+        writeStored(url, entry);
+      }
+      return body as T;
+    })
+    .finally(() => inflight.delete(url));
+  inflight.set(url, p);
+  return p;
+}
+
+/**
+ * Cached data for `url`: shows what is known now, refreshes it when older
+ * than `freshMs`, and every `refreshMs` while mounted (0 = never).
+ */
+function useCached<T>(
+  url: string | null,
+  {
+    freshMs,
+    refreshMs = 0,
+    persist = false,
+  }: { freshMs: number; refreshMs?: number; persist?: boolean }
+): Loaded<T> {
+  const [state, setState] = useState<Loaded<T>>(() => {
+    const hit = url ? cached<T>(url, persist) : null;
+    return {
+      data: (hit?.data as T) ?? null,
+      error: null,
+      loading: Boolean(url) && !hit,
+    };
   });
   useEffect(() => {
-    if (!symbol) {
+    if (!url) {
+      setState({ data: null, error: null, loading: false });
       return;
     }
     let alive = true;
-    setState((s) => ({ ...s, loading: true, error: null }));
-    const load = async () => {
-      try {
-        const res = await fetch(
-          `${API}/markets/history/?symbol=${encodeURIComponent(symbol)}&range=${range}`,
-          { cache: "no-store" }
-        );
-        const body = (await res.json()) as History & { error?: string };
-        if (!alive) {
-          return;
-        }
-        if (res.ok) {
-          setState({ data: body, error: null, loading: false });
-        } else {
-          setState({
-            data: null,
-            error: body.error ?? "Sem dados.",
-            loading: false,
-          });
-        }
-      } catch {
-        if (alive) {
-          setState({ data: null, error: "Sem conexão.", loading: false });
-        }
-      }
-    };
-    load();
-    // Today's chart follows the market
-    const t = range === "1D" ? setInterval(load, 30_000) : null;
+    const run = () =>
+      load<T>(url, persist)
+        .then((data) => {
+          if (alive) {
+            setState({ data, error: null, loading: false });
+          }
+        })
+        .catch((e: unknown) => {
+          if (alive) {
+            setState((s) =>
+              s.data
+                ? { ...s, loading: false }
+                : {
+                    data: null,
+                    error: e instanceof HttpError ? e.message : "Sem conexão.",
+                    loading: false,
+                  }
+            );
+          }
+        });
+    const hit = cached<T>(url, persist);
+    const known = (hit?.data as T) ?? null;
+    setState((s) =>
+      s.data === known && s.loading === !hit && !s.error
+        ? s
+        : { data: known, error: null, loading: !hit }
+    );
+    if (!hit || Date.now() - hit.at > freshMs) {
+      run();
+    }
+    const t = refreshMs ? setInterval(run, refreshMs) : null;
     return () => {
       alive = false;
       if (t) {
         clearInterval(t);
       }
     };
-  }, [symbol, range]);
+  }, [url, freshMs, refreshMs, persist]);
   return state;
+}
+
+const historyUrl = (symbol: string, range: RangeId) =>
+  `${API}/markets/history/?symbol=${encodeURIComponent(symbol)}&range=${range}`;
+
+export function useHistory(symbol: string | null, range: RangeId) {
+  const intraday = range === "1D";
+  return useCached<History>(symbol ? historyUrl(symbol, range) : null, {
+    // Today's chart follows the market
+    freshMs: intraday ? 20_000 : 10 * 60_000,
+    refreshMs: intraday ? 30_000 : 0,
+    persist: !intraday,
+  });
 }
 
 export interface NewsItem {
@@ -74,41 +195,46 @@ export interface NewsItem {
   date: number;
 }
 
+const newsUrl = (symbol: string) =>
+  `${API}/news/?feeds=${encodeURIComponent(
+    `https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(symbol)}&region=US&lang=en-US`
+  )}`;
+
 /** Yahoo Finance headlines for one symbol (RSS through the news route). */
 export function useSymbolNews(symbol: string | null, enabled: boolean) {
-  const [state, setState] = useState<Loaded<NewsItem[]>>({
-    data: null,
-    error: null,
-    loading: false,
-  });
-  useEffect(() => {
-    if (!(symbol && enabled)) {
-      return;
+  const res = useCached<{ items?: NewsItem[] }>(
+    symbol && enabled ? newsUrl(symbol) : null,
+    { freshMs: 5 * 60_000, persist: true }
+  );
+  return {
+    data: res.data ? (res.data.items ?? []) : null,
+    error: res.error ? "Sem notícias agora." : null,
+    loading: res.loading,
+  };
+}
+
+/**
+ * Start loading what the overview of `symbol` shows (history, company data,
+ * news) so the sheet and its News tab open with the data already there.
+ */
+export function prefetchOverview(symbol: string) {
+  const fresh = (url: string, ms: number) => {
+    const hit = cached(url, true);
+    return hit && Date.now() - hit.at < ms;
+  };
+  const urls: [string, number, boolean][] = [
+    [historyUrl(symbol, "1D"), 20_000, false],
+    [historyUrl(symbol, "1Y"), 10 * 60_000, true],
+    [newsUrl(symbol), 5 * 60_000, true],
+  ];
+  if (!NOT_A_COMPANY.test(symbol)) {
+    urls.push([summaryUrl(symbol), 30 * 60_000, true]);
+  }
+  for (const [url, ms, persist] of urls) {
+    if (!fresh(url, ms)) {
+      load(url, persist).catch(() => null);
     }
-    let alive = true;
-    setState({ data: null, error: null, loading: true });
-    const feed = `https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(symbol)}&region=US&lang=en-US`;
-    fetch(`${API}/news/?feeds=${encodeURIComponent(feed)}`)
-      .then((r) => r.json() as Promise<{ items?: NewsItem[] }>)
-      .then((b) => {
-        if (alive) {
-          setState({ data: b.items ?? [], error: null, loading: false });
-        }
-      })
-      .catch(() => {
-        if (alive) {
-          setState({
-            data: null,
-            error: "Sem notícias agora.",
-            loading: false,
-          });
-        }
-      });
-    return () => {
-      alive = false;
-    };
-  }, [symbol, enabled]);
-  return state;
+  }
 }
 
 /** Intraday spark lines for a set of symbols (refreshed every minute). */
@@ -155,34 +281,17 @@ export function useSparks(symbols: string[]) {
   return { sparks, locked };
 }
 
+/** Indices, forex, futures and crypto have no company data. */
+export const NOT_A_COMPANY = /^\^|=|-USD$/;
+
+const summaryUrl = (symbol: string) =>
+  `${API}/markets/summary/?symbol=${encodeURIComponent(symbol)}`;
+
 /** Company fundamentals (stocks only; null for indices, forex…). */
 export function useFundamentals(symbol: string | null) {
-  const [state, setState] = useState<{
-    data: Fundamentals | null;
-    loading: boolean;
-  }>({ data: null, loading: Boolean(symbol) });
-  useEffect(() => {
-    if (!symbol) {
-      setState({ data: null, loading: false });
-      return;
-    }
-    let alive = true;
-    setState({ data: null, loading: true });
-    fetch(`${API}/markets/summary/?symbol=${encodeURIComponent(symbol)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body: { fundamentals?: Fundamentals | null } | null) => {
-        if (alive) {
-          setState({ data: body?.fundamentals ?? null, loading: false });
-        }
-      })
-      .catch(() => {
-        if (alive) {
-          setState({ data: null, loading: false });
-        }
-      });
-    return () => {
-      alive = false;
-    };
-  }, [symbol]);
-  return state;
+  const res = useCached<{ fundamentals?: Fundamentals | null }>(
+    symbol && !NOT_A_COMPANY.test(symbol) ? summaryUrl(symbol) : null,
+    { freshMs: 30 * 60_000, persist: true }
+  );
+  return { data: res.data?.fundamentals ?? null, loading: res.loading };
 }
