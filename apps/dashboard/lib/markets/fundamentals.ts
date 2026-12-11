@@ -133,6 +133,12 @@ export const STATEMENT_TYPES: Record<string, keyof Omit<Period, "date">> = {
   DilutedEPS: "eps",
 };
 
+/** Used only where the line above is missing. */
+export const STATEMENT_FALLBACK: Record<string, keyof Omit<Period, "date">> = {
+  OperatingRevenue: "revenue",
+  BasicEPS: "eps",
+};
+
 function emptyPeriod(date: string): Period {
   return {
     date,
@@ -157,7 +163,8 @@ function freqOf(type: string): "annual" | "quarterly" | null {
 function addValues(
   map: Map<string, Period>,
   key: keyof Omit<Period, "date">,
-  values: Any[]
+  values: Any[],
+  onlyMissing = false
 ) {
   for (const v of values) {
     const date = String(v?.asOfDate ?? "");
@@ -166,6 +173,9 @@ function addValues(
       continue;
     }
     const p = map.get(date) ?? emptyPeriod(date);
+    if (onlyMissing && p[key] != null) {
+      continue;
+    }
     p[key] = value;
     map.set(date, p);
   }
@@ -178,12 +188,18 @@ export function parseStatements(json: unknown): Fundamentals["statements"] {
     quarterly: new Map<string, Period>(),
   };
   const results: Any[] = (json as Any)?.timeseries?.result ?? [];
-  for (const r of results) {
-    const type = String(r?.meta?.type?.[0] ?? "");
-    const freq = freqOf(type);
-    const key = freq ? STATEMENT_TYPES[type.slice(freq.length)] : undefined;
-    if (freq && key) {
-      addValues(out[freq], key, r[type] ?? []);
+  // Main lines first, then the fallbacks fill what is still missing
+  for (const [table, onlyMissing] of [
+    [STATEMENT_TYPES, false],
+    [STATEMENT_FALLBACK, true],
+  ] as const) {
+    for (const r of results) {
+      const type = String(r?.meta?.type?.[0] ?? "");
+      const freq = freqOf(type);
+      const key = freq ? table[type.slice(freq.length)] : undefined;
+      if (freq && key) {
+        addValues(out[freq], key, r[type] ?? [], onlyMissing);
+      }
     }
   }
   const sorted = (m: Map<string, Period>) =>
@@ -377,6 +393,32 @@ function estimatesOf(r: Any): Estimate[] {
     }));
 }
 
+/**
+ * Annual revenue from quoteSummary's yearly chart where the timeseries has
+ * none (fiscal year = year of the period end).
+ */
+function withYearlyRevenue(
+  st: Fundamentals["statements"],
+  yearly: Any[]
+): Fundamentals["statements"] {
+  const byYear = new Map<string, number>();
+  for (const y of yearly) {
+    const rev = num(y?.revenue);
+    if (rev != null) {
+      byYear.set(String(y?.date), rev);
+    }
+  }
+  if (byYear.size === 0) {
+    return st;
+  }
+  const annual = st.annual.map((p) =>
+    p.revenue == null
+      ? { ...p, revenue: byYear.get(p.date.slice(0, 4)) ?? null }
+      : p
+  );
+  return { ...st, annual };
+}
+
 /** quoteSummary JSON → Fundamentals (null when Yahoo has none). */
 export function parseFundamentals(
   symbol: string,
@@ -400,7 +442,10 @@ export function parseFundamentals(
     dividends: dividendsOf(r),
     profile: profileOf(r),
     estimates: estimatesOf(r),
-    statements: parseStatements(timeseries),
+    statements: withYearlyRevenue(
+      parseStatements(timeseries),
+      r.earnings?.financialsChart?.yearly ?? []
+    ),
   };
   const hasAny =
     out.marketCap != null ||

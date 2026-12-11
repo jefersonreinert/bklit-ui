@@ -488,7 +488,9 @@ export function DividendsCard({ f }: { f: Fundamentals }) {
 
 export function IncomeCard({ f }: { f: Fundamentals }) {
   const [freq, setFreq] = useFreq();
-  const periods = periodsOf(f, freq).filter((p) => p.revenue != null);
+  const periods = periodsOf(f, freq).filter(
+    (p) => p.revenue != null || p.netIncome != null
+  );
   return (
     <Card title="Demonstração de resultados">
       <FreqToggle onChange={setFreq} value={freq} />
