@@ -66,6 +66,7 @@ import { GoToDateDialog } from "./mt5/tv/go-to-date-dialog";
 import { ReplayControls } from "./mt5/tv/replay-controls";
 import { useReplay } from "./mt5/tv/use-replay";
 import { TradePanel } from "./order/trade-panel";
+import type { OverviewFocus } from "./overview-focus";
 import { IndicatorsSheet } from "./pine/indicator-gallery";
 import { PineEditor } from "./pine/pine-editor";
 import { PineSync } from "./pine/pine-sync";
@@ -536,6 +537,12 @@ function TradingScreen({
   const [journalTab, setJournalTab] = useState<JournalTab>("summary");
   const sidePanel = SIDE_VIEWS.has(view);
   const [overview, setOverview] = useState<string | null>(null);
+  const [overviewFocus, setOverviewFocus] = useState<OverviewFocus>(null);
+  /** Open the overview at one part (menu: Financeiro, Previsão, Técnica). */
+  const openOverview = (s: string, focus: OverviewFocus = null) => {
+    setOverviewFocus(focus);
+    setOverview(s);
+  };
   const [rail, setRail] = useState(false);
   const [drawSettings, setDrawSettings] = useState(false);
   const [indicators, setIndicators] = useState(false);
@@ -681,7 +688,7 @@ function TradingScreen({
             }
             more={moreActions({
               setPanel,
-              setOverview,
+              setOverview: openOverview,
               setView,
               symbol,
               onDraw: () => setRail(true),
@@ -742,8 +749,12 @@ function TradingScreen({
         watchlist={watchlist}
       />
       <SymbolOverview
+        focus={overviewFocus}
         item={nav.overviewItem}
-        onClose={() => setOverview(null)}
+        onClose={() => {
+          setOverview(null);
+          setOverviewFocus(null);
+        }}
         onOpenChart={nav.openChart}
         quote={overview ? quotes[overview] : undefined}
       />
@@ -980,7 +991,7 @@ function moreActions({
   onPine,
 }: {
   setPanel: (p: Panel) => void;
-  setOverview: (s: string) => void;
+  setOverview: (s: string, focus?: OverviewFocus) => void;
   setView: (v: View) => void;
   symbol: string;
   onJournal: (tab: JournalTab) => void;
@@ -1091,12 +1102,20 @@ function moreActions({
           icon: "info",
           onClick: () => setOverview(symbol),
         },
-        soon("Financeiro", "financials"),
-        soon("Previsão", "forecast"),
+        {
+          label: "Financeiro",
+          icon: "financials",
+          onClick: () => setOverview(symbol, "financials"),
+        },
+        {
+          label: "Previsão",
+          icon: "forecast",
+          onClick: () => setOverview(symbol, "forecast"),
+        },
         {
           label: "Análise técnica",
           icon: "technicals",
-          onClick: () => setOverview(symbol),
+          onClick: () => setOverview(symbol, "technicals"),
         },
         {
           label: "Diário de trades",

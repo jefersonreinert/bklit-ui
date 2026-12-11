@@ -10,7 +10,7 @@ import {
   RingChart,
   type RingData,
 } from "@bklitui/ui/charts";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Sheet,
   SheetContent,
@@ -896,11 +896,27 @@ export function FinancialsSheet({
   f,
   open,
   onClose,
+  toEstimates = false,
 }: {
   f: Fundamentals;
   open: boolean;
   onClose: () => void;
+  /** Open scrolled to the analyst estimates ("Previsão"). */
+  toEstimates?: boolean;
 }) {
+  useEffect(() => {
+    if (!(open && toEstimates)) {
+      return;
+    }
+    const t = setTimeout(
+      () =>
+        document
+          .getElementById("fin-estimates")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      450
+    );
+    return () => clearTimeout(t);
+  }, [open, toEstimates]);
   return (
     <Sheet onOpenChange={(o) => (o ? null : onClose())} open={open}>
       <SheetContent
@@ -926,9 +942,11 @@ export function FinancialsSheet({
             <Deferred minHeight={460}>
               <ValuationCard f={f} />
             </Deferred>
-            <Deferred minHeight={300}>
-              <EstimatesCard f={f} />
-            </Deferred>
+            <div className="scroll-mt-4" id="fin-estimates">
+              <Deferred minHeight={300}>
+                <EstimatesCard f={f} />
+              </Deferred>
+            </div>
             <Deferred minHeight={360}>
               <EarningsCard f={f} />
             </Deferred>
