@@ -50,6 +50,7 @@ import {
 } from "@/lib/markets/use-overview";
 import { cn } from "@/lib/utils";
 import { Deferred } from "./deferred";
+import type { OverviewFocus } from "./overview-focus";
 import { RangeChart } from "./range-chart";
 import { SymbolFundamentals } from "./symbol-fundamentals";
 import { SymbolIcon } from "./symbol-icon";
@@ -428,11 +429,26 @@ function Body({
   item,
   quote,
   onOpenChart,
+  focus,
 }: {
   item: WatchItem;
   quote: Quote | undefined;
   onOpenChart: (symbol: string) => void;
+  focus: OverviewFocus;
 }) {
+  useEffect(() => {
+    if (focus !== "technicals") {
+      return;
+    }
+    const t = setTimeout(
+      () =>
+        document
+          .getElementById("ov-technicals")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      450
+    );
+    return () => clearTimeout(t);
+  }, [focus]);
   const [range, setRange] = useState<RangeId>("1D");
   const [live, setLive] = useState(false);
   const broker = useBrokerSymbol(item);
@@ -555,7 +571,12 @@ function Body({
         )}
       >
         <KeyData day={day.data} digits={digits} />
-        <SymbolFundamentals digits={digits} symbol={item.symbol} />
+        <SymbolFundamentals
+          digits={digits}
+          focus={focus}
+          symbol={item.symbol}
+        />
+        <div className="scroll-mt-16" id="ov-technicals" />
         <Deferred minHeight={360}>
           <section>
             <h3 className="mb-2 font-semibold text-lg">Técnicos</h3>
@@ -595,11 +616,14 @@ export function SymbolOverview({
   quote,
   onClose,
   onOpenChart,
+  focus = null,
 }: {
   item: WatchItem | null;
   quote: Quote | undefined;
   onClose: () => void;
   onOpenChart: (symbol: string) => void;
+  /** Part to open directly (financials sheet, estimates, technicals). */
+  focus?: OverviewFocus;
 }) {
   return (
     <Sheet onOpenChange={(o) => (o ? null : onClose())} open={Boolean(item)}>
@@ -610,6 +634,7 @@ export function SymbolOverview({
         {item ? (
           <div className="mt5">
             <Body
+              focus={focus}
               item={item}
               key={item.symbol}
               onOpenChart={onOpenChart}

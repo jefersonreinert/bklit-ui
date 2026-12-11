@@ -9,6 +9,7 @@ import { NOT_A_COMPANY, useFundamentals } from "@/lib/markets/use-overview";
 import { cn } from "@/lib/utils";
 import { Deferred } from "./deferred";
 import { Card, COLOR, Metric, SOFT } from "./fundamentals-ui";
+import type { OverviewFocus } from "./overview-focus";
 import {
   AboutCard,
   DividendsCard,
@@ -222,13 +223,18 @@ function Margins({ f }: { f: Fundamentals }) {
 export function SymbolFundamentals({
   symbol,
   digits,
+  focus = null,
 }: {
   symbol: string;
   digits: number;
+  /** Open the financials sheet at once (menu "Financeiro" / "Previsão"). */
+  focus?: OverviewFocus;
 }) {
   const company = !NOT_A_COMPANY.test(symbol);
   const { data, loading } = useFundamentals(company ? symbol : null);
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState(
+    focus === "financials" || focus === "forecast"
+  );
   if (!company) {
     return null;
   }
@@ -245,7 +251,12 @@ export function SymbolFundamentals({
   return (
     <div className="flex flex-col gap-4">
       <KeyStatsCard f={data} onMore={() => setMore(true)} />
-      <FinancialsSheet f={data} onClose={() => setMore(false)} open={more} />
+      <FinancialsSheet
+        f={data}
+        onClose={() => setMore(false)}
+        open={more}
+        toEstimates={focus === "forecast"}
+      />
       <Deferred minHeight={420}>
         <EarningsCard f={data} />
       </Deferred>
