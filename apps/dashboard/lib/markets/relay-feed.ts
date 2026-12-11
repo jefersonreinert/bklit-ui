@@ -463,3 +463,44 @@ export function useRelayCandles(
     loadOlder,
   };
 }
+
+/** Closes of a day of M15 candles, kept up to date (Explore cards). */
+const SPARK_BARS = 96;
+const DAY_MS = 86_400_000;
+
+export function subscribeRelaySpark(
+  symbol: string,
+  fn: (closes: number[]) => void
+) {
+  let rows: OhlcCandle[] = [];
+  // Today's candles (broker day, same as the "hoje" change); just after
+  // midnight, the last few hours instead
+  const emit = () => {
+    const last = rows.at(-1);
+    if (!last) {
+      return fn([]);
+    }
+    const day = Math.floor(last.time / DAY_MS);
+    const today = rows.filter((r) => Math.floor(r.time / DAY_MS) === day);
+    const use = today.length >= 8 ? today : rows.slice(-32);
+    fn(use.map((r) => r.close));
+  };
+  return relay().subscribe(
+    symbol,
+    "M15",
+    (m: Msg) => {
+      if (m.e === "bars") {
+        rows = sortRows((m.bars as Row[]).map(rowCandle));
+        emit();
+      } else if (m.e === "k") {
+        // The card draws the live price itself: redraw on a new candle only
+        const before = rows.length;
+        rows = upsert(rows, [rowCandle(m.k as Row)]);
+        if (rows.length !== before) {
+          emit();
+        }
+      }
+    },
+    SPARK_BARS
+  );
+}

@@ -8,6 +8,12 @@ import { timeAgo, useNews } from "@/lib/browser/news";
 import { useNewsFeeds } from "@/lib/browser/store";
 import { Icon, type IconName } from "@/lib/icons";
 import { EXPLORE, type Spark, sparkChange } from "@/lib/markets/explore";
+import {
+  mergeSpark,
+  useExploreLive,
+  useMt5Spark,
+} from "@/lib/markets/explore-live";
+import type { Quote } from "@/lib/markets/trading";
 import { autoDigits, formatPx } from "@/lib/markets/trading";
 import { useSparks } from "@/lib/markets/use-overview";
 import { cn } from "@/lib/utils";
@@ -42,7 +48,7 @@ function SparkLine({ closes }: { closes: number[] }) {
     return <div className="h-16" />;
   }
   return (
-    <div className="pointer-events-none relative h-16 overflow-hidden [&_.relative.w-full]:aspect-auto! [&_.relative.w-full]:h-16!">
+    <div className="pointer-events-none relative h-16 w-full overflow-hidden [&_.relative.w-full]:aspect-auto! [&_.relative.w-full]:h-16!">
       <AreaChart
         className="w-full"
         data={data}
@@ -74,15 +80,23 @@ function MarketCard({
   symbol,
   label,
   name,
-  spark,
+  spark: yahoo,
+  broker,
+  quote,
   onPick,
 }: {
   symbol: string;
   label: string;
   name: string;
   spark: Spark | undefined;
+  /** MT5 symbol with live prices, if the broker has this market */
+  broker?: string;
+  quote?: Quote;
   onPick: (symbol: string) => void;
 }) {
+  const mt5Closes = useMt5Spark(broker);
+  const spark = mergeSpark(yahoo, quote, mt5Closes);
+  const live = !!quote;
   const change = spark ? sparkChange(spark) : null;
   const digits = spark?.price ? autoDigits(symbol, spark.price) : 2;
   return (
@@ -94,6 +108,16 @@ function MarketCard({
       <span className="flex items-center gap-2 px-3">
         <SymbolIcon className="size-7" label={label} symbol={symbol} />
         <span className="truncate font-semibold text-[15px]">{name}</span>
+      </span>
+      <span className="flex items-center gap-1 px-3 text-[11px] text-muted-foreground">
+        {live ? (
+          <>
+            <span className="size-1.5 rounded-full bg-emerald-500" />
+            MT5 · {broker}
+          </>
+        ) : (
+          "Yahoo · atrasado"
+        )}
       </span>
       <span className="px-3 text-[15px] tabular-nums">
         {spark?.price == null ? "—" : formatPx(spark.price, digits)}{" "}
@@ -188,6 +212,7 @@ export function ExploreView({
   const category = EXPLORE.find((c) => c.id === cat) ?? EXPLORE[0];
   const items = category?.items ?? [];
   const { sparks } = useSparks(items.map((i) => i.symbol));
+  const { broker, quotes } = useExploreLive(items);
   return (
     <div className="min-h-0 flex-1 overflow-y-auto pb-4">
       <div className="flex items-center justify-between px-4 pt-4">
@@ -236,10 +261,12 @@ export function ExploreView({
       <div className="no-scrollbar grid auto-cols-[46%] grid-flow-col grid-rows-2 gap-3 overflow-x-auto px-4 pt-4 md:auto-cols-[30%]">
         {items.map((i) => (
           <MarketCard
+            broker={broker[i.symbol]}
             key={i.symbol}
             label={i.label}
             name={i.name}
             onPick={onPick}
+            quote={quotes[i.symbol]}
             spark={sparks[i.symbol]}
             symbol={i.symbol}
           />
