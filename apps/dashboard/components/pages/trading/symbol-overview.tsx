@@ -1,6 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import {
+  LiveLine,
+  LiveLineChart,
+  LiveXAxis,
+  LiveYAxis,
+} from "@bklitui/ui/charts";
+import { useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -20,6 +26,7 @@ import {
   RANGES,
   type RangeId,
 } from "@/lib/markets/history";
+import { useBrokerSymbol, useLiveTicks } from "@/lib/markets/live-ticks";
 import { technicals } from "@/lib/markets/technicals";
 import {
   autoDigits,
@@ -241,6 +248,84 @@ function useOverview(
   return { hist, day, year, meta, price, digits, change, tech, baseline };
 }
 
+/** The range chart (1D … All) from Yahoo, or its loading / empty state. */
+function HistoryChart({
+  hist,
+  baseline,
+  digits,
+  range,
+  change,
+}: {
+  hist: ReturnType<typeof useHistory>;
+  baseline: number | null;
+  digits: number;
+  range: RangeId;
+  change: ReturnType<typeof periodChange>;
+}) {
+  if (hist.data && hist.data.points.length > 1) {
+    return (
+      <RangeChart
+        baseline={baseline}
+        digits={digits}
+        points={hist.data.points}
+        range={range}
+        up={(change?.pct ?? 0) >= 0}
+      />
+    );
+  }
+  return (
+    <div className="flex h-56 items-center justify-center text-muted-foreground text-sm">
+      {hist.loading ? (
+        <Spinner />
+      ) : (
+        (hist.error ?? "Sem dados para este período.")
+      )}
+    </div>
+  );
+}
+
+/** Dashboard chart colour of the theme (same as the KPI cards). */
+const LIVE_COLOR = "var(--kpi-1)";
+
+/**
+ * Live line of the MT5 ticks (bklit LiveLineChart): theme colour and the
+ * chart fill (gradient / solid / pattern) chosen in Settings.
+ */
+function LiveChart({ broker, digits }: { broker: string; digits: number }) {
+  const data = useLiveTicks(broker, true);
+  const format = useCallback((v: number) => formatPx(v, digits), [digits]);
+  const value = data.at(-1)?.value ?? 0;
+  if (data.length < 2) {
+    return (
+      <div className="flex h-56 flex-col items-center justify-center gap-2 text-muted-foreground text-sm">
+        <Spinner />
+        Esperando os ticks do MT5…
+      </div>
+    );
+  }
+  return (
+    <div className="relative">
+      <LiveLineChart
+        data={data}
+        exaggerate
+        margin={{ top: 24, right: 72, bottom: 28, left: 8 }}
+        numXTicks={3}
+        style={{ height: 224 }}
+        value={value}
+        window={60}
+      >
+        <LiveLine dataKey="value" formatValue={format} stroke={LIVE_COLOR} />
+        <LiveXAxis />
+        <LiveYAxis formatValue={format} position="right" />
+      </LiveLineChart>
+      <span className="absolute top-1 left-3 flex items-center gap-1.5 text-muted-foreground text-xs">
+        <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
+        MT5 · {broker} · ao vivo
+      </span>
+    </div>
+  );
+}
+
 function Body({
   item,
   quote,
@@ -251,6 +336,8 @@ function Body({
   onOpenChart: (symbol: string) => void;
 }) {
   const [range, setRange] = useState<RangeId>("1D");
+  const [live, setLive] = useState(false);
+  const broker = useBrokerSymbol(item);
   const [tab, setTab] = useState<Tab>("overview");
   const { hist, day, year, meta, price, digits, change, tech, baseline } =
     useOverview(item, quote, range);
@@ -268,22 +355,16 @@ function Body({
         symbol={item.symbol}
       />
       <div className="relative mt-2 px-2">
-        {hist.data && hist.data.points.length > 1 ? (
-          <RangeChart
-            baseline={baseline}
-            digits={digits}
-            points={hist.data.points}
-            range={range}
-            up={(change?.pct ?? 0) >= 0}
-          />
+        {live && broker ? (
+          <LiveChart broker={broker} digits={digits} />
         ) : (
-          <div className="flex h-56 items-center justify-center text-muted-foreground text-sm">
-            {hist.loading ? (
-              <Spinner />
-            ) : (
-              (hist.error ?? "Sem dados para este período.")
-            )}
-          </div>
+          <HistoryChart
+            baseline={baseline}
+            change={change}
+            digits={digits}
+            hist={hist}
+            range={range}
+          />
         )}
         <button
           aria-label="Abrir gráfico de velas"
@@ -295,14 +376,36 @@ function Body({
         </button>
       </div>
       <div className="no-scrollbar flex gap-1 overflow-x-auto px-3 py-2">
+        {broker ? (
+          <button
+            aria-pressed={live}
+            className={cn(
+              "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium text-sm",
+              live ? "bg-muted" : "text-muted-foreground"
+            )}
+            onClick={() => setLive(true)}
+            type="button"
+          >
+            <span
+              className={cn(
+                "size-1.5 rounded-full bg-emerald-500",
+                live && "animate-pulse"
+              )}
+            />
+            Ao vivo
+          </button>
+        ) : null}
         {RANGES.map((r) => (
           <button
             className={cn(
               "shrink-0 rounded-lg px-3 py-1.5 font-medium text-sm",
-              r === range ? "bg-muted" : "text-muted-foreground"
+              r === range && !live ? "bg-muted" : "text-muted-foreground"
             )}
             key={r}
-            onClick={() => setRange(r)}
+            onClick={() => {
+              setLive(false);
+              setRange(r);
+            }}
             type="button"
           >
             {RANGE_LABEL[r]}
