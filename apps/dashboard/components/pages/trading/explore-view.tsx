@@ -212,7 +212,9 @@ export function ExploreView({
   const category = EXPLORE.find((c) => c.id === cat) ?? EXPLORE[0];
   const items = category?.items ?? [];
   const { sparks } = useSparks(items.map((i) => i.symbol));
-  const { broker, quotes } = useExploreLive(items);
+  // Short lists ask the MT5 for their symbols; stocks use only the ones it
+  // already streams (each new symbol adds load to the collector)
+  const { broker, quotes } = useExploreLive(items, cat !== "stocks");
   return (
     <div className="min-h-0 flex-1 overflow-y-auto pb-4">
       <div className="flex items-center justify-between px-4 pt-4">

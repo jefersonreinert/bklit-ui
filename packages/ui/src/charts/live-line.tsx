@@ -9,6 +9,8 @@ import { AreaClosed, LinePath } from "@visx/shape";
 import { motion } from "motion/react";
 import { useCallback, useId, useMemo } from "react";
 import { chartCssVars, useChart } from "./chart-context";
+import { useChartFillStyle } from "./chart-fill-style";
+import { renderPatternPreset } from "./pattern-preset";
 
 export type Momentum = "up" | "down" | "flat";
 
@@ -58,6 +60,14 @@ export function detectMomentum(
   return "flat";
 }
 
+/** Opacity at the top of the area per fill mode (default: a faint wash). */
+const AREA_TOP = {
+  default: 0.1,
+  gradient: 0.35,
+  solid: 0.2,
+  pattern: 0.25,
+} as const;
+
 export interface LiveLineProps {
   /** Key in data to use for y values */
   dataKey: string;
@@ -82,6 +92,64 @@ export interface LiveLineProps {
    * Overrides `stroke` for the line and fill (dot always uses momentum colors).
    */
   momentumColors?: MomentumColors;
+  /**
+   * Follow the app-wide fill style (setChartFillStyle: gradient, solid or
+   * pattern) for the area under the line. Default: true
+   */
+  followFillStyle?: boolean;
+}
+
+/** Area under the line: gradient wash and/or the fill-style pattern. */
+function LiveArea({
+  data,
+  curve,
+  getX,
+  getY,
+  yScale,
+  maskId,
+  areaGradientId,
+  patternId,
+  pattern,
+  tint,
+}: {
+  data: Record<string, unknown>[];
+  curve: CurveFactory;
+  getX: (d: Record<string, unknown>) => number;
+  getY: (d: Record<string, unknown>) => number;
+  // biome-ignore lint/suspicious/noExplicitAny: visx scale
+  yScale: any;
+  maskId: string;
+  areaGradientId: string;
+  patternId: string;
+  pattern: boolean;
+  tint: boolean;
+}) {
+  return (
+    <g mask={`url(#${maskId})`}>
+      {pattern && !tint ? null : (
+        <AreaClosed
+          curve={curve}
+          data={data}
+          fill={`url(#${areaGradientId})`}
+          strokeWidth={0}
+          x={getX}
+          y={getY}
+          yScale={yScale}
+        />
+      )}
+      {pattern ? (
+        <AreaClosed
+          curve={curve}
+          data={data}
+          fill={`url(#${patternId})`}
+          strokeWidth={0}
+          x={getX}
+          y={getY}
+          yScale={yScale}
+        />
+      ) : null}
+    </g>
+  );
 }
 
 LiveLine.displayName = "LiveLine";
@@ -97,6 +165,7 @@ export function LiveLine({
   badge = true,
   formatValue = (v: number) => v.toFixed(2),
   momentumColors,
+  followFillStyle = true,
 }: LiveLineProps) {
   const {
     data,
@@ -116,6 +185,9 @@ export function LiveLine({
   const areaGradientId = `live-area-grad-${uid}`;
   const fadeId = `live-fade-${uid}`;
   const fadeMaskId = `live-fade-mask-${uid}`;
+  const patternId = `live-pattern-${uid}`;
+  const fillStyle = useChartFillStyle();
+  const mode = followFillStyle ? fillStyle.mode : "default";
 
   const getX = useCallback(
     (d: Record<string, unknown>) => xScale(xAccessor(d)) ?? 0,
@@ -167,9 +239,24 @@ export function LiveLine({
           <stop offset="100%" stopColor={resolvedStroke} stopOpacity={0.6} />
         </linearGradient>
         <linearGradient id={areaGradientId} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor={resolvedStroke} stopOpacity={0.1} />
-          <stop offset="100%" stopColor={resolvedStroke} stopOpacity={0} />
+          <stop
+            offset="0%"
+            stopColor={resolvedStroke}
+            stopOpacity={AREA_TOP[mode]}
+          />
+          <stop
+            offset="100%"
+            stopColor={resolvedStroke}
+            stopOpacity={mode === "solid" ? AREA_TOP.solid : 0}
+          />
         </linearGradient>
+        {mode === "pattern"
+          ? renderPatternPreset(fillStyle.pattern, patternId, {
+              color: resolvedStroke,
+              scale: fillStyle.scale,
+              opacity: fillStyle.opacity,
+            })
+          : null}
         <linearGradient id={fadeId} x1="0" x2="1" y1="0" y2="0">
           <stop offset="0%" stopColor="white" stopOpacity={0} />
           <stop offset="4%" stopColor="white" stopOpacity={1} />
@@ -197,20 +284,20 @@ export function LiveLine({
         </mask>
       </defs>
 
-      {/* Area fill */}
-      {fill && data.length > 1 && (
-        <g mask={`url(#${fadeMaskId})`}>
-          <AreaClosed
-            curve={curve}
-            data={data}
-            fill={`url(#${areaGradientId})`}
-            strokeWidth={0}
-            x={getX}
-            y={getY}
-            yScale={yScale}
-          />
-        </g>
-      )}
+      {fill && data.length > 1 ? (
+        <LiveArea
+          areaGradientId={areaGradientId}
+          curve={curve}
+          data={data}
+          getX={getX}
+          getY={getY}
+          maskId={fadeMaskId}
+          pattern={mode === "pattern"}
+          patternId={patternId}
+          tint={fillStyle.tint}
+          yScale={yScale}
+        />
+      ) : null}
 
       {/* Line */}
       {data.length > 1 && (

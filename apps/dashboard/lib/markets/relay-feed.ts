@@ -504,3 +504,30 @@ export function subscribeRelaySpark(
     SPARK_BARS
   );
 }
+
+/** Last ticks of a broker symbol, then each new one (live line chart). */
+export function subscribeRelayTicks(
+  symbol: string,
+  fn: (ticks: { time: number; bid: number }[], reset: boolean) => void
+) {
+  return relay().subscribe(
+    symbol,
+    "ticks",
+    (m: Msg) => {
+      if (m.e === "ticks") {
+        fn(
+          (m.ticks as Row[])
+            .map(rowTick)
+            .map((t) => ({ time: t.time, bid: t.bid })),
+          true
+        );
+      } else if (m.e === "t") {
+        const bid = Number(m.b) || 0;
+        if (bid > 0) {
+          fn([{ time: Number(m.m) || Date.now(), bid }], false);
+        }
+      }
+    },
+    500
+  );
+}

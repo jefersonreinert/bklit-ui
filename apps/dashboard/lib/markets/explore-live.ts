@@ -5,7 +5,7 @@ import { useBrokerCatalog } from "./broker-catalog";
 import type { ExploreItem, Spark } from "./explore";
 import { useLiveQuotes } from "./live-quotes";
 import { matchFeedSymbol } from "./mt5-candles";
-import { subscribeRelaySpark } from "./relay-feed";
+import { subscribeRelaySpark, useRelayList } from "./relay-feed";
 import type { Quote, WatchItem } from "./trading";
 
 /**
@@ -73,24 +73,37 @@ export interface ExploreLive {
   quotes: Record<string, Quote | undefined>;
 }
 
-/** Broker symbols and live quotes of these cards. */
-export function useExploreLive(items: ExploreItem[]): ExploreLive {
+/**
+ * Broker symbols and live quotes of these cards. With `askNew` false only
+ * symbols the MT5 already streams are used: each new symbol adds load to
+ * the collector terminal (dozens of stocks at once made its ticks lag), so
+ * long lists (stocks) never ask for new ones.
+ */
+export function useExploreLive(
+  items: ExploreItem[],
+  askNew: boolean
+): ExploreLive {
   const catalog = useBrokerCatalog();
+  const list = useRelayList();
+  const streamed = useMemo(
+    () => (list ? new Set(list.symbols.map((x) => x.s)) : null),
+    [list]
+  );
   const broker = useMemo(() => {
     const out: Record<string, string> = {};
-    if (!catalog) {
+    if (!(catalog && (askNew || streamed))) {
       return out;
     }
     const symbols = [...catalog.bySymbol.keys()];
     const set = new Set(symbols);
     for (const i of items) {
       const b = exploreBrokerSymbol(i, symbols, set);
-      if (b) {
+      if (b && (askNew || streamed?.has(b))) {
         out[i.symbol] = b;
       }
     }
     return out;
-  }, [catalog, items]);
+  }, [catalog, items, askNew, streamed]);
   const rows = useMemo<WatchItem[]>(
     () =>
       Object.values(broker).map((b) => ({
