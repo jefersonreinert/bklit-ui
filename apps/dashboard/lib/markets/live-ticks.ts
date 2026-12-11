@@ -45,15 +45,17 @@ export function useLiveTicks(
       return;
     }
     let points: LiveLinePoint[] = [];
-    let frame: number | null = null;
+    // New ticks reach the chart at most 4 times a second (it glides between
+    // them on its own): re-rendering on every tick made phones stutter
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const publish = () => {
-      if (frame !== null) {
+      if (timer !== null) {
         return;
       }
-      frame = requestAnimationFrame(() => {
-        frame = null;
+      timer = setTimeout(() => {
+        timer = null;
         setData(points);
-      });
+      }, 250);
     };
     const unsub = subscribeRelayTicks(symbol, (ticks, reset) => {
       const add = ticks.map((t) => ({ time: t.time / 1000, value: t.bid }));
@@ -64,8 +66,8 @@ export function useLiveTicks(
     });
     return () => {
       unsub();
-      if (frame !== null) {
-        cancelAnimationFrame(frame);
+      if (timer !== null) {
+        clearTimeout(timer);
       }
     };
   }, [symbol, enabled, keepSec]);

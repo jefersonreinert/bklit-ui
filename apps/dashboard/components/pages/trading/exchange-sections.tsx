@@ -113,7 +113,7 @@ function Exchange({
     [visible, list.name]
   );
   // MT5 live price + change when the broker has the stock
-  const quotes = useLiveQuotes(items, yahoo, { ask: false });
+  const quotes = useLiveQuotes(items, yahoo, { ask: false, throttleMs: 1000 });
   // Stable row objects: a row redraws only when its own price moves
   const rowItems = useRef(new Map<string, WatchItem>());
   return (
