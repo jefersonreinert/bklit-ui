@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { parseFundamentals } from "@/lib/markets/fundamentals";
+import { parseFundamentals, STATEMENT_TYPES } from "@/lib/markets/fundamentals";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,25 @@ const MODULES = [
   "earningsHistory",
   "earnings",
   "price",
+  "assetProfile",
+  "earningsTrend",
 ].join(",");
+
+/** Income statement, balance sheet and cash flow, yearly and quarterly. */
+const TIMESERIES = Object.keys(STATEMENT_TYPES)
+  .flatMap((t) => [`annual${t}`, `quarterly${t}`])
+  .join(",");
+
+/** Statements from Yahoo's fundamentals timeseries (no crumb needed). */
+async function statements(symbol: string): Promise<unknown> {
+  const now = Math.floor(Date.now() / 1000);
+  const from = now - 6 * 365 * 86_400;
+  const res = await fetch(
+    `https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}?type=${TIMESERIES}&period1=${from}&period2=${now}`,
+    { headers: { "User-Agent": UA, Accept: "application/json" } }
+  ).catch(() => null);
+  return res?.ok ? res.json().catch(() => null) : null;
+}
 
 const cache = new Map<string, { at: number; body: unknown }>();
 let session: { cookie: string; crumb: string; at: number } | null = null;
@@ -85,7 +103,7 @@ export async function GET(request: NextRequest) {
   if (hit && Date.now() - hit.at < TTL_MS) {
     return NextResponse.json(hit.body);
   }
-  const json = await summary(symbol);
+  const [json, ts] = await Promise.all([summary(symbol), statements(symbol)]);
   if (!json) {
     return hit
       ? NextResponse.json(hit.body)
@@ -94,7 +112,7 @@ export async function GET(request: NextRequest) {
           { status: 502 }
         );
   }
-  const body = { fundamentals: parseFundamentals(symbol, json) };
+  const body = { fundamentals: parseFundamentals(symbol, json, ts) };
   cache.set(symbol, { at: Date.now(), body });
   return NextResponse.json(body, {
     headers: { "Cache-Control": "private, max-age=600" },

@@ -52,6 +52,143 @@ export interface Fundamentals {
   nextRevenueEstimate: number | null;
   earnings: EarningsQuarter[];
   financials: FinancialQuarter[];
+  /** Key stats, dividends, company profile and analyst estimates */
+  stats: KeyStats;
+  dividends: Dividends | null;
+  profile: Profile | null;
+  estimates: Estimate[];
+  /** Financial statements per fiscal year / quarter (oldest first) */
+  statements: { annual: Period[]; quarterly: Period[] };
+}
+
+export interface KeyStats {
+  avgVolume: number | null;
+  floatShares: number | null;
+  sharesOutstanding: number | null;
+  revenueTtm: number | null;
+  netIncomeTtm: number | null;
+  priceToSales: number | null;
+  enterpriseValue: number | null;
+  evToEbitda: number | null;
+  bookValue: number | null;
+}
+
+export interface Dividends {
+  /** Annual dividend per share */
+  rate: number | null;
+  yield: number | null;
+  payoutRatio: number | null;
+  exDate: number | null;
+  payDate: number | null;
+}
+
+export interface Profile {
+  sector: string;
+  industry: string;
+  ceo: string;
+  website: string;
+  city: string;
+  country: string;
+  employees: number | null;
+  description: string;
+}
+
+export interface Range3 {
+  avg: number | null;
+  low: number | null;
+  high: number | null;
+  analysts: number | null;
+}
+
+export interface Estimate {
+  /** "0q" this quarter, "+1q", "0y" this fiscal year, "+1y" */
+  period: string;
+  endDate: string;
+  eps: Range3;
+  revenue: Range3;
+}
+
+export interface Period {
+  /** ISO date of the period end */
+  date: string;
+  revenue: number | null;
+  netIncome: number | null;
+  assets: number | null;
+  liabilities: number | null;
+  operatingCashFlow: number | null;
+  capex: number | null;
+  freeCashFlow: number | null;
+  eps: number | null;
+}
+
+/** Timeseries types fetched for the statements (prefixed annual/quarterly). */
+export const STATEMENT_TYPES: Record<string, keyof Omit<Period, "date">> = {
+  TotalRevenue: "revenue",
+  NetIncome: "netIncome",
+  TotalAssets: "assets",
+  TotalLiabilitiesNetMinorityInterest: "liabilities",
+  OperatingCashFlow: "operatingCashFlow",
+  CapitalExpenditure: "capex",
+  FreeCashFlow: "freeCashFlow",
+  DilutedEPS: "eps",
+};
+
+function emptyPeriod(date: string): Period {
+  return {
+    date,
+    revenue: null,
+    netIncome: null,
+    assets: null,
+    liabilities: null,
+    operatingCashFlow: null,
+    capex: null,
+    freeCashFlow: null,
+    eps: null,
+  };
+}
+
+function freqOf(type: string): "annual" | "quarterly" | null {
+  if (type.startsWith("annual")) {
+    return "annual";
+  }
+  return type.startsWith("quarterly") ? "quarterly" : null;
+}
+
+function addValues(
+  map: Map<string, Period>,
+  key: keyof Omit<Period, "date">,
+  values: Any[]
+) {
+  for (const v of values) {
+    const date = String(v?.asOfDate ?? "");
+    const value = num(v?.reportedValue);
+    if (!date || value == null) {
+      continue;
+    }
+    const p = map.get(date) ?? emptyPeriod(date);
+    p[key] = value;
+    map.set(date, p);
+  }
+}
+
+/** Yahoo fundamentals-timeseries JSON → annual and quarterly periods. */
+export function parseStatements(json: unknown): Fundamentals["statements"] {
+  const out = {
+    annual: new Map<string, Period>(),
+    quarterly: new Map<string, Period>(),
+  };
+  const results: Any[] = (json as Any)?.timeseries?.result ?? [];
+  for (const r of results) {
+    const type = String(r?.meta?.type?.[0] ?? "");
+    const freq = freqOf(type);
+    const key = freq ? STATEMENT_TYPES[type.slice(freq.length)] : undefined;
+    if (freq && key) {
+      addValues(out[freq], key, r[type] ?? []);
+    }
+  }
+  const sorted = (m: Map<string, Period>) =>
+    [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
+  return { annual: sorted(out.annual), quarterly: sorted(out.quarterly) };
 }
 
 type Raw = { raw?: number } | number | undefined | null;
@@ -68,6 +205,7 @@ const num = (v: Raw): number | null => {
 type Any = any;
 
 const QUARTER = /^(\d)Q(\d{4})$/;
+const CEO = /\bCEO\b|Chief Executive/i;
 
 function quarterLabel(q: string) {
   const m = QUARTER.exec(q);
@@ -168,10 +306,82 @@ function results(r: Any) {
   };
 }
 
+function keyStats(r: Any): KeyStats {
+  const sd = r.summaryDetail ?? {};
+  const ks = r.defaultKeyStatistics ?? {};
+  const fd = r.financialData ?? {};
+  return {
+    avgVolume:
+      num(sd.averageVolume) ??
+      num(r.price?.averageDailyVolume3Month) ??
+      num(sd.averageVolume10days),
+    floatShares: num(ks.floatShares),
+    sharesOutstanding: num(ks.sharesOutstanding),
+    revenueTtm: num(fd.totalRevenue),
+    netIncomeTtm: num(ks.netIncomeToCommon),
+    priceToSales: num(sd.priceToSalesTrailing12Months),
+    enterpriseValue: num(ks.enterpriseValue),
+    evToEbitda: num(ks.enterpriseToEbitda),
+    bookValue: num(ks.bookValue),
+  };
+}
+
+function dividendsOf(r: Any): Dividends | null {
+  const sd = r.summaryDetail ?? {};
+  const cal = r.calendarEvents ?? {};
+  const d: Dividends = {
+    rate: num(sd.dividendRate) ?? num(sd.trailingAnnualDividendRate),
+    yield: num(sd.dividendYield) ?? num(sd.trailingAnnualDividendYield),
+    payoutRatio: num(sd.payoutRatio),
+    exDate: num(sd.exDividendDate) ?? num(cal.exDividendDate),
+    payDate: num(cal.dividendDate),
+  };
+  return d.rate || d.yield ? d : null;
+}
+
+function profileOf(r: Any): Profile | null {
+  const p = r.assetProfile ?? r.summaryProfile;
+  if (!p) {
+    return null;
+  }
+  const officers: Any[] = p.companyOfficers ?? [];
+  const ceo = officers.find((o) => CEO.test(String(o?.title)))?.name ?? "";
+  return {
+    sector: String(p.sector ?? ""),
+    industry: String(p.industry ?? ""),
+    ceo: String(ceo),
+    website: String(p.website ?? ""),
+    city: String(p.city ?? ""),
+    country: String(p.country ?? ""),
+    employees: num(p.fullTimeEmployees),
+    description: String(p.longBusinessSummary ?? ""),
+  };
+}
+
+const range3 = (e: Any, analysts: string): Range3 => ({
+  avg: num(e?.avg),
+  low: num(e?.low),
+  high: num(e?.high),
+  analysts: num(e?.[analysts]),
+});
+
+function estimatesOf(r: Any): Estimate[] {
+  const trend: Any[] = r.earningsTrend?.trend ?? [];
+  return trend
+    .filter((t) => ["0q", "+1q", "0y", "+1y"].includes(String(t?.period)))
+    .map((t) => ({
+      period: String(t.period),
+      endDate: String(t.endDate ?? ""),
+      eps: range3(t.earningsEstimate, "numberOfAnalysts"),
+      revenue: range3(t.revenueEstimate, "numberOfAnalysts"),
+    }));
+}
+
 /** quoteSummary JSON → Fundamentals (null when Yahoo has none). */
 export function parseFundamentals(
   symbol: string,
-  json: unknown
+  json: unknown,
+  timeseries?: unknown
 ): Fundamentals | null {
   const r: Any = (json as Any)?.quoteSummary?.result?.[0];
   if (!r) {
@@ -186,6 +396,11 @@ export function parseFundamentals(
     ...quality(r),
     ...analysts(r),
     ...results(r),
+    stats: keyStats(r),
+    dividends: dividendsOf(r),
+    profile: profileOf(r),
+    estimates: estimatesOf(r),
+    statements: parseStatements(timeseries),
   };
   const hasAny =
     out.marketCap != null ||
