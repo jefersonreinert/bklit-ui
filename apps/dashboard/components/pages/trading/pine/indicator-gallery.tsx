@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/lib/icons";
 import {
@@ -18,8 +18,8 @@ import { PineInputsDialog } from "./pine-inputs";
 
 /**
  * "Indicadores" as a gallery: a tile with a small drawing of each indicator,
- * search and categories. Drawings use the theme's colours (--draw-line,
- * --chart-*, muted text), so they follow light, beige and dark.
+ * search and categories. Drawings use a soft palette per theme (--art-1..5
+ * in globals.css), so they follow light, beige and dark.
  */
 
 type Category = "trend" | "volatility" | "oscillator";
@@ -34,194 +34,358 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "mine", label: "Meus scripts" },
 ];
 
-// ─── Drawings (80×44, stroke in theme colours) ──────────────────────────────
+// ─── Drawings (80×44, theme palette --art-1..5) ─────────────────────────────
 
-const ACCENT = "var(--draw-line)";
-const SECOND = "var(--chart-3)";
-const PRICE = "var(--muted-foreground)";
-const PRICE_PATH =
-  "M2 30 L9 26 L14 29 L20 21 L26 24 L32 16 L38 20 L44 13 L50 17 L56 10 L62 14 L68 8 L74 11 L78 7";
+const BLUE = "var(--art-1)";
+const PINK = "var(--art-2)";
+const GOLD = "var(--art-3)";
+const MINT = "var(--art-4)";
+const VIOLET = "var(--art-5)";
+const INK = "var(--art-ink)";
+const MUTED = "var(--muted-foreground)";
 
-function Art({ children }: { children: ReactNode }) {
+/** Prefix for gradient ids, unique per drawing. */
+type Draw = (id: (name: string) => string) => ReactNode;
+
+function Art({ draw }: { draw: Draw }) {
+  const uid = useId().replace(/:/g, "");
+  const id = (name: string) => `${uid}-${name}`;
   return (
     <svg
       aria-hidden="true"
-      className="h-11 w-20"
+      className="h-12 w-[5.5rem] overflow-visible"
       fill="none"
       strokeLinecap="round"
       strokeLinejoin="round"
       viewBox="0 0 80 44"
     >
-      {children}
+      {draw(id)}
     </svg>
   );
 }
 
-const Price = ({ opacity = 0.55 }: { opacity?: number }) => (
-  <path d={PRICE_PATH} opacity={opacity} stroke={PRICE} strokeWidth={1.2} />
+/** Vertical fade (colour at the top → transparent). */
+const FadeV = ({
+  id,
+  color,
+  from = 0.45,
+}: {
+  id: string;
+  color: string;
+  from?: number;
+}) => (
+  <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+    <stop offset="0" stopColor={color} stopOpacity={from} />
+    <stop offset="1" stopColor={color} stopOpacity={0} />
+  </linearGradient>
 );
 
-const Guides = () => (
-  <g opacity={0.5} stroke={PRICE} strokeDasharray="2 3" strokeWidth={0.8}>
-    <path d="M2 12 H78" />
-    <path d="M2 32 H78" />
+/** Horizontal fade (transparent on the left → colour). */
+const FadeH = ({ id, color }: { id: string; color: string }) => (
+  <linearGradient id={id} x1="0" x2="1" y1="0" y2="0">
+    <stop offset="0" stopColor={color} stopOpacity={0.05} />
+    <stop offset="0.6" stopColor={color} stopOpacity={0.8} />
+    <stop offset="1" stopColor={color} stopOpacity={1} />
+  </linearGradient>
+);
+
+/** A dot with a soft halo, like a live point. */
+const Glow = ({ x, y, color }: { x: number; y: number; color: string }) => (
+  <g>
+    <circle cx={x} cy={y} fill={color} opacity={0.22} r={4.5} />
+    <circle cx={x} cy={y} fill={color} r={1.9} />
   </g>
 );
 
-const ART: Record<string, ReactNode> = {
-  sma: (
-    <Art>
-      <Price />
+const WIGGLE =
+  "M2 30 L7 27 L11 29 L16 24 L20 26 L25 21 L29 23 L34 18 L38 21 L43 16 L47 19 L52 14 L56 17 L61 12 L65 15 L70 10 L74 13 L78 9";
+
+const Wiggle = ({ opacity = 0.45 }: { opacity?: number }) => (
+  <path d={WIGGLE} opacity={opacity} stroke={MUTED} strokeWidth={0.9} />
+);
+
+/** Dotted horizontal guide. */
+const Guide = ({ y, opacity = 0.45 }: { y: number; opacity?: number }) => (
+  <path
+    d={`M2 ${y} H78`}
+    opacity={opacity}
+    stroke={MUTED}
+    strokeDasharray="1.5 2.5"
+    strokeWidth={0.7}
+  />
+);
+
+const ART: Record<string, Draw> = {
+  sma: (id) => (
+    <>
+      <defs>
+        <FadeV color={BLUE} id={id("a")} />
+        <FadeH color={BLUE} id={id("l")} />
+      </defs>
+      <Wiggle />
       <path
-        d="M2 29 C20 26 30 21 44 17 S66 10 78 9"
-        stroke={ACCENT}
-        strokeWidth={2}
+        d="M2 31 C18 29 26 24 38 21 S62 13 78 10 L78 44 L2 44 Z"
+        fill={`url(#${id("a")})`}
       />
-    </Art>
+      <path
+        d="M2 31 C18 29 26 24 38 21 S62 13 78 10"
+        stroke={`url(#${id("l")})`}
+        strokeWidth={1.8}
+      />
+      <Glow color={BLUE} x={78} y={10} />
+    </>
   ),
-  ema: (
-    <Art>
-      <Price />
+  ema: (id) => (
+    <>
+      <defs>
+        <FadeH color={PINK} id={id("l")} />
+      </defs>
+      {[
+        [4, 31],
+        [9, 27],
+        [13, 30],
+        [18, 24],
+        [22, 27],
+        [27, 21],
+        [31, 24],
+        [36, 18],
+        [40, 22],
+        [45, 15],
+        [49, 19],
+        [54, 13],
+        [58, 17],
+        [63, 11],
+        [67, 15],
+        [72, 9],
+      ].map(([x, y]) => (
+        <circle cx={x} cy={y} fill={MUTED} key={x} opacity={0.55} r={0.9} />
+      ))}
       <path
-        d="M2 30 C12 27 18 24 26 22 S40 15 50 15 S66 9 78 8"
-        stroke={ACCENT}
-        strokeWidth={2}
+        d="M2 30 C14 28 22 25 32 21 S56 13 76 9"
+        opacity={0.25}
+        stroke={PINK}
+        strokeWidth={5}
       />
-      <circle cx={78} cy={8} fill={ACCENT} r={2} />
-    </Art>
+      <path
+        d="M2 30 C14 28 22 25 32 21 S56 13 76 9"
+        stroke={`url(#${id("l")})`}
+        strokeWidth={1.8}
+      />
+      <Glow color={PINK} x={76} y={9} />
+    </>
   ),
-  cross: (
-    <Art>
+  cross: (id) => (
+    <>
+      <defs>
+        <FadeH color={BLUE} id={id("b")} />
+        <FadeH color={GOLD} id={id("g")} />
+        <FadeV color={GOLD} from={0.3} id={id("a")} />
+      </defs>
       <path
-        d="M2 32 C20 30 30 22 40 20 S62 12 78 6"
-        stroke={ACCENT}
-        strokeWidth={2}
+        d="M2 14 C20 16 30 22 40 23 S62 30 78 32"
+        stroke={`url(#${id("b")})`}
+        strokeWidth={1.6}
       />
       <path
-        d="M2 14 C22 16 32 20 40 20 S60 26 78 24"
-        stroke={SECOND}
-        strokeWidth={2}
+        d="M2 34 C20 32 30 26 40 23 S60 12 78 8 L78 44 L2 44 Z"
+        fill={`url(#${id("a")})`}
+      />
+      <path
+        d="M2 34 C20 32 30 26 40 23 S60 12 78 8"
+        stroke={`url(#${id("g")})`}
+        strokeWidth={1.8}
       />
       <circle
         cx={40}
-        cy={20}
-        fill="var(--background)"
-        r={3.2}
-        stroke={ACCENT}
-        strokeWidth={1.5}
+        cy={23}
+        r={5}
+        stroke={INK}
+        strokeDasharray="1.5 1.5"
+        strokeWidth={0.8}
       />
-    </Art>
+      <Glow color={GOLD} x={40} y={23} />
+      <path d="M40 36 L37.5 40 H42.5 Z" fill={MINT} />
+    </>
   ),
-  bollinger: (
-    <Art>
+  bollinger: (id) => (
+    <>
+      <defs>
+        <FadeV color={VIOLET} from={0.35} id={id("a")} />
+      </defs>
       <path
-        d="M2 20 C20 14 34 6 50 6 S70 4 78 3 L78 22 C70 24 60 28 50 28 S20 34 2 38 Z"
-        fill={ACCENT}
-        opacity={0.14}
+        d="M2 18 C16 14 26 8 40 9 S64 4 78 3 L78 25 C64 26 52 30 40 31 S16 34 2 36 Z"
+        fill={`url(#${id("a")})`}
       />
       <path
-        d="M2 20 C20 14 34 6 50 6 S70 4 78 3"
-        stroke={SECOND}
-        strokeWidth={1.2}
-      />
-      <path
-        d="M2 38 C20 34 34 28 50 28 S70 24 78 22"
-        stroke={SECOND}
-        strokeWidth={1.2}
-      />
-      <path
-        d="M2 29 C20 24 34 17 50 17 S70 13 78 12"
-        stroke={ACCENT}
-        strokeDasharray="3 2"
-        strokeWidth={1.4}
-      />
-      <Price opacity={0.45} />
-    </Art>
-  ),
-  donchian: (
-    <Art>
-      <path d="M2 18 H20 V12 H44 V6 H78" stroke={ACCENT} strokeWidth={1.6} />
-      <path d="M2 36 H26 V30 H50 V24 H78" stroke={SECOND} strokeWidth={1.6} />
-      <Price />
-    </Art>
-  ),
-  rsi: (
-    <Art>
-      <Guides />
-      <path
-        d="M2 26 C8 18 12 10 18 12 S26 32 32 30 S40 16 46 14 S54 34 60 33 S70 10 78 9"
-        stroke={ACCENT}
-        strokeWidth={1.8}
-      />
-      <circle cx={18} cy={12} fill={ACCENT} r={1.8} />
-      <circle cx={60} cy={33} fill={ACCENT} r={1.8} />
-    </Art>
-  ),
-  macd: (
-    <Art>
-      <path d="M2 24 H78" opacity={0.4} stroke={PRICE} strokeWidth={0.8} />
-      {[3, 5, 8, 6, 3, -2, -5, -7, -4, -1, 3, 7, 10, 8].map((h, i) => (
-        <rect
-          fill={h > 0 ? ACCENT : SECOND}
-          height={Math.abs(h)}
-          // biome-ignore lint/suspicious/noArrayIndexKey: fixed drawing
-          key={i}
-          opacity={0.7}
-          rx={0.6}
-          width={3.4}
-          x={4 + i * 5.3}
-          y={h > 0 ? 24 - h : 24}
-        />
-      ))}
-      <path
-        d="M2 20 C14 12 22 14 30 24 S48 34 56 22 S70 10 78 12"
-        stroke={ACCENT}
-        strokeWidth={1.6}
-      />
-      <path
-        d="M2 22 C14 16 24 16 32 22 S48 30 58 24 S70 14 78 14"
-        stroke={SECOND}
-        strokeWidth={1.2}
-      />
-    </Art>
-  ),
-  stoch: (
-    <Art>
-      <Guides />
-      <path
-        d="M2 30 L10 14 L18 10 L26 26 L34 34 L42 18 L50 9 L58 24 L66 33 L74 16 L78 12"
-        stroke={ACCENT}
-        strokeWidth={1.6}
-      />
-      <path
-        d="M2 28 C10 20 16 12 22 14 S30 30 36 31 S46 14 52 13 S62 30 68 29 S76 18 78 16"
-        stroke={SECOND}
-        strokeDasharray="3 2"
+        d="M2 18 C16 14 26 8 40 9 S64 4 78 3"
+        stroke={VIOLET}
         strokeWidth={1.3}
       />
-    </Art>
-  ),
-  atr: (
-    <Art>
       <path
-        d="M2 36 C12 34 16 28 24 30 S36 22 44 24 S58 12 66 16 S74 8 78 8 L78 42 L2 42 Z"
-        fill={ACCENT}
-        opacity={0.14}
+        d="M2 36 C16 34 26 31 40 31 S64 26 78 25"
+        stroke={VIOLET}
+        strokeWidth={1.3}
       />
       <path
-        d="M2 36 C12 34 16 28 24 30 S36 22 44 24 S58 12 66 16 S74 8 78 8"
-        stroke={ACCENT}
-        strokeWidth={1.8}
+        d="M2 27 C16 24 26 20 40 20 S64 15 78 14"
+        opacity={0.7}
+        stroke={INK}
+        strokeDasharray="2 2"
+        strokeWidth={0.8}
       />
-    </Art>
+      <Wiggle opacity={0.55} />
+      <Glow color={PINK} x={20} y={11} />
+      <Glow color={MINT} x={52} y={29} />
+    </>
   ),
-  script: (
-    <Art>
-      <Price opacity={0.35} />
-      <path d="M30 14 L22 22 L30 30" stroke={ACCENT} strokeWidth={2} />
-      <path d="M50 14 L58 22 L50 30" stroke={ACCENT} strokeWidth={2} />
-      <path d="M43 11 L37 33" stroke={SECOND} strokeWidth={1.6} />
-    </Art>
+  donchian: (id) => (
+    <>
+      <defs>
+        <linearGradient id={id("a")} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor={MINT} stopOpacity={0.3} />
+          <stop offset="1" stopColor={PINK} stopOpacity={0.3} />
+        </linearGradient>
+      </defs>
+      <path
+        d="M2 16 H20 V11 H44 V6 H78 V22 H52 V28 H28 V34 H2 Z"
+        fill={`url(#${id("a")})`}
+      />
+      <path d="M2 16 H20 V11 H44 V6 H78" stroke={MINT} strokeWidth={1.5} />
+      <path d="M2 34 H28 V28 H52 V22 H78" stroke={PINK} strokeWidth={1.5} />
+      <Wiggle opacity={0.6} />
+      <Glow color={MINT} x={44} y={6} />
+    </>
+  ),
+  rsi: (id) => (
+    <>
+      <defs>
+        <FadeV color={PINK} from={0.3} id={id("t")} />
+        <linearGradient id={id("b")} x1="0" x2="0" y1="1" y2="0">
+          <stop offset="0" stopColor={MINT} stopOpacity={0.3} />
+          <stop offset="1" stopColor={MINT} stopOpacity={0} />
+        </linearGradient>
+      </defs>
+      <rect fill={`url(#${id("t")})`} height={10} width={76} x={2} y={2} />
+      <rect fill={`url(#${id("b")})`} height={10} width={76} x={2} y={32} />
+      <Guide y={12} />
+      <Guide y={32} />
+      <path
+        d="M2 24 C8 14 12 6 18 9 S26 30 32 34 S42 22 48 16 S58 6 62 10 S70 30 78 26"
+        stroke={GOLD}
+        strokeWidth={1.7}
+      />
+      <Glow color={PINK} x={18} y={9} />
+      <Glow color={MINT} x={32} y={34} />
+      <Glow color={PINK} x={62} y={10} />
+    </>
+  ),
+  macd: (id) => (
+    <>
+      <defs>
+        <FadeV color={MINT} from={1} id={id("u")} />
+        <linearGradient id={id("d")} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor={PINK} stopOpacity={0.1} />
+          <stop offset="1" stopColor={PINK} stopOpacity={0.9} />
+        </linearGradient>
+      </defs>
+      <Guide opacity={0.6} y={26} />
+      {[-3, -5, -7, -6, -3, -1, 2, 4, 7, 10, 13, 15, 12, 9].map((h, i) => {
+        const x = 4 + i * 5.3;
+        return (
+          <rect
+            fill={h > 0 ? `url(#${id("u")})` : `url(#${id("d")})`}
+            height={Math.abs(h)}
+            key={x}
+            opacity={0.35 + (i / 14) * 0.65}
+            rx={0.8}
+            width={3.4}
+            x={x}
+            y={h > 0 ? 26 - h : 26}
+          />
+        );
+      })}
+      <path
+        d="M2 30 C14 34 22 32 32 26 S52 10 78 12"
+        stroke={BLUE}
+        strokeWidth={1.4}
+      />
+      <path
+        d="M2 26 C16 30 26 31 38 26 S58 16 78 16"
+        stroke={GOLD}
+        strokeDasharray="2.5 1.8"
+        strokeWidth={1.1}
+      />
+    </>
+  ),
+  stoch: () => (
+    <>
+      <Guide y={10} />
+      <Guide y={34} />
+      <path
+        d="M2 30 C8 12 14 8 20 12 S28 34 36 34 S46 10 54 9 S66 30 78 22"
+        stroke={VIOLET}
+        strokeWidth={1.7}
+      />
+      <path
+        d="M2 34 C10 20 16 12 24 15 S32 32 40 31 S50 14 58 12 S70 26 78 27"
+        opacity={0.85}
+        stroke={GOLD}
+        strokeDasharray="1 2"
+        strokeWidth={1.6}
+      />
+      <Glow color={VIOLET} x={20} y={12} />
+      <Glow color={GOLD} x={40} y={31} />
+      <Glow color={VIOLET} x={54} y={9} />
+    </>
+  ),
+  atr: (id) => (
+    <>
+      <defs>
+        <FadeV color={GOLD} from={1} id={id("g")} />
+      </defs>
+      <Guide y={38} />
+      {[3, 4, 3, 5, 4, 6, 5, 8, 11, 15, 20, 26, 22, 17].map((h, i) => {
+        const x = 4 + i * 5.3;
+        const hot = i > 7;
+        return (
+          <rect
+            fill={hot ? `url(#${id("g")})` : MUTED}
+            height={h}
+            key={x}
+            opacity={hot ? 1 : 0.45}
+            rx={0.8}
+            width={3.4}
+            x={x}
+            y={38 - h}
+          />
+        );
+      })}
+      <Glow color={GOLD} x={64.5} y={9} />
+    </>
+  ),
+  script: (id) => (
+    <>
+      <defs>
+        <FadeH color={BLUE} id={id("b")} />
+      </defs>
+      {[0, 1, 2, 3, 4, 5, 6].map((r) =>
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((c) => (
+          <rect
+            fill={MUTED}
+            height={1.6}
+            key={`${r}-${c}`}
+            opacity={((r * 7 + c * 3) % 5) * 0.06 + 0.06}
+            width={1.6}
+            x={8 + c * 5.6}
+            y={6 + r * 5}
+          />
+        ))
+      )}
+      <path d="M30 13 L21 22 L30 31" stroke={VIOLET} strokeWidth={2} />
+      <path d="M50 13 L59 22 L50 31" stroke={PINK} strokeWidth={2} />
+      <path d="M44 10 L36 34" stroke={`url(#${id("b")})`} strokeWidth={1.8} />
+      <Glow color={GOLD} x={64} y={10} />
+    </>
   ),
 };
 
@@ -281,7 +445,7 @@ function Tile({
         title={title}
         type="button"
       >
-        {ART[art] ?? ART.script}
+        <Art draw={ART[art] ?? (ART.script as Draw)} />
         <span className="line-clamp-2 text-[14px] leading-tight">{label}</span>
       </button>
       {on ? (
