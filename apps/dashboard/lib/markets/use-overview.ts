@@ -285,7 +285,7 @@ export function useSparks(symbols: string[]) {
 export const NOT_A_COMPANY = /^\^|=|-USD$/;
 
 const summaryUrl = (symbol: string) =>
-  `${API}/markets/summary/?symbol=${encodeURIComponent(symbol)}`;
+  `${API}/markets/summary/?symbol=${encodeURIComponent(symbol)}&v=2`;
 
 /** Company fundamentals (stocks only; null for indices, forex…). */
 export function useFundamentals(symbol: string | null) {
