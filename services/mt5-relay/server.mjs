@@ -11,13 +11,7 @@
 //   B|sym|TF|time|o|h|l|c|tickvol|realvol|spread  candle (upsert)
 // Browser messages: see README.md.
 
-import {
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer as createHttp } from "node:http";
 import { createServer as createTcp } from "node:net";
 import { WebSocketServer } from "ws";
@@ -185,6 +179,8 @@ function handleClient(ws, raw) {
     const e = symbols.get(msg.s);
     // A chart opened this series: ask the EA for its history if we lack it
     if (TF_SEC[msg.tf] && (e?.bars[msg.tf]?.length ?? 0) < 300) askHistory(msg.s, msg.tf);
+    // The candle EA confirms each minute only the series charts show
+    else if (TF_SEC[msg.tf]) eaSock?.write(`A|${msg.s}|${msg.tf}\n`);
     if (msg.tf === "ticks") {
       sub.ticks.add(msg.s);
       send(ws, { e: "ticks", s: msg.s, ticks: e ? e.ticks.slice(-(msg.limit ?? KEEP_TICKS)) : [] });
@@ -223,7 +219,7 @@ let pending = new Map();
 
 function loadCatalogs() {
   for (const f of readdirSync(CATALOG_DIR)) {
-    if (!f.endsWith(".json")) continue;
+    if (!f.endsWith(".json") || f.startsWith("watched") || f.startsWith("unwatch")) continue;
     try {
       const c = JSON.parse(readFileSync(new URL(f, CATALOG_DIR), "utf8"));
       catalogs.set(c.server, { ...c, symbols: new Map(c.symbols.map((x) => [x.s, x])) });
@@ -257,28 +253,29 @@ function askHistory(sym, tf) {
   eaSock.write(`H|${sym}|${tf}\n`);
 }
 
+/*
+ * "unwatch.json": symbols kept OUT of Market Watch (too many symbols made
+ * the collector terminal fall minutes behind). Sent as "U|SYM" every time
+ * the candle EA connects (the terminal may not save its Market Watch on a
+ * forced stop); a symbol the app asks for again leaves the list.
+ */
 const UNWATCH_FILE = new URL("unwatch.json", CATALOG_DIR);
-let unwatchTimer = null;
+let unwatched = new Set();
+try {
+  unwatched = new Set(JSON.parse(readFileSync(UNWATCH_FILE, "utf8")));
+} catch {
+  unwatched = new Set();
+}
 function dropUnwatched(sock) {
-  let drop = [];
-  try {
-    drop = JSON.parse(readFileSync(UNWATCH_FILE, "utf8"));
-  } catch {
-    return;
-  }
-  const set = new Set(drop);
-  watched = watched.filter((s) => !set.has(s));
+  if (unwatched.size === 0) return;
+  watched = watched.filter((s) => !unwatched.has(s));
   writeFileSync(WATCHED_FILE, JSON.stringify(watched));
-  // Every candle-side EA connects here (the scan EA too): all get it; the
-  // file is retired a minute later, once the EAs have connected
-  for (const sym of drop) sock.write(`U|${sym}\n`);
-  console.log(`unwatch: ${drop.length} symbols sent`);
-  unwatchTimer ??= setTimeout(() => {
-    renameSync(UNWATCH_FILE, new URL("unwatch.done.json", CATALOG_DIR));
-  }, 60_000);
+  for (const sym of unwatched) sock.write(`U|${sym}\n`);
+  console.log(`unwatch: ${unwatched.size} symbols out of Market Watch`);
 }
 
 function watch(sym) {
+  if (unwatched.delete(sym)) writeFileSync(UNWATCH_FILE, JSON.stringify([...unwatched]));
   if (symbols.has(sym) || !inCatalog(sym)) return;
   if (!watched.includes(sym)) {
     watched.push(sym);
@@ -349,14 +346,18 @@ createTcp((sock) => {
   console.log(`EA conectado (${sock.remoteAddress})`);
   // Requests go to the candle EA, not to the ticks-only one ("R|ticks")
   sock.isTicks = false;
-  setTimeout(() => {
-    if (sock.isTicks || sock.destroyed) return;
+  // Only the candle EA takes requests: the scan EA connects right after
+  // it, sends the catalog and leaves (it used to take over eaSock, so every
+  // W|/H| went to a dead socket). Set up once its first line shows it.
+  const setupCandles = () => {
+    if (sock.destroyed) return;
     eaSock = sock;
+    console.log("EA de velas pronto para pedidos");
     // The EA forgets on restart what the app asked for: ask again
     for (const sym of watched) sock.write(`W|${sym}\n`);
     // One-shot "unwatch.json": take these out of Market Watch (and the list)
     dropUnwatched(sock);
-  }, 1500);
+  };
   sock.on("data", (chunk) => {
     eaSeenAt = Date.now();
     buf += chunk.toString("utf8");
@@ -364,6 +365,16 @@ createTcp((sock) => {
     while (nl >= 0) {
       const line = buf.slice(0, nl).trim();
       buf = buf.slice(nl + 1);
+      // First line tells the EA: "R|ticks" (TickFeed), "S|"/"SE|" (scan),
+      // anything else (O|, I|…) the candle EA
+      if (line && !sock.kind) {
+        if (line === "R|ticks") sock.kind = "ticks";
+        else if (line.startsWith("S|") || line.startsWith("SE|")) sock.kind = "scan";
+        else {
+          sock.kind = "candles";
+          setTimeout(setupCandles, 500);
+        }
+      }
       if (line === "R|ticks") sock.isTicks = true;
       else if (line) handleLine(line);
       nl = buf.indexOf("\n");

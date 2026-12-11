@@ -14,7 +14,7 @@
 //|     Mercado; *,US500,XAUUSD = ela + extras.                       |
 //+------------------------------------------------------------------+
 #property copyright "Casa Brasa"
-#property version   "1.31"
+#property version   "1.32"
 #property strict
 #property description "Ticks de todos os ativos em tempo real para o relay local (WebSocket)."
 #property description "Só lê preços: nunca envia ordens."
@@ -59,6 +59,12 @@ int      g_reqSym[];
 int      g_reqTf[];
 int      g_reqTry[];
 ulong    g_reqAt[];     // pedidos do relay ainda sem fim de linha
+// Series a chart in the app opened (sym × tf), newest last: only these get
+// their closed/new candle each minute (all 21 tfs × every symbol made the
+// terminal build thousands of series and its ticks fell minutes behind)
+#define MAX_ACTIVE 150
+int      g_actSym[];
+int      g_actTf[];
 int      g_sock = INVALID_HANDLE;
 ulong    g_nextConnect = 0;
 ulong    g_lastBeat = 0;
@@ -308,6 +314,8 @@ void ReadCommands()
          Request(line);
       else if(StringSubstr(line, 0, 2) == "U|")
          RemoveLive(StringSubstr(line, 2));
+      else if(StringSubstr(line, 0, 2) == "A|")
+         Watching(line);
       nl = StringFind(g_in, "\n");
      }
    if(asked > 1)
@@ -320,6 +328,63 @@ int SymIndex(const string s)
       if(g_syms[i] == s)
          return i;
    return -1;
+  }
+
+/** Remember a series the app watches (moves to the end; oldest dropped). */
+void Activate(const int sym, const int tf)
+  {
+   int n = ArraySize(g_actSym);
+   for(int q = 0; q < n; q++)
+      if(g_actSym[q] == sym && g_actTf[q] == tf)
+        {
+         for(int k = q; k < n - 1; k++)
+           {
+            g_actSym[k] = g_actSym[k + 1];
+            g_actTf[k] = g_actTf[k + 1];
+           }
+         g_actSym[n - 1] = sym;
+         g_actTf[n - 1] = tf;
+         return;
+        }
+   if(n >= MAX_ACTIVE)
+     {
+      for(int k = 0; k < n - 1; k++)
+        {
+         g_actSym[k] = g_actSym[k + 1];
+         g_actTf[k] = g_actTf[k + 1];
+        }
+      n--;
+     }
+   ArrayResize(g_actSym, n + 1);
+   ArrayResize(g_actTf, n + 1);
+   g_actSym[n] = sym;
+   g_actTf[n] = tf;
+  }
+
+/** New minute: closed + new candle of the daily and of the watched series. */
+void MinuteLines(const int sym)
+  {
+   BarLines(sym, D1_INDEX, 2);
+   for(int q = 0; q < ArraySize(g_actSym); q++)
+      if(g_actSym[q] == sym && g_actTf[q] != D1_INDEX)
+         BarLines(sym, g_actTf[q], 2);
+  }
+
+/** "A|SYMBOL|TF": a chart shows this series (no history needed). */
+void Watching(const string line)
+  {
+   string f[];
+   if(StringSplit(line, '|', f) < 3)
+      return;
+   int i = SymIndex(f[1]);
+   if(i < 0)
+      return;
+   for(int t = 0; t < TF_COUNT; t++)
+      if(TF_NAMES[t] == f[2])
+        {
+         Activate(i, t);
+         return;
+        }
   }
 
 /** "H|SYMBOL|TF": a chart in the app opened this series. */
@@ -342,6 +407,7 @@ void Request(const string line)
          tf = t;
    if(tf < 0)
       return;
+   Activate(i, tf);
    for(int q = 0; q < ArraySize(g_reqSym); q++)
       if(g_reqSym[q] == i && g_reqTf[q] == tf)
          return;
@@ -503,13 +569,12 @@ void Poll()
          g_out += "T|" + g_syms[i] + "|" + IntegerToString(t.time_msc) + "|" + DoubleToString(t.bid, d) + "|" +
                DoubleToString(t.ask, d) + "|" + DoubleToString(t.last, d) + "|" +
                DoubleToString(vol, 2) + "|" + IntegerToString(t.flags) + "\n";
-      // Nova M1: confirma a vela que fechou e a nova, em todos os tempos gráficos
+      // Nova M1: confirma a vela que fechou e a nova (D1 + séries abertas no app)
       datetime m1 = (datetime)(t.time_msc / 1000 / 60 * 60);
       if(g_snapDone && m1 != g_m1[i])
         {
          if(g_m1[i] != 0)
-            for(int tf = 0; tf < TF_COUNT; tf++)
-               BarLines(i, tf, 2);
+            MinuteLines(i);
          g_m1[i] = m1;
         }
      }
@@ -538,7 +603,7 @@ int OnInit()
   {
    BuildSymbols();
    EventSetMillisecondTimer(MathMax(1, InpTimerMs));
-   Log(StringFormat("v1.30 | %d ativos | a cada %d ms | relay %s:%d", ArraySize(g_syms), InpTimerMs, InpHost, InpPort));
+   Log(StringFormat("v1.32 | %d ativos | a cada %d ms | relay %s:%d", ArraySize(g_syms), InpTimerMs, InpHost, InpPort));
    Poll();
    return INIT_SUCCEEDED;
   }
