@@ -18,6 +18,8 @@ export interface ChartSettings {
   background: string;
   precision: number;
   timezone: string;
+  /** OHLC line at the top of the chart (phones). Missing = shown. */
+  showOhlc?: boolean;
 }
 
 export const DEFAULT_SETTINGS: ChartSettings = {
