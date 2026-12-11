@@ -72,6 +72,13 @@ function lastYear(f: Fundamentals, key: keyof Omit<Period, "date">) {
   ] as number | null | undefined;
 }
 
+/** Net income ÷ current shares, when the report has no EPS. */
+function derivedEps(p: Period, shares: number | null) {
+  return p.netIncome != null && shares
+    ? Math.round((p.netIncome / shares) * 100) / 100
+    : null;
+}
+
 function useFreq() {
   return useState<Freq>("annual");
 }
@@ -323,13 +330,19 @@ function estimateLabel(e: Estimate | undefined, freq: Freq) {
 
 export function EarningsCard({ f }: { f: Fundamentals }) {
   const [freq, setFreq] = useFreq();
+  // Yahoo has no yearly EPS for many companies: approximate it
+  const shares = f.stats.sharesOutstanding;
+  const derived = f.statements.annual
+    .slice(-4)
+    .some((p) => p.eps == null && derivedEps(p, shares) != null);
   const est = (p: string) => f.estimates.find((e) => e.period === p);
   const dots: Dot[] =
     freq === "annual"
       ? [
-          ...f.statements.annual
-            .slice(-4)
-            .map((p) => ({ label: periodLabel(p.date, freq), value: p.eps })),
+          ...f.statements.annual.slice(-4).map((p) => ({
+            label: periodLabel(p.date, freq),
+            value: p.eps ?? derivedEps(p, shares),
+          })),
           ...["0y", "+1y"]
             .map((p) => est(p))
             .filter((e): e is Estimate => e?.eps.avg != null)
@@ -359,6 +372,11 @@ export function EarningsCard({ f }: { f: Fundamentals }) {
     <Card title="Lucros">
       <FreqToggle onChange={setFreq} value={freq} />
       <DotPlot dots={dots} />
+      {freq === "annual" && derived ? (
+        <p className="mt-1 text-center text-muted-foreground text-xs">
+          Anos fechados: lucro líquido ÷ ações em circulação (aproximado).
+        </p>
+      ) : null}
       <div className="mt-1 flex justify-center gap-4 text-muted-foreground text-xs">
         <span className="flex items-center gap-1.5">
           <span

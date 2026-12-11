@@ -117,20 +117,6 @@ export async function GET(request: NextRequest) {
   if (!SYMBOL.test(symbol)) {
     return NextResponse.json({ error: "invalid" }, { status: 400 });
   }
-  // Temporary: shape of the timeseries answer, to check missing lines
-  if (request.nextUrl.searchParams.get("debug") === "ts") {
-    // biome-ignore lint/suspicious/noExplicitAny: Yahoo JSON
-    const ts = (await statements(symbol)) as any;
-    const rows = (ts?.timeseries?.result ?? []).map(
-      // biome-ignore lint/suspicious/noExplicitAny: Yahoo JSON
-      (r: any) => ({
-        type: r?.meta?.type,
-        keys: Object.keys(r ?? {}),
-        first: r?.[r?.meta?.type?.[0]]?.[0] ?? null,
-      })
-    );
-    return NextResponse.json({ error: ts?.timeseries?.error ?? null, rows });
-  }
   const hit = cache.get(symbol);
   if (hit && Date.now() - hit.at < TTL_MS) {
     return NextResponse.json(hit.body);
