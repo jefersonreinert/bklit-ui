@@ -5,10 +5,12 @@ import {
   BarChart,
   BarXAxis,
   ChartTooltip,
+  DitherPattern,
   Gauge,
   Grid,
+  PatternPreset,
 } from "@bklitui/ui/charts";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useId, useMemo } from "react";
 import { appLocale } from "@/lib/i18n/locale";
 import type { HistoryPoint } from "@/lib/markets/history";
 import { type PriceStats, priceStats } from "@/lib/markets/price-stats";
@@ -188,6 +190,7 @@ function Months({ s }: { s: PriceStats }) {
 }
 
 function Volatility({ s, digits }: { s: PriceStats; digits: number }) {
+  const ditherId = `vol-dither-${useId().replace(/:/g, "")}`;
   // 0–60 % a year fills the gauge (crypto goes past it)
   const fill = Math.min(100, (s.volatility / 60) * 100);
   let level = "Baixa";
@@ -205,18 +208,25 @@ function Volatility({ s, digits }: { s: PriceStats; digits: number }) {
       aside={`volatilidade ${level.toLowerCase()}`}
       title="Volatilidade e risco"
     >
-      <div className="mx-auto max-w-[240px]">
+      <div className="mx-auto max-w-[260px]">
+        {/* Dither: a flat dither tone as the sector, progress ring outside */}
         <Gauge
-          activeFill={COLOR}
+          arcStyle="none"
           centerValue={s.volatility}
           defaultLabel="ao ano"
           formatOptions={{ maximumFractionDigits: 1 }}
-          inactiveFill={COLOR}
-          inactiveFillOpacity={0.15}
-          spacing={25}
+          progressRing={{ color: COLOR, trackColor: COLOR, trackOpacity: 0.15 }}
+          sector={{
+            gradient: "none",
+            color: `url(#${ditherId})`,
+            innerRadius: 0.5,
+            opacity: 1,
+          }}
           suffix="%"
           value={fill}
-        />
+        >
+          <DitherPattern color={COLOR} from={0.5} id={ditherId} kind="flat" />
+        </Gauge>
       </div>
       <div className="mt-3 grid grid-cols-3 gap-2">
         <Tile label="ATR (14d)" value={formatPx(s.atr, digits)} />
@@ -250,15 +260,25 @@ function Range52({ s, digits }: { s: PriceStats; digits: number }) {
       aside={`${Math.round(s.rangePos)}% da faixa`}
       title="Faixa de 52 semanas"
     >
-      <Gauge
-        activeFill={COLOR}
-        inactiveFill={COLOR}
-        inactiveFillOpacity={0.15}
-        linearHeight={22}
-        orientation="linear"
-        totalNotches={48}
-        value={Math.max(0, Math.min(100, s.rangePos))}
-      />
+      <div className="pb-14">
+        <Gauge
+          activeFill={COLOR}
+          centerValue={s.rangePos}
+          defaultLabel="posição entre a mínima e a máxima"
+          formatOptions={{ maximumFractionDigits: 0 }}
+          inactiveFill={COLOR}
+          inactiveFillOpacity={0.15}
+          labelAlign="center"
+          labelPlacement="bottom"
+          linearHeight={22}
+          notchCornerRadius={3}
+          orientation="linear"
+          spacing={0}
+          suffix="%"
+          totalNotches={52}
+          value={Math.max(0, Math.min(100, s.rangePos))}
+        />
+      </div>
       <div className="mt-2 flex justify-between text-sm">
         <div>
           <p className="text-muted-foreground text-xs">Mínima</p>
@@ -290,6 +310,7 @@ function Range52({ s, digits }: { s: PriceStats; digits: number }) {
 }
 
 function UpDown({ s }: { s: PriceStats }) {
+  const patternId = `updown-pattern-${useId().replace(/:/g, "")}`;
   const total = s.upDays + s.downDays || 1;
   const upPct = (s.upDays / total) * 100;
   const day = (t: number) =>
@@ -299,18 +320,25 @@ function UpDown({ s }: { s: PriceStats }) {
     });
   return (
     <Card aside="último ano" title="Dias de alta × baixa">
-      <div className="mx-auto max-w-[240px]">
+      <div className="mx-auto max-w-[260px]">
+        {/* Patterned sector (PatternPreset as the paint), progress ring outside */}
         <Gauge
-          activeFill={COLOR}
+          arcStyle="none"
           centerValue={upPct}
           defaultLabel="em alta"
           formatOptions={{ maximumFractionDigits: 0 }}
-          inactiveFill={COLOR}
-          inactiveFillOpacity={0.15}
-          spacing={25}
+          progressRing={{ color: COLOR, trackColor: COLOR, trackOpacity: 0.15 }}
+          sector={{
+            gradient: "none",
+            color: `url(#${patternId})`,
+            innerRadius: 0.5,
+            opacity: 1,
+          }}
           suffix="%"
           value={upPct}
-        />
+        >
+          <PatternPreset color={COLOR} id={patternId} preset="diagonal-up" />
+        </Gauge>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <Tile label="Dias em alta" value={String(s.upDays)} />
