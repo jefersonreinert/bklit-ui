@@ -46,6 +46,7 @@ import {
 import { useHistory, useSymbolNews } from "@/lib/markets/use-overview";
 import { cn } from "@/lib/utils";
 import { RangeChart } from "./range-chart";
+import { SymbolFundamentals } from "./symbol-fundamentals";
 import { SymbolIcon } from "./symbol-icon";
 import { TechnicalsGauge } from "./technicals-gauge";
 import { changeClass, PriceText, pct, signed } from "./trading-watchlist";
@@ -536,6 +537,7 @@ function Body({
         {tab === "overview" ? (
           <>
             <KeyData day={day.data} digits={digits} />
+            <SymbolFundamentals digits={digits} symbol={item.symbol} />
             <section>
               <h3 className="mb-2 font-semibold text-lg">Técnicos</h3>
               {tech ? (
