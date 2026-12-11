@@ -7,6 +7,12 @@ export interface ExploreItem {
   symbol: string;
   label: string;
   name: string;
+  /**
+   * The MT5 (broker) symbol with live prices: a name ("US500"), "front:GC"
+   * for the nearest futures contract, null when the broker has no
+   * equivalent (stays on Yahoo). Missing: found from the label.
+   */
+  mt5?: string | null;
 }
 
 export interface ExploreCategory {
@@ -15,27 +21,28 @@ export interface ExploreCategory {
   items: ExploreItem[];
 }
 
-const e = (symbol: string, label: string, name: string): ExploreItem => ({
-  symbol,
-  label,
-  name,
-});
+const e = (
+  symbol: string,
+  label: string,
+  name: string,
+  mt5?: string | null
+): ExploreItem => ({ symbol, label, name, mt5 });
 
 export const EXPLORE: ExploreCategory[] = [
   {
     id: "indices",
     label: "Índices",
     items: [
-      e("^GSPC", "SPX", "S&P 500"),
-      e("^DJI", "DJI", "Dow 30"),
-      e("^IXIC", "IXIC", "Nasdaq Composite"),
-      e("^NDX", "NDX", "Nasdaq 100"),
-      e("^RUT", "RUT", "US 2000 small cap"),
-      e("^NYA", "NYA", "NYSE Composite"),
-      e("^BVSP", "IBOV", "Ibovespa"),
-      e("^GDAXI", "DAX", "DAX"),
-      e("^FTSE", "UKX", "FTSE 100"),
-      e("^N225", "NI225", "Nikkei 225"),
+      e("^GSPC", "SPX", "S&P 500", "US500"),
+      e("^DJI", "DJI", "Dow 30", "US30"),
+      e("^IXIC", "IXIC", "Nasdaq Composite", null),
+      e("^NDX", "NDX", "Nasdaq 100", "USTEC"),
+      e("^RUT", "RUT", "US 2000 small cap", "US2000"),
+      e("^NYA", "NYA", "NYSE Composite", null),
+      e("^BVSP", "IBOV", "Ibovespa", null),
+      e("^GDAXI", "DAX", "DAX", "DE40"),
+      e("^FTSE", "UKX", "FTSE 100", "UK100"),
+      e("^N225", "NI225", "Nikkei 225", "JP225"),
     ],
   },
   {
@@ -47,11 +54,11 @@ export const EXPLORE: ExploreCategory[] = [
       e("MSFT", "MSFT", "Microsoft"),
       e("NVDA", "NVDA", "NVIDIA"),
       e("AMZN", "AMZN", "Amazon"),
-      e("GOOGL", "GOOGL", "Alphabet (Google)"),
+      e("GOOGL", "GOOGL", "Alphabet (Google)", "GOOG.NAS"),
       e("META", "META", "Meta"),
       e("TSLA", "TSLA", "Tesla"),
       e("AVGO", "AVGO", "Broadcom"),
-      e("BRK-B", "BRK.B", "Berkshire Hathaway"),
+      e("BRK-B", "BRK.B", "Berkshire Hathaway", "BRK-B.NYSE"),
       e("JPM", "JPM", "JPMorgan Chase"),
       e("LLY", "LLY", "Eli Lilly"),
       e("V", "V", "Visa"),
@@ -99,9 +106,9 @@ export const EXPLORE: ExploreCategory[] = [
     id: "stocks-br",
     label: "Brasil",
     items: [
-      e("PETR4.SA", "PETR4", "Petrobras"),
-      e("VALE3.SA", "VALE3", "Vale"),
-      e("ITUB4.SA", "ITUB4", "Itaú"),
+      e("PETR4.SA", "PETR4", "Petrobras", null),
+      e("VALE3.SA", "VALE3", "Vale", null),
+      e("ITUB4.SA", "ITUB4", "Itaú", null),
     ],
   },
   {
@@ -120,14 +127,14 @@ export const EXPLORE: ExploreCategory[] = [
     id: "futures",
     label: "Futuros",
     items: [
-      e("ES=F", "ES1!", "E-mini S&P 500"),
-      e("NQ=F", "NQ1!", "E-mini Nasdaq-100"),
-      e("YM=F", "YM1!", "E-mini Dow"),
-      e("GC=F", "GC1!", "Ouro"),
-      e("SI=F", "SI1!", "Prata"),
-      e("CL=F", "CL1!", "Petróleo WTI"),
-      e("NG=F", "NG1!", "Gás natural"),
-      e("HG=F", "HG1!", "Cobre"),
+      e("ES=F", "ES1!", "E-mini S&P 500", "US500"),
+      e("NQ=F", "NQ1!", "E-mini Nasdaq-100", "USTEC"),
+      e("YM=F", "YM1!", "E-mini Dow", "US30"),
+      e("GC=F", "GC1!", "Ouro", "front:GC"),
+      e("SI=F", "SI1!", "Prata", "front:SI"),
+      e("CL=F", "CL1!", "Petróleo WTI", "front:WTI"),
+      e("NG=F", "NG1!", "Gás natural", "XNGUSD"),
+      e("HG=F", "HG1!", "Cobre", null),
     ],
   },
   {
@@ -140,18 +147,18 @@ export const EXPLORE: ExploreCategory[] = [
       e("AUDUSD=X", "AUDUSD", "Dólar australiano / Dólar"),
       e("CAD=X", "USDCAD", "Dólar / Dólar canadense"),
       e("CHF=X", "USDCHF", "Dólar / Franco suíço"),
-      e("BRL=X", "USDBRL", "Dólar / Real"),
-      e("DX-Y.NYB", "DXY", "Índice do Dólar"),
+      e("BRL=X", "USDBRL", "Dólar / Real", null),
+      e("DX-Y.NYB", "DXY", "Índice do Dólar", "front:DXY"),
     ],
   },
   {
     id: "bonds",
     label: "Juros",
     items: [
-      e("^IRX", "US03MY", "EUA 3 meses"),
-      e("^FVX", "US05Y", "EUA 5 anos"),
-      e("^TNX", "US10Y", "EUA 10 anos"),
-      e("^TYX", "US30Y", "EUA 30 anos"),
+      e("^IRX", "US03MY", "EUA 3 meses", null),
+      e("^FVX", "US05Y", "EUA 5 anos", null),
+      e("^TNX", "US10Y", "EUA 10 anos", null),
+      e("^TYX", "US30Y", "EUA 30 anos", null),
     ],
   },
 ];
