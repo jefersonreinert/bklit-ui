@@ -1,6 +1,14 @@
 "use client";
 
-import { type PointerEvent, useId, useMemo, useState } from "react";
+import { renderPatternPreset, useChartFillStyle } from "@bklitui/ui/charts";
+import {
+  type PointerEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { appLocale } from "@/lib/i18n/locale";
 import type { HistoryPoint, RangeId } from "@/lib/markets/history";
 import { formatPx } from "@/lib/markets/trading";
@@ -8,11 +16,16 @@ import { formatPx } from "@/lib/markets/trading";
 /**
  * TradingView-style overview chart: area line of closes, dashed previous
  * close (1D) or period start, and a finger/mouse scrubber with price and
- * date.
+ * date. Neutral dashboard colour (--kpi-1, per theme) and the chart fill
+ * chosen in Settings (gradient / solid / pattern). Drawn in real pixels
+ * (measured width) so patterns are not stretched.
  */
 
-const W = 600;
-const H = 260;
+const H = 224;
+/** Dashboard chart colour of the theme (same as the KPI cards). */
+const COLOR = "var(--kpi-1)";
+/** Opacity at the top of the area per fill mode. */
+const AREA_TOP = { default: 0.22, gradient: 0.35, solid: 0.18, pattern: 0.2 };
 const PAD_TOP = 16;
 const PAD_BOTTOM = 26;
 const PAD_LEFT = 44;
@@ -80,15 +93,33 @@ export function RangeChart({
   baseline,
   range,
   digits,
-  up,
 }: {
   points: HistoryPoint[];
   baseline: number | null;
   range: RangeId;
   digits: number;
-  up: boolean;
+  /** Day/period direction (kept for callers; the colour is neutral). */
+  up?: boolean;
 }) {
-  const gradient = useId();
+  const uid = useId().replace(/:/g, "");
+  const gradient = `rc-grad-${uid}`;
+  const patternId = `rc-pattern-${uid}`;
+  const fillStyle = useChartFillStyle();
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(600);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) {
+      return;
+    }
+    const ro = new ResizeObserver(([e]) => {
+      if (e && e.contentRect.width > 0) {
+        setW(Math.round(e.contentRect.width));
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [hover, setHover] = useState<number | null>(null);
   const geo = useMemo(() => {
     const closes = points.map((p) => p.c);
@@ -110,12 +141,14 @@ export function RangeChart({
       return { x: x(i), text: points[i] ? axisLabel(points[i].t, range) : "" };
     });
     return { x, y, line, area, levels: ticks(min, max), labels };
-  }, [points, baseline, range]);
+  }, [points, baseline, range, W]);
 
   if (points.length < 2) {
     return null;
   }
-  const color = up ? "var(--up)" : "var(--down)";
+  const color = COLOR;
+  const mode = fillStyle.mode;
+  const pattern = mode === "pattern";
   const last = points.length - 1;
   const at = hover ?? last;
   const p = points[at];
@@ -128,7 +161,7 @@ export function RangeChart({
   };
 
   return (
-    <div className="relative select-none">
+    <div className="relative select-none" ref={box}>
       <div className="pointer-events-none absolute top-0 left-12 z-10 flex gap-2 text-[11px] text-muted-foreground">
         {hover !== null && p ? (
           <>
@@ -141,7 +174,7 @@ export function RangeChart({
       </div>
       <svg
         aria-label="Gráfico do período"
-        className="h-56 w-full touch-pan-y md:h-64"
+        className="h-56 w-full touch-pan-y"
         onPointerDown={onMove}
         onPointerLeave={() => setHover(null)}
         onPointerMove={onMove}
@@ -150,16 +183,26 @@ export function RangeChart({
             setHover(null);
           }
         }}
-        preserveAspectRatio="none"
         role="img"
         viewBox={`0 0 ${W} ${H}`}
       >
         <defs>
           <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity="0.22" />
-            <stop offset="100%" stopColor={color} stopOpacity="0" />
+            <stop offset="0%" stopColor={color} stopOpacity={AREA_TOP[mode]} />
+            <stop
+              offset="100%"
+              stopColor={color}
+              stopOpacity={mode === "solid" ? AREA_TOP.solid : 0}
+            />
           </linearGradient>
         </defs>
+        {pattern
+          ? renderPatternPreset(fillStyle.pattern, patternId, {
+              color,
+              scale: fillStyle.scale,
+              opacity: fillStyle.opacity,
+            })
+          : null}
         {geo.levels.map((v) => (
           <text
             className="fill-muted-foreground text-[13px]"
@@ -181,14 +224,17 @@ export function RangeChart({
             y2={geo.y(baseline)}
           />
         )}
-        <path d={geo.area} fill={`url(#${gradient})`} />
+        {pattern && !fillStyle.tint ? null : (
+          <path d={geo.area} fill={`url(#${gradient})`} />
+        )}
+        {pattern ? <path d={geo.area} fill={`url(#${patternId})`} /> : null}
         <path
           d={geo.line}
           fill="none"
           stroke={color}
+          strokeLinecap="round"
           strokeLinejoin="round"
           strokeWidth="2.2"
-          vectorEffect="non-scaling-stroke"
         />
         {p ? (
           <>

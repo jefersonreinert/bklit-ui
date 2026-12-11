@@ -14,7 +14,7 @@
 //|     Mercado; *,US500,XAUUSD = ela + extras.                       |
 //+------------------------------------------------------------------+
 #property copyright "Casa Brasa"
-#property version   "1.30"
+#property version   "1.31"
 #property strict
 #property description "Ticks de todos os ativos em tempo real para o relay local (WebSocket)."
 #property description "Só lê preços: nunca envia ordens."
@@ -267,6 +267,18 @@ void AddLive(const string s)
    Log("app pediu " + s + " (" + IntegerToString(k + 1) + " ativos)");
   }
 
+/** "U|SYMBOL": tirar da Observação do Mercado (menos carga no terminal).
+ *  Sai da lista do EA no próximo reinício do MT5. */
+void RemoveLive(const string s)
+  {
+   if(s == "")
+      return;
+   if(SymbolSelect(s, false))
+      Log("app removeu " + s);
+   else
+      Log("não consegui remover " + s + " (" + IntegerToString(GetLastError()) + ")");
+  }
+
 /** Pedidos do relay: "W|SYMBOL" = enviar este ativo também. */
 void ReadCommands()
   {
@@ -294,6 +306,8 @@ void ReadCommands()
         }
       else if(StringSubstr(line, 0, 2) == "H|")
          Request(line);
+      else if(StringSubstr(line, 0, 2) == "U|")
+         RemoveLive(StringSubstr(line, 2));
       nl = StringFind(g_in, "\n");
      }
    if(asked > 1)

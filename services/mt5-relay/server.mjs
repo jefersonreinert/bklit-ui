@@ -11,7 +11,13 @@
 //   B|sym|TF|time|o|h|l|c|tickvol|realvol|spread  candle (upsert)
 // Browser messages: see README.md.
 
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer as createHttp } from "node:http";
 import { createServer as createTcp } from "node:net";
 import { WebSocketServer } from "ws";
@@ -251,6 +257,27 @@ function askHistory(sym, tf) {
   eaSock.write(`H|${sym}|${tf}\n`);
 }
 
+const UNWATCH_FILE = new URL("unwatch.json", CATALOG_DIR);
+let unwatchTimer = null;
+function dropUnwatched(sock) {
+  let drop = [];
+  try {
+    drop = JSON.parse(readFileSync(UNWATCH_FILE, "utf8"));
+  } catch {
+    return;
+  }
+  const set = new Set(drop);
+  watched = watched.filter((s) => !set.has(s));
+  writeFileSync(WATCHED_FILE, JSON.stringify(watched));
+  // Every candle-side EA connects here (the scan EA too): all get it; the
+  // file is retired a minute later, once the EAs have connected
+  for (const sym of drop) sock.write(`U|${sym}\n`);
+  console.log(`unwatch: ${drop.length} symbols sent`);
+  unwatchTimer ??= setTimeout(() => {
+    renameSync(UNWATCH_FILE, new URL("unwatch.done.json", CATALOG_DIR));
+  }, 60_000);
+}
+
 function watch(sym) {
   if (symbols.has(sym) || !inCatalog(sym)) return;
   if (!watched.includes(sym)) {
@@ -327,6 +354,8 @@ createTcp((sock) => {
     eaSock = sock;
     // The EA forgets on restart what the app asked for: ask again
     for (const sym of watched) sock.write(`W|${sym}\n`);
+    // One-shot "unwatch.json": take these out of Market Watch (and the list)
+    dropUnwatched(sock);
   }, 1500);
   sock.on("data", (chunk) => {
     eaSeenAt = Date.now();
