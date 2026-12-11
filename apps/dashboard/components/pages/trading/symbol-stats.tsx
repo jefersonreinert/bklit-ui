@@ -16,6 +16,7 @@ import type { HistoryPoint } from "@/lib/markets/history";
 import { type PriceStats, priceStats } from "@/lib/markets/price-stats";
 import { formatPx } from "@/lib/markets/trading";
 import { cn } from "@/lib/utils";
+import { Deferred } from "./deferred";
 
 /**
  * Cards for every asset (indices, forex, crypto, stocks) from one year of
@@ -275,7 +276,7 @@ function Range52({ s, digits }: { s: PriceStats; digits: number }) {
           orientation="linear"
           spacing={0}
           suffix="%"
-          totalNotches={52}
+          totalNotches={36}
           value={Math.max(0, Math.min(100, s.rangePos))}
         />
       </div>
@@ -408,12 +409,24 @@ export function SymbolStats({
   }
   return (
     <div className="flex flex-col gap-4">
-      <Performance s={s} />
-      <Months s={s} />
-      <Volatility digits={digits} s={s} />
-      <Range52 digits={digits} s={s} />
-      <UpDown s={s} />
-      <Averages digits={digits} s={s} />
+      <Deferred minHeight={300}>
+        <Performance s={s} />
+      </Deferred>
+      <Deferred minHeight={300}>
+        <Months s={s} />
+      </Deferred>
+      <Deferred minHeight={360}>
+        <Volatility digits={digits} s={s} />
+      </Deferred>
+      <Deferred minHeight={200}>
+        <Range52 digits={digits} s={s} />
+      </Deferred>
+      <Deferred minHeight={320}>
+        <UpDown s={s} />
+      </Deferred>
+      <Deferred minHeight={220}>
+        <Averages digits={digits} s={s} />
+      </Deferred>
     </div>
   );
 }

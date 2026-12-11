@@ -13,8 +13,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { appLocale } from "@/lib/i18n/locale";
 import type { Fundamentals } from "@/lib/markets/fundamentals";
 import { formatPx } from "@/lib/markets/trading";
-import { useFundamentals } from "@/lib/markets/use-overview";
+import { NOT_A_COMPANY, useFundamentals } from "@/lib/markets/use-overview";
 import { cn } from "@/lib/utils";
+import { Deferred } from "./deferred";
 
 /**
  * Company metrics under the symbol overview: next earnings, EPS estimate
@@ -25,9 +26,6 @@ import { cn } from "@/lib/utils";
 
 const COLOR = "var(--kpi-1)";
 const SOFT = "color-mix(in oklab, var(--kpi-1) 35%, transparent)";
-
-/** Indices, forex, futures and crypto have no company data. */
-const NOT_A_COMPANY = /^\^|=|-USD$/;
 
 const compact = (n: number | null, currency = "") => {
   if (n == null) {
@@ -230,7 +228,7 @@ function Analysts({ f }: { f: Fundamentals }) {
           ruler
           spacing={40}
           startAngle={148}
-          totalNotches={72}
+          totalNotches={54}
           value={score}
         />
       </div>
@@ -370,7 +368,7 @@ function Margins({ f }: { f: Fundamentals }) {
             orientation="linear"
             spacing={0}
             suffix="%"
-            totalNotches={40}
+            totalNotches={28}
             value={Math.max(0, Math.min(100, v * 100))}
           />
         ))}
@@ -447,12 +445,24 @@ export function SymbolFundamentals({
   return (
     <div className="flex flex-col gap-4">
       <NextEarnings f={data} />
-      <EpsChart f={data} />
-      <RevenueChart f={data} />
-      <Analysts f={data} />
-      <PriceTarget digits={digits} f={data} />
-      <Margins f={data} />
-      <Valuation f={data} />
+      <Deferred minHeight={300}>
+        <EpsChart f={data} />
+      </Deferred>
+      <Deferred minHeight={300}>
+        <RevenueChart f={data} />
+      </Deferred>
+      <Deferred minHeight={380}>
+        <Analysts f={data} />
+      </Deferred>
+      <Deferred minHeight={200}>
+        <PriceTarget digits={digits} f={data} />
+      </Deferred>
+      <Deferred minHeight={340}>
+        <Margins f={data} />
+      </Deferred>
+      <Deferred minHeight={240}>
+        <Valuation f={data} />
+      </Deferred>
     </div>
   );
 }

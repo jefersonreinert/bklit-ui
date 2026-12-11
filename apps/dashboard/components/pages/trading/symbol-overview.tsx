@@ -10,7 +10,7 @@ import {
   XAxis,
 } from "@bklitui/ui/charts";
 import { curveCatmullRom } from "@visx/curve";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -43,8 +43,13 @@ import {
   type Quote,
   type WatchItem,
 } from "@/lib/markets/trading";
-import { useHistory, useSymbolNews } from "@/lib/markets/use-overview";
+import {
+  prefetchOverview,
+  useHistory,
+  useSymbolNews,
+} from "@/lib/markets/use-overview";
 import { cn } from "@/lib/utils";
+import { Deferred } from "./deferred";
 import { RangeChart } from "./range-chart";
 import { SymbolFundamentals } from "./symbol-fundamentals";
 import { SymbolIcon } from "./symbol-icon";
@@ -434,6 +439,10 @@ function Body({
   const [tab, setTab] = useState<Tab>("overview");
   const { hist, day, year, meta, price, digits, change, tech, baseline } =
     useOverview(item, quote, range);
+  // News and company data load with the sheet, not when their part opens
+  useEffect(() => prefetchOverview(item.symbol), [item.symbol]);
+  // The overview stays mounted under the News tab: switching back is instant
+  const [seenNews, setSeenNews] = useState(false);
 
   return (
     <>
@@ -527,49 +536,56 @@ function Body({
               tab === t ? "bg-muted" : "text-muted-foreground"
             )}
             key={t}
-            onClick={() => setTab(t)}
+            onClick={() => {
+              setTab(t);
+              if (t === "news") {
+                setSeenNews(true);
+              }
+            }}
             type="button"
           >
             {label}
           </button>
         ))}
       </div>
-      <div className="flex flex-col gap-6 px-4 py-4">
-        {tab === "overview" ? (
-          <>
-            <KeyData day={day.data} digits={digits} />
-            <SymbolFundamentals digits={digits} symbol={item.symbol} />
-            <section>
-              <h3 className="mb-2 font-semibold text-lg">Técnicos</h3>
-              {tech ? (
-                <TechnicalsGauge data={tech} digits={digits} />
-              ) : (
-                <p className="text-muted-foreground text-sm">
-                  {year.loading
-                    ? "Calculando…"
-                    : "Histórico insuficiente para os técnicos."}
-                </p>
-              )}
-            </section>
-            <SymbolStats
-              digits={digits}
-              points={year.data?.points}
-              price={price}
-            />
-            <section className="text-sm">
-              <h3 className="mb-2 font-semibold text-lg">Sobre</h3>
-              <p className="text-muted-foreground">
-                {meta?.name || item.name} · {item.symbol}
-                {meta?.type ? ` · ${meta.type}` : ""}
-                {meta?.exchange ? ` · ${meta.exchange}` : ""}. Dados do Yahoo
-                Finance, com atraso conforme a bolsa.
-              </p>
-            </section>
-          </>
-        ) : (
-          <News symbol={item.symbol} />
+      <div
+        className={cn(
+          "flex flex-col gap-6 px-4 py-4",
+          tab !== "overview" && "hidden"
         )}
+      >
+        <KeyData day={day.data} digits={digits} />
+        <SymbolFundamentals digits={digits} symbol={item.symbol} />
+        <Deferred minHeight={360}>
+          <section>
+            <h3 className="mb-2 font-semibold text-lg">Técnicos</h3>
+            {tech ? (
+              <TechnicalsGauge data={tech} digits={digits} />
+            ) : (
+              <p className="text-muted-foreground text-sm">
+                {year.loading
+                  ? "Calculando…"
+                  : "Histórico insuficiente para os técnicos."}
+              </p>
+            )}
+          </section>
+        </Deferred>
+        <SymbolStats digits={digits} points={year.data?.points} price={price} />
+        <section className="text-sm">
+          <h3 className="mb-2 font-semibold text-lg">Sobre</h3>
+          <p className="text-muted-foreground">
+            {meta?.name || item.name} · {item.symbol}
+            {meta?.type ? ` · ${meta.type}` : ""}
+            {meta?.exchange ? ` · ${meta.exchange}` : ""}. Dados do Yahoo
+            Finance, com atraso conforme a bolsa.
+          </p>
+        </section>
       </div>
+      {tab === "news" || seenNews ? (
+        <div className={cn("px-4 py-4", tab !== "news" && "hidden")}>
+          <News symbol={item.symbol} />
+        </div>
+      ) : null}
     </>
   );
 }
