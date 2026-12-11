@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Spark } from "./explore";
+import type { Fundamentals } from "./fundamentals";
 import type { History, RangeId } from "./history";
 
 /** Data for the symbol overview sheet (history per range, news). */
@@ -152,4 +153,36 @@ export function useSparks(symbols: string[]) {
     };
   }, [key]);
   return { sparks, locked };
+}
+
+/** Company fundamentals (stocks only; null for indices, forex…). */
+export function useFundamentals(symbol: string | null) {
+  const [state, setState] = useState<{
+    data: Fundamentals | null;
+    loading: boolean;
+  }>({ data: null, loading: Boolean(symbol) });
+  useEffect(() => {
+    if (!symbol) {
+      setState({ data: null, loading: false });
+      return;
+    }
+    let alive = true;
+    setState({ data: null, loading: true });
+    fetch(`${API}/markets/summary/?symbol=${encodeURIComponent(symbol)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body: { fundamentals?: Fundamentals | null } | null) => {
+        if (alive) {
+          setState({ data: body?.fundamentals ?? null, loading: false });
+        }
+      })
+      .catch(() => {
+        if (alive) {
+          setState({ data: null, loading: false });
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [symbol]);
+  return state;
 }

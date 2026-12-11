@@ -1,0 +1,102 @@
+import { type NextRequest, NextResponse } from "next/server";
+import { parseFundamentals } from "@/lib/markets/fundamentals";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Fundamentals of one stock (Yahoo Finance quoteSummary). Yahoo wants a
+ * session cookie + "crumb" for this endpoint: taken once per server
+ * instance and renewed when refused. Answers cached for an hour.
+ */
+
+const SYMBOL = /^[A-Za-z0-9^=.-]{1,24}$/;
+const TTL_MS = 60 * 60 * 1000;
+const UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15";
+const MODULES = [
+  "summaryDetail",
+  "defaultKeyStatistics",
+  "financialData",
+  "calendarEvents",
+  "recommendationTrend",
+  "earningsHistory",
+  "earnings",
+  "price",
+].join(",");
+
+const cache = new Map<string, { at: number; body: unknown }>();
+let session: { cookie: string; crumb: string; at: number } | null = null;
+
+async function newSession() {
+  const first = await fetch("https://fc.yahoo.com/", {
+    headers: { "User-Agent": UA },
+    redirect: "manual",
+  }).catch(() => null);
+  const set = first?.headers.getSetCookie?.() ?? [];
+  const cookie = set
+    .map((c) => c.split(";")[0])
+    .filter(Boolean)
+    .join("; ");
+  if (!cookie) {
+    return null;
+  }
+  const res = await fetch("https://query2.finance.yahoo.com/v1/test/getcrumb", {
+    headers: { "User-Agent": UA, Cookie: cookie },
+  }).catch(() => null);
+  const crumb = res?.ok ? (await res.text()).trim() : "";
+  if (!crumb || crumb.includes("<") || crumb.length > 40) {
+    return null;
+  }
+  session = { cookie, crumb, at: Date.now() };
+  return session;
+}
+
+async function summary(symbol: string, retry = true): Promise<unknown> {
+  const s = session ?? (await newSession());
+  if (!s) {
+    return null;
+  }
+  const res = await fetch(
+    `https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=${MODULES}&crumb=${encodeURIComponent(s.crumb)}`,
+    {
+      headers: {
+        "User-Agent": UA,
+        Cookie: s.cookie,
+        Accept: "application/json",
+      },
+    }
+  ).catch(() => null);
+  if (res && (res.status === 401 || res.status === 403) && retry) {
+    session = null;
+    return summary(symbol, false);
+  }
+  if (!res?.ok) {
+    return res?.status === 404 ? { notFound: true } : null;
+  }
+  return res.json().catch(() => null);
+}
+
+export async function GET(request: NextRequest) {
+  const symbol = request.nextUrl.searchParams.get("symbol") ?? "";
+  if (!SYMBOL.test(symbol)) {
+    return NextResponse.json({ error: "invalid" }, { status: 400 });
+  }
+  const hit = cache.get(symbol);
+  if (hit && Date.now() - hit.at < TTL_MS) {
+    return NextResponse.json(hit.body);
+  }
+  const json = await summary(symbol);
+  if (!json) {
+    return hit
+      ? NextResponse.json(hit.body)
+      : NextResponse.json(
+          { error: "Sem dados do Yahoo Finance agora." },
+          { status: 502 }
+        );
+  }
+  const body = { fundamentals: parseFundamentals(symbol, json) };
+  cache.set(symbol, { at: Date.now(), body });
+  return NextResponse.json(body, {
+    headers: { "Cache-Control": "private, max-age=600" },
+  });
+}
