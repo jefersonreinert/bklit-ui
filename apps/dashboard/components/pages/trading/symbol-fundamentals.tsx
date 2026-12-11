@@ -213,16 +213,24 @@ function Analysts({ f }: { f: Fundamentals }) {
       title="Analistas"
     >
       <div className="mx-auto max-w-[260px]">
+        {/* Gradient needle: tapered, fading toward its tip, sweeps with the fill */}
         <Gauge
           activeFill={COLOR}
           centerValue={f.recommendationMean}
           defaultLabel={
             RATING_LABEL[f.recommendationKey] ?? f.recommendationKey
           }
+          endAngle={392}
           formatOptions={{ maximumFractionDigits: 1 }}
           inactiveFill={COLOR}
           inactiveFillOpacity={0.15}
-          spacing={25}
+          needle={{ variant: "gradient", color: COLOR }}
+          notchCornerRadius={2}
+          notchLengthPercent={34}
+          ruler
+          spacing={40}
+          startAngle={148}
+          totalNotches={72}
           value={score}
         />
       </div>
@@ -344,7 +352,8 @@ function Margins({ f }: { f: Fundamentals }) {
   }
   return (
     <Card title="Margens e retorno">
-      <div className="flex flex-col gap-4">
+      {/* Each linear gauge draws its value and label below the track */}
+      <div className="flex flex-col gap-14 pb-12">
         {rows.map(([label, v]) => (
           <Gauge
             activeFill={COLOR}
@@ -355,9 +364,11 @@ function Margins({ f }: { f: Fundamentals }) {
             inactiveFillOpacity={0.15}
             key={label}
             labelAlign="start"
-            labelPlacement="top"
+            labelPlacement="bottom"
             linearHeight={18}
+            notchCornerRadius={3}
             orientation="linear"
+            spacing={0}
             suffix="%"
             totalNotches={40}
             value={Math.max(0, Math.min(100, v * 100))}
