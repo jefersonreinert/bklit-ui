@@ -537,6 +537,36 @@
   --draw-line: #faf9f5;
 }
 
+/*
+ * Indicator gallery drawings: a soft five-colour palette per theme
+ * (pastels on dark, deeper inks on light, earth tones on beige).
+ */
+:root,
+.light {
+  --art-1: #3b6fd4;
+  --art-2: #d4577f;
+  --art-3: #b8871f;
+  --art-4: #1f9a78;
+  --art-5: #6d5bd0;
+  --art-ink: #141413;
+}
+.beige {
+  --art-1: #5f7896;
+  --art-2: #c0674a;
+  --art-3: #a8834a;
+  --art-4: #6f8a5a;
+  --art-5: #8a5f7a;
+  --art-ink: #3d3929;
+}
+.dark {
+  --art-1: #8fb4ff;
+  --art-2: #f2a7c3;
+  --art-3: #e9cf86;
+  --art-4: #8fdcc0;
+  --art-5: #b4a6f0;
+  --art-ink: #faf9f5;
+}
+
 /* Charting platform (vendored mt5-chart-platform) — scoped tokens */
 .mt5 {
   --up: #26a69a;
