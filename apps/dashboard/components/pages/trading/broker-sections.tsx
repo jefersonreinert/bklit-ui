@@ -55,7 +55,7 @@ function useItemQuotes(items: BrokerItem[]) {
     return out;
   }, [items, quotes]);
   // Browsing list: only symbols the MT5 already streams
-  return useLiveQuotes(rows, base, { ask: false });
+  return useLiveQuotes(rows, base, { ask: false, throttleMs: 1000 });
 }
 
 function Rows({

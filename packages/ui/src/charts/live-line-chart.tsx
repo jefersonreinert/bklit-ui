@@ -64,6 +64,11 @@ export interface LiveLineChartProps {
   margin?: Partial<Margin>;
   /** Freeze chart scrolling. Default: false */
   paused?: boolean;
+  /**
+   * Minimum time between redraws (ms). Default: 32 (~30 fps). Raise it on
+   * busy screens (phones) to keep scrolling smooth.
+   */
+  frameMs?: number;
   /** Child components (LiveLine, Grid, ChartTooltip, LiveXAxis, LiveYAxis, etc.) */
   children: ReactNode;
   className?: string;
@@ -276,9 +281,10 @@ function shouldCommitLiveUpdates(
   now: number,
   lastFrameCommit: number,
   tooltipKey: string | null,
-  lastTooltipKey: string | null
+  lastTooltipKey: string | null,
+  frameMs: number
 ): { commitFrame: boolean; commitTooltip: boolean } {
-  const commitFrame = now - lastFrameCommit >= LIVE_FRAME_COMMIT_MS;
+  const commitFrame = now - lastFrameCommit >= frameMs;
   const commitTooltip = tooltipKey !== lastTooltipKey;
   return { commitFrame, commitTooltip };
 }
@@ -292,6 +298,7 @@ interface InnerProps {
   nowOffsetUnits: number;
   exaggerate: boolean;
   lerpSpeed: number;
+  frameMs: number;
   margin: Margin;
   paused: boolean;
   width: number;
@@ -321,6 +328,7 @@ const LiveLineChartCore = memo(function LiveLineChartCore({
   nowOffsetUnits,
   exaggerate,
   lerpSpeed,
+  frameMs,
   margin,
   paused,
   width,
@@ -402,7 +410,8 @@ const LiveLineChartCore = memo(function LiveLineChartCore({
         now,
         lastFrameCommitRef.current,
         tooltipKey,
-        lastTooltipKeyRef.current
+        lastTooltipKeyRef.current,
+        frameMs
       );
 
       if (!(commitFrame || commitTooltip)) {
@@ -434,6 +443,7 @@ const LiveLineChartCore = memo(function LiveLineChartCore({
     targetRange,
     value,
     lerpSpeed,
+    frameMs,
     leadingMs,
     windowMs,
     xTickUnitMs,
@@ -645,6 +655,7 @@ export function LiveLineChart({
   nowOffsetUnits = 0,
   exaggerate = false,
   lerpSpeed = LERP_SPEED,
+  frameMs = LIVE_FRAME_COMMIT_MS,
   margin: marginProp,
   paused = false,
   children,
@@ -667,6 +678,7 @@ export function LiveLineChart({
             data={data}
             dataKey={dataKey}
             exaggerate={exaggerate}
+            frameMs={frameMs}
             height={height}
             lerpSpeed={lerpSpeed}
             margin={margin}

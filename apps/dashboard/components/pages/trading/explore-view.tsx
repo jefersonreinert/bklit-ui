@@ -2,7 +2,7 @@
 
 import { Area, AreaChart, LinearGradient } from "@bklitui/ui/charts";
 import { curveCardinal } from "@visx/curve";
-import { useId, useMemo, useState } from "react";
+import { memo, useId, useMemo, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { timeAgo, useNews } from "@/lib/browser/news";
 import { useNewsFeeds } from "@/lib/browser/store";
@@ -31,7 +31,7 @@ const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
  * Today's line, drawn like the Dashboard cards: theme colour and the chart
  * fill (gradient / solid / pattern) chosen in Settings.
  */
-function SparkLine({ closes }: { closes: number[] }) {
+const SparkLine = memo(function SparkLine({ closes }: { closes: number[] }) {
   const id = `spark-${useId().replace(/:/g, "")}`;
   // The chart's y axis starts at 0 for positive values, which flattens a
   // price line: plot the distance from the day's low instead, so the line
@@ -72,11 +72,12 @@ function SparkLine({ closes }: { closes: number[] }) {
       </AreaChart>
     </div>
   );
-}
+});
 
 const COLOR = "var(--kpi-1)";
+const EMPTY: number[] = [];
 
-function MarketCard({
+const MarketCard = memo(function MarketCard({
   symbol,
   label,
   name,
@@ -96,7 +97,17 @@ function MarketCard({
 }) {
   const mt5Closes = useMt5Spark(broker);
   const spark = mergeSpark(yahoo, quote, mt5Closes);
+  // The line changes on a new 15-minute candle only (not on every price),
+  // so the chart isn't rebuilt while the price ticks
   const live = !!quote;
+  const yahooCloses = yahoo?.closes;
+  const lineCloses = useMemo(
+    () =>
+      live && mt5Closes && mt5Closes.length > 1
+        ? mt5Closes
+        : (yahooCloses ?? EMPTY),
+    [live, mt5Closes, yahooCloses]
+  );
   const change = spark ? sparkChange(spark) : null;
   const digits = spark?.price ? autoDigits(symbol, spark.price) : 2;
   return (
@@ -129,10 +140,10 @@ function MarketCard({
         {change == null ? " " : `${pct(change)} `}
         <span className="text-muted-foreground">hoje</span>
       </span>
-      <SparkLine closes={spark?.closes ?? []} />
+      <SparkLine closes={lineCloses} />
     </button>
   );
-}
+});
 
 function Shortcut({
   icon,

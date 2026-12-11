@@ -155,20 +155,44 @@ export function useTickDelay(sym: string | null | undefined): number | null {
   return ms;
 }
 
-function useLiveVersion() {
-  const [, setV] = useState(version);
+/**
+ * Re-render on new ticks: every screen frame, or at most once per
+ * `throttleMs` (long lists and cards: redrawing them 60 times a second
+ * made the phone stutter).
+ */
+function useLiveVersion(throttleMs = 0) {
+  const [v, setV] = useState(version);
   useEffect(() => {
     start();
-    const l = () => setV(version);
+    let last = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const l = () => {
+      if (!throttleMs) {
+        setV(version);
+        return;
+      }
+      if (timer) {
+        return;
+      }
+      const wait = Math.max(0, last + throttleMs - Date.now());
+      timer = setTimeout(() => {
+        timer = null;
+        last = Date.now();
+        setV(version);
+      }, wait);
+    };
     listeners.add(l);
     return () => {
       listeners.delete(l);
+      if (timer) {
+        clearTimeout(timer);
+      }
       if (listeners.size === 0) {
         stop();
       }
     };
-  }, []);
-  return version;
+  }, [throttleMs]);
+  return v;
 }
 
 /** Broker symbol of a watchlist row ("mt5:AAPL.NAS", or matched by label). */
@@ -197,9 +221,16 @@ export function useLiveQuotes<T extends Record<string, Quote | undefined>>(
    * lists pass false: every row scrolled past used to be added to the
    * collector, ~140 symbols nobody chose, and its ticks fell behind.
    */
-  { ask = true }: { ask?: boolean } = {}
+  {
+    ask = true,
+    throttleMs = 0,
+  }: {
+    ask?: boolean;
+    /** Redraw at most this often (0: every frame). */
+    throttleMs?: number;
+  } = {}
 ): T {
-  const v = useLiveVersion();
+  const v = useLiveVersion(throttleMs);
   const catalog = useBrokerCatalog();
   const symbols = useMemo(
     () => (catalog ? [...catalog.bySymbol.keys()] : null),

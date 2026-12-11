@@ -325,6 +325,7 @@ function LiveLineView({ broker, digits }: { broker: string; digits: number }) {
     <LiveLineChart
       data={data}
       exaggerate
+      frameMs={100}
       margin={{ top: 28, right: 72, bottom: 28, left: 8 }}
       numXTicks={3}
       style={{ height: 224 }}
@@ -335,6 +336,8 @@ function LiveLineView({ broker, digits }: { broker: string; digits: number }) {
         curve={LIVE_CURVE}
         dataKey="value"
         formatValue={format}
+        // The SVG pulse repaints the whole textured chart every frame
+        pulse={false}
         stroke={LIVE_COLOR}
         strokeWidth={2.5}
       />

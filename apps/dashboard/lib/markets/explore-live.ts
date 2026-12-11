@@ -114,7 +114,7 @@ export function useExploreLive(
     [broker]
   );
   const base = useMemo(() => ({}) as Record<string, Quote | undefined>, []);
-  const live = useLiveQuotes(rows, base);
+  const live = useLiveQuotes(rows, base, { throttleMs: 1000 });
   const quotes = useMemo(() => {
     const out: Record<string, Quote | undefined> = {};
     for (const [sym, b] of Object.entries(broker)) {

@@ -518,6 +518,8 @@ export function subscribeRelayTicks(
         fn(
           (m.ticks as Row[])
             .map(rowTick)
+            // Rows without a bid (0) would stretch the price scale to 0
+            .filter((t) => t.bid > 0)
             .map((t) => ({ time: t.time, bid: t.bid })),
           true
         );
