@@ -578,6 +578,18 @@
   --chart-label: var(--muted-foreground);
 }
 
+/*
+ * Trading screen on a phone Home Screen app: iOS can stop a fixed
+ * `inset-0` box short of the screen bottom (an empty band under the chart
+ * toolbar). The large viewport height reaches the real bottom edge.
+ */
+@media (max-width: 767px) and (display-mode: standalone) {
+  .mt5-phone {
+    bottom: auto;
+    height: 100lvh;
+  }
+}
+
 /* No double-tap zoom on phones (pinch still works for accessibility) */
 html {
   touch-action: manipulation;
