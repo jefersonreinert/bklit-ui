@@ -35,6 +35,7 @@ import {
   NumberField,
   priceText,
   StatusText,
+  sideTexture,
   useLinked,
   useLocal,
 } from "./trade-kit";
@@ -145,18 +146,14 @@ function SideToggle({
             aria-pressed={on}
             className={cn(
               "rounded-md border py-2 font-semibold text-sm",
-              on &&
-                s === "buy" &&
-                "border-[var(--up)] bg-[var(--up)] text-background",
-              on &&
-                s === "sell" &&
-                "border-[var(--down)] bg-[var(--down)] text-background"
+              on ? "shadow-sm" : "text-muted-foreground"
             )}
             key={s}
             onClick={() => onSide(s)}
+            style={on ? sideTexture(s, true) : undefined}
             type="button"
           >
-            {s === "buy" ? "Compra" : "Venda"}
+            {s === "buy" ? "▲ Compra" : "▼ Venda"}
           </button>
         );
       })}

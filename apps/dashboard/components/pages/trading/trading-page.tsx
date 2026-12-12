@@ -1250,13 +1250,7 @@ function ChartViewport({
         settingsOpen={settingsOpen}
       />
       {replay.active ? null : (
-        <ChartTrade
-          chartSymbol={symbol}
-          down={settings.bodyDown}
-          label={label}
-          name={name}
-          up={settings.bodyUp}
-        />
+        <ChartTrade chartSymbol={symbol} label={label} name={name} />
       )}
     </div>
   );
