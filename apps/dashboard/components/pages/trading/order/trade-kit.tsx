@@ -207,3 +207,20 @@ export function StatusText({ status }: { status: string }) {
   const s = STATUS[status] ?? { label: status, className: "" };
   return <span className={cn("text-xs", s.className)}>{s.label}</span>;
 }
+
+/**
+ * Neutral, textured look of the Buy/Sell buttons (no green/red): theme
+ * foreground tints with fine diagonal hatching — "/" for buy, "\" for sell —
+ * so the two sides read apart without colour. `strong` = the selected side.
+ */
+export function sideTexture(side: "buy" | "sell", strong = false) {
+  const ink = `color-mix(in oklab, var(--foreground) ${strong ? 16 : 9}%, transparent)`;
+  const base = `color-mix(in oklab, var(--foreground) ${strong ? 10 : 4}%, var(--card))`;
+  const angle = side === "buy" ? "-45deg" : "45deg";
+  return {
+    backgroundColor: base,
+    backgroundImage: `repeating-linear-gradient(${angle}, ${ink} 0 1.5px, transparent 1.5px 6px)`,
+    borderColor: `color-mix(in oklab, var(--foreground) ${strong ? 45 : 18}%, transparent)`,
+    color: "var(--foreground)",
+  } as const;
+}

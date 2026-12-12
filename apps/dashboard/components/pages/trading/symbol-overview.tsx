@@ -47,6 +47,7 @@ import {
 import { prefetchOverview, useHistory } from "@/lib/markets/use-overview";
 import { cn } from "@/lib/utils";
 import { Deferred } from "./deferred";
+import { sideTexture } from "./order/trade-kit";
 import type { OverviewFocus } from "./overview-focus";
 import { RangeChart } from "./range-chart";
 import { SymbolAi } from "./symbol-ai";
@@ -554,18 +555,16 @@ function Body({
         <div className="grid grid-cols-2 gap-2">
           {(["sell", "buy"] as const).map((side) => (
             <button
-              className="h-11 rounded-md font-semibold text-[15px] text-white active:scale-[0.98]"
+              className="h-11 rounded-md border font-semibold text-[15px] shadow-sm active:scale-[0.98]"
               key={side}
               onClick={() => {
                 onOpenChart(item.symbol);
                 openOrder(side);
               }}
-              style={{
-                background: side === "buy" ? "var(--up)" : "var(--down)",
-              }}
+              style={sideTexture(side, true)}
               type="button"
             >
-              {side === "buy" ? "Comprar" : "Vender"}
+              {side === "buy" ? "▲ Comprar" : "▼ Vender"}
             </button>
           ))}
         </div>

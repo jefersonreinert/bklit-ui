@@ -35,7 +35,13 @@ import { TelegramProvider } from "../../telegram/telegram-shared";
 import { money } from "../journal/journal-summary";
 import { SymbolIcon } from "../symbol-icon";
 import { LastCommand, OrderTicket, type Session } from "./order-ticket";
-import { errorText, LinkProvider, lotText, priceText } from "./trade-kit";
+import {
+  errorText,
+  LinkProvider,
+  lotText,
+  priceText,
+  sideTexture,
+} from "./trade-kit";
 
 /**
  * Trading on the chart through the MT5 EA (TradingJournal FTMO Risk
@@ -101,28 +107,6 @@ function useNow(every: number) {
     return () => clearInterval(id);
   }, [every]);
   return now;
-}
-
-const HEX = /^#([0-9a-f]{6}|[0-9a-f]{3})$/i;
-
-/** Black or white text, whichever reads on `bg` (hex; else white). */
-function textOn(bg: string) {
-  const m = HEX.exec(bg.trim());
-  if (!m?.[1]) {
-    return "#fff";
-  }
-  const h =
-    m[1].length === 3
-      ? m[1]
-          .split("")
-          .map((c) => c + c)
-          .join("")
-      : m[1];
-  const [r, g, b] = [0, 2, 4].map((i) =>
-    Number.parseInt(h.slice(i, i + 2), 16)
-  );
-  const lum = (0.299 * (r ?? 0) + 0.587 * (g ?? 0) + 0.114 * (b ?? 0)) / 255;
-  return lum > 0.6 ? "#111" : "#fff";
 }
 
 const sideWord = (side: Side) => (side === "buy" ? "Compra" : "Venda");
@@ -239,8 +223,6 @@ function BuySellBar({
   quote,
   digits,
   spreadPips,
-  up,
-  down,
   onSide,
 }: {
   chartSymbol: string;
@@ -248,23 +230,21 @@ function BuySellBar({
   quote: { bid: number; ask: number } | undefined;
   digits: number;
   spreadPips: number | null;
-  up: string;
-  down: string;
   onSide: (s: Side) => void;
 }) {
   const box =
-    "flex min-w-[84px] flex-col items-start rounded-md px-2.5 py-1 text-left leading-tight shadow-sm active:scale-[0.97]";
+    "flex min-w-[84px] flex-col items-start rounded-md border px-2.5 py-1 text-left leading-tight shadow-sm backdrop-blur-sm active:scale-[0.97]";
   return (
     <div className="pointer-events-auto flex items-center gap-1.5">
       <SymbolIcon className="size-7" label={label} symbol={chartSymbol} />
       <button
         className={box}
         onClick={() => onSide("sell")}
-        style={{ background: down, color: textOn(down) }}
+        style={sideTexture("sell")}
         type="button"
       >
         <span className="font-semibold text-[10px] uppercase tracking-wide opacity-90">
-          Vender
+          ▼ Vender
         </span>
         <span className="font-mono font-semibold text-[13px] tabular-nums">
           {quote ? priceText(quote.bid, digits) : "—"}
@@ -276,11 +256,11 @@ function BuySellBar({
       <button
         className={box}
         onClick={() => onSide("buy")}
-        style={{ background: up, color: textOn(up) }}
+        style={sideTexture("buy")}
         type="button"
       >
         <span className="font-semibold text-[10px] uppercase tracking-wide opacity-90">
-          Comprar
+          ▲ Comprar
         </span>
         <span className="font-mono font-semibold text-[13px] tabular-nums">
           {quote ? priceText(quote.ask, digits) : "—"}
@@ -607,14 +587,10 @@ function Inner({
   chartSymbol,
   label,
   name,
-  up,
-  down,
 }: {
   chartSymbol: string;
   label: string;
   name: string;
-  up: string;
-  down: string;
 }) {
   const ui = useTradeUi();
   const draft = useDraft();
@@ -638,12 +614,10 @@ function Inner({
           <BuySellBar
             chartSymbol={chartSymbol}
             digits={link.digits}
-            down={down}
             label={label}
             onSide={onSide}
             quote={link.quote}
             spreadPips={spreadOf(link)}
-            up={up}
           />
           {quick.error ? (
             <p className="pointer-events-auto rounded-md bg-card/95 px-2 py-1 text-[var(--down)] text-xs shadow">
@@ -690,8 +664,6 @@ export function ChartTrade(props: {
   chartSymbol: string;
   label: string;
   name: string;
-  up: string;
-  down: string;
 }) {
   return (
     <TelegramProvider fallback={null}>
