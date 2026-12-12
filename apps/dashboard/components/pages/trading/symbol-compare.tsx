@@ -1,10 +1,6 @@
 "use client";
 
 import {
-  ChartTooltip,
-  Grid,
-  Line,
-  LineChart,
   RadarArea,
   RadarAxis,
   RadarChart,
@@ -12,8 +8,6 @@ import {
   RadarGrid,
   RadarLabels,
   type RadarMetric,
-  XAxis,
-  YAxis,
 } from "@bklitui/ui/charts";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Icon } from "@/lib/icons";
@@ -30,6 +24,7 @@ import type { RangeId } from "@/lib/markets/history";
 import { useSymbolSearch } from "@/lib/markets/trading";
 import { useHistory } from "@/lib/markets/use-overview";
 import { cn } from "@/lib/utils";
+import { CompareChart } from "./compare-chart";
 import { Card } from "./fundamentals-ui";
 
 /**
@@ -560,40 +555,15 @@ function CompareView({
     return <Heatmap matrix={matrix} stats={stats} />;
   }
   return (
-    <LineChart
-      aspectRatio="1.6 / 1"
-      data={rows}
-      margin={{ top: 12, right: 44, bottom: 28, left: 4 }}
-    >
-      <Grid
-        highlightRowStroke="var(--foreground)"
-        highlightRowStrokeOpacity={0.3}
-        highlightRowValues={[0]}
-        horizontal
-      />
-      {series.map((s, i) => (
-        <Line
-          dataKey={s.symbol}
-          key={s.symbol}
-          stroke={colors[i]}
-          strokeWidth={s.symbol === main ? 2.5 : 1.75}
-        />
-      ))}
-      <YAxis
-        formatValue={(v: number) => `${Math.round(v)}%`}
-        orientation="right"
-      />
-      <XAxis />
-      <ChartTooltip
-        rows={(p: Record<string, unknown>) =>
-          series.map((s, i) => ({
-            color: colors[i] ?? MAIN_COLOR,
-            label: s.label,
-            value: signed(Number(p[s.symbol] ?? 0), 2),
-          }))
-        }
-      />
-    </LineChart>
+    <CompareChart
+      lines={series.map((s, i) => ({
+        symbol: s.symbol,
+        label: s.label,
+        color: colors[i] ?? MAIN_COLOR,
+      }))}
+      main={main}
+      rows={rows}
+    />
   );
 }
 
