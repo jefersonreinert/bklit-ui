@@ -6,12 +6,12 @@ import {
   useMotionValue,
   useTransform,
 } from "motion/react";
-import { type PointerEvent, useRef } from "react";
+import { type PointerEvent, type ReactNode, useRef } from "react";
 import { SymbolIcon } from "./symbol-icon";
 
 /**
- * 3D coin of the IA tab: the asset's logo on one face, the ticker on the
- * other, a thick metallic edge, in the theme's dashboard colour. Turns
+ * 3D coin of the IA tab: the asset's logo covering both faces, a thin
+ * metallic rim and thick edge in the theme's dashboard colour. Turns
  * slowly, fast while Claude is researching, and can be spun with a finger.
  */
 
@@ -25,34 +25,32 @@ const metal =
   "radial-gradient(circle at 32% 26%, color-mix(in oklab, var(--kpi-1) 35%, white) 0%, var(--kpi-1) 55%, color-mix(in oklab, var(--kpi-1) 70%, black) 100%)";
 const edge = "color-mix(in oklab, var(--kpi-1) 75%, black)";
 
-function Face({
-  back,
-  children,
-}: {
-  back?: boolean;
-  children: React.ReactNode;
-}) {
+/** Rim width: the metal ring around the logo. */
+const RIM = 7;
+
+function Face({ back, children }: { back?: boolean; children: ReactNode }) {
   return (
     <div
-      className="absolute inset-0 flex items-center justify-center rounded-full"
+      className="absolute inset-0 rounded-full"
       style={{
         background: metal,
         backfaceVisibility: "hidden",
         transform: `${back ? "rotateY(180deg) " : ""}translateZ(${EDGE / 2}px)`,
         boxShadow:
-          "inset 0 0 0 6px color-mix(in oklab, var(--kpi-1) 55%, black), inset 0 0 0 9px color-mix(in oklab, var(--kpi-1) 30%, white), inset 0 -8px 18px rgb(0 0 0 / 0.25)",
+          "inset 0 0 0 2px color-mix(in oklab, var(--kpi-1) 30%, white), inset 0 -6px 14px rgb(0 0 0 / 0.25)",
       }}
     >
-      {/* Milled ring */}
+      {/* The logo covers the whole face inside the rim */}
       <div
-        className="absolute inset-[14px] rounded-full"
+        className="absolute overflow-hidden rounded-full bg-white"
         style={{
-          background:
-            "repeating-conic-gradient(from 0deg, rgb(255 255 255 / 0.18) 0 2deg, transparent 2deg 6deg)",
-          mask: "radial-gradient(circle, transparent 62%, black 63%)",
+          inset: RIM,
+          boxShadow:
+            "0 0 0 1.5px color-mix(in oklab, var(--kpi-1) 60%, black), inset 0 2px 6px rgb(0 0 0 / 0.25)",
         }}
-      />
-      {children}
+      >
+        {children}
+      </div>
     </div>
   );
 }
@@ -142,21 +140,26 @@ export function AiCoin({
           );
         })}
         <Face>
-          <div className="relative flex size-[86px] items-center justify-center rounded-full bg-white shadow-inner">
-            <SymbolIcon className="size-16" label={label} symbol={symbol} />
-          </div>
+          <SymbolIcon
+            className="size-full text-5xl ring-0"
+            label={label}
+            symbol={symbol}
+          />
           <motion.div
             className="pointer-events-none absolute inset-0 rounded-full"
             style={{ background: shine }}
           />
         </Face>
         <Face back>
-          <div className="relative flex flex-col items-center text-white drop-shadow">
-            <span className="font-bold text-2xl tracking-tight">{label}</span>
-            <span className="text-[11px] uppercase tracking-[0.3em] opacity-80">
-              ✦ IA ✦
-            </span>
-          </div>
+          <SymbolIcon
+            className="size-full text-5xl ring-0"
+            label={label}
+            symbol={symbol}
+          />
+          <motion.div
+            className="pointer-events-none absolute inset-0 rounded-full"
+            style={{ background: shine }}
+          />
         </Face>
       </motion.div>
       {/* Floor shadow */}

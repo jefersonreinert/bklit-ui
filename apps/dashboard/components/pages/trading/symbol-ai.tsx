@@ -1,6 +1,11 @@
 "use client";
 
-import { Gauge } from "@bklitui/ui/charts";
+import {
+  Gauge,
+  renderPatternPreset,
+  useChartFillStyle,
+} from "@bklitui/ui/charts";
+import { type CSSProperties, type ReactNode, useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { appLocale } from "@/lib/i18n/locale";
@@ -25,11 +30,77 @@ const IMPACT_LABEL: Record<News["impact"], string> = {
   neutral: "Neutra",
   negative: "Negativa",
 };
-const IMPACT_COLOR: Record<News["impact"], string> = {
-  positive: "var(--up)",
-  neutral: "color-mix(in oklab, var(--kpi-1) 45%, transparent)",
-  negative: "var(--down)",
-};
+type Impact = News["impact"];
+interface Paint {
+  defs: ReactNode;
+  grad: string;
+  pat: string;
+}
+
+/**
+ * News impact in the app's chart look instead of green/red: the theme's
+ * dashboard colour (--kpi-1) and the fill style chosen in Settings.
+ * Positive = full colour (gradient/solid per the setting), neutral = soft
+ * wash, negative = the chosen texture (diagonal lines by default).
+ */
+function useImpactPaint(): Paint {
+  const fill = useChartFillStyle();
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const grad = `ai-imp-g-${uid}`;
+  const pat = `ai-imp-p-${uid}`;
+  const defs = (
+    <svg aria-hidden="true" className="absolute size-0 overflow-hidden">
+      <defs>
+        <linearGradient id={grad} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor={COLOR} stopOpacity={1} />
+          <stop
+            offset="100%"
+            stopColor={COLOR}
+            stopOpacity={fill.mode === "gradient" ? 0.5 : 0.9}
+          />
+        </linearGradient>
+        {renderPatternPreset(
+          fill.mode === "pattern" ? fill.pattern : "diagonal-up",
+          pat,
+          { color: COLOR, scale: fill.scale, opacity: 1 }
+        )}
+      </defs>
+    </svg>
+  );
+  return { defs, grad, pat };
+}
+
+function Swatch({
+  impact,
+  paint,
+  className,
+  style,
+  title,
+}: {
+  impact: Impact;
+  paint: Paint;
+  className?: string;
+  style?: CSSProperties;
+  title?: string;
+}) {
+  return (
+    <svg aria-hidden="true" className={cn("block", className)} style={style}>
+      {title ? <title>{title}</title> : null}
+      {impact === "positive" ? (
+        <rect fill={`url(#${paint.grad})`} height="100%" width="100%" />
+      ) : null}
+      {impact === "neutral" ? (
+        <rect fill={COLOR} fillOpacity={0.22} height="100%" width="100%" />
+      ) : null}
+      {impact === "negative" ? (
+        <>
+          <rect fill={COLOR} fillOpacity={0.08} height="100%" width="100%" />
+          <rect fill={`url(#${paint.pat})`} height="100%" width="100%" />
+        </>
+      ) : null}
+    </svg>
+  );
+}
 const SENTIMENT_LABEL = {
   bullish: "Otimista",
   neutral: "Neutro",
@@ -78,6 +149,7 @@ function Sentiment({ r }: { r: StockReport }) {
 }
 
 function NewsMix({ news }: { news: News[] }) {
+  const paint = useImpactPaint();
   if (news.length === 0) {
     return null;
   }
@@ -94,24 +166,32 @@ function NewsMix({ news }: { news: News[] }) {
   const most = Math.max(1, ...days.map(([, l]) => l.length));
   return (
     <Card aside={`${news.length} notícias`} title="Impacto das notícias">
-      <div className="flex h-3 overflow-hidden rounded-full">
+      {paint.defs}
+      <div className="flex h-4 gap-0.5 overflow-hidden rounded-md">
         {counts.map(({ k, n }) =>
           n ? (
-            <div
+            <Swatch
+              className="h-full"
+              impact={k}
               key={k}
-              style={{
-                width: `${(n / news.length) * 100}%`,
-                background: IMPACT_COLOR[k],
-              }}
+              paint={paint}
+              style={{ width: `${(n / news.length) * 100}%` }}
             />
           ) : null
         )}
       </div>
       <div className="mt-2 grid grid-cols-3 text-center text-xs">
         {counts.map(({ k, n }) => (
-          <div key={k}>
+          <div className="flex flex-col items-center" key={k}>
             <p className="font-semibold text-sm tabular-nums">{n}</p>
-            <p className="text-muted-foreground">{IMPACT_LABEL[k]}</p>
+            <p className="flex items-center gap-1.5 text-muted-foreground">
+              <Swatch
+                className="size-2.5 overflow-hidden rounded-[3px]"
+                impact={k}
+                paint={paint}
+              />
+              {IMPACT_LABEL[k]}
+            </p>
           </div>
         ))}
       </div>
@@ -120,14 +200,15 @@ function NewsMix({ news }: { news: News[] }) {
         {days.map(([d, list]) => (
           <div className="flex flex-1 flex-col items-center gap-1" key={d}>
             <div
-              className="flex w-full max-w-6 flex-col-reverse overflow-hidden rounded-md"
+              className="flex w-full max-w-6 flex-col-reverse gap-0.5 overflow-hidden rounded-md"
               style={{ height: `${(list.length / most) * 72}px` }}
             >
               {list.map((n) => (
-                <div
-                  className="flex-1 border-background border-t"
+                <Swatch
+                  className="w-full flex-1"
+                  impact={n.impact}
                   key={n.url + n.title}
-                  style={{ background: IMPACT_COLOR[n.impact] }}
+                  paint={paint}
                   title={n.title}
                 />
               ))}
@@ -141,11 +222,13 @@ function NewsMix({ news }: { news: News[] }) {
 }
 
 function NewsList({ news }: { news: News[] }) {
+  const paint = useImpactPaint();
   if (news.length === 0) {
     return null;
   }
   return (
     <Card title="Notícias encontradas">
+      {paint.defs}
       <ul className="flex flex-col">
         {news.map((n) => (
           <li className="border-t first:border-t-0" key={n.url + n.title}>
@@ -155,9 +238,10 @@ function NewsList({ news }: { news: News[] }) {
               rel="noreferrer"
               target="_blank"
             >
-              <span
-                className="mt-1.5 size-2 shrink-0 rounded-full"
-                style={{ background: IMPACT_COLOR[n.impact] }}
+              <Swatch
+                className="mt-1 size-3 shrink-0 overflow-hidden rounded-full"
+                impact={n.impact}
+                paint={paint}
               />
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-muted-foreground text-xs">
@@ -227,12 +311,18 @@ function Catalysts({ r }: { r: StockReport }) {
 }
 
 function RisksOpps({ r }: { r: StockReport }) {
+  const paint = useImpactPaint();
   if (r.risks.length + r.opportunities.length === 0) {
     return null;
   }
-  const col = (title: string, items: string[], color: string) => (
+  const col = (title: string, items: string[], impact: Impact) => (
     <div className="flex-1">
-      <p className="mb-2 font-medium text-sm" style={{ color }}>
+      <p className="mb-2 flex items-center gap-1.5 font-medium text-sm">
+        <Swatch
+          className="size-3 overflow-hidden rounded-[3px]"
+          impact={impact}
+          paint={paint}
+        />
         {title}
       </p>
       <ul className="flex flex-col gap-1.5">
@@ -240,7 +330,7 @@ function RisksOpps({ r }: { r: StockReport }) {
           <li className="flex gap-2 text-sm" key={t}>
             <span
               className="mt-1.5 size-1.5 shrink-0 rounded-full"
-              style={{ background: color }}
+              style={{ background: COLOR }}
             />
             {t}
           </li>
@@ -250,9 +340,10 @@ function RisksOpps({ r }: { r: StockReport }) {
   );
   return (
     <Card title="Oportunidades × riscos">
+      {paint.defs}
       <div className="flex flex-col gap-4 sm:flex-row">
-        {col("Oportunidades", r.opportunities, "var(--up)")}
-        {col("Riscos", r.risks, "var(--down)")}
+        {col("Oportunidades", r.opportunities, "positive")}
+        {col("Riscos", r.risks, "negative")}
       </div>
     </Card>
   );
