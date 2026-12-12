@@ -52,6 +52,7 @@ import { cn } from "@/lib/utils";
 import { Deferred } from "./deferred";
 import type { OverviewFocus } from "./overview-focus";
 import { RangeChart } from "./range-chart";
+import { SymbolCompare } from "./symbol-compare";
 import { SymbolFundamentals } from "./symbol-fundamentals";
 import { SymbolIcon } from "./symbol-icon";
 import { SymbolStats } from "./symbol-stats";
@@ -571,6 +572,9 @@ function Body({
         )}
       >
         <KeyData day={day.data} digits={digits} />
+        <Deferred minHeight={560}>
+          <SymbolCompare label={item.label} symbol={item.symbol} />
+        </Deferred>
         <SymbolFundamentals
           digits={digits}
           focus={focus}
