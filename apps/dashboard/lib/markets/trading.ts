@@ -150,6 +150,39 @@ export const CANDLE_COLORS = {
   borderDown: "#000000",
 } as const;
 
+/**
+ * Dark theme: monochrome candles on a black chart without grid lines
+ * (light bodies up, graphite down, grey borders and wicks).
+ */
+export const DARK_CANDLE_COLORS = {
+  bodyUp: "#D9D9DB",
+  bodyDown: "#373739",
+  wickUp: "#9C9C9C",
+  wickDown: "#9C9C9C",
+  borderUp: "#808080",
+  borderDown: "#808080",
+} as const;
+
+const CANDLE_KEYS = Object.keys(
+  CANDLE_COLORS
+) as (keyof typeof CANDLE_COLORS)[];
+
+/**
+ * The chart as drawn in the dark theme: black background, no grid, and the
+ * monochrome candles unless the user picked their own candle colours.
+ */
+export function darkChart(s: ChartSettings): ChartSettings {
+  const stock = CANDLE_KEYS.every(
+    (k) => s[k].toLowerCase() === CANDLE_COLORS[k].toLowerCase()
+  );
+  return {
+    ...s,
+    ...(stock ? DARK_CANDLE_COLORS : {}),
+    gridEnabled: false,
+    background: "#000000",
+  };
+}
+
 /** Bump to replace saved candle colors with CANDLE_COLORS once. */
 const CANDLE_PALETTE = 1;
 

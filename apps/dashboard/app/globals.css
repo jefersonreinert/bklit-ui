@@ -578,6 +578,12 @@
   --chart-label: var(--muted-foreground);
 }
 
+/* Dark theme chart: monochrome OHLC legend / tooltip values */
+.dark .mt5 {
+  --up: #d9d9db;
+  --down: #808080;
+}
+
 /*
  * Trading screen on a phone Home Screen app: iOS can stop a fixed
  * `inset-0` box short of the screen bottom (an empty band under the chart
@@ -610,7 +616,11 @@ html {
   --shiki-token-constant: #b0562f;
   --shiki-token-parameter: #7a5a45;
   --shiki-token-punctuation: var(--muted-foreground);
-  --shiki-token-comment: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
+  --shiki-token-comment: color-mix(
+    in oklab,
+    var(--muted-foreground) 85%,
+    transparent
+  );
   --shiki-token-link: var(--chart-2);
 }
 .dark .note-code {

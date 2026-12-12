@@ -1,4 +1,6 @@
 import { useMemo, useRef, useState } from "react";
+import { useTheme } from "next-themes";
+import { darkChart } from "@/lib/markets/trading";
 import type { PineOutput } from "@/lib/markets/pine";
 import useMeasure from "react-use-measure";
 import {
@@ -66,8 +68,11 @@ function OhlcLegend({ precision }: { precision: number }) {
   );
 }
 
-export function SVGChart({ data, settings, drawingProps, goToDate, followLast, onReachStart, pine = [] }: SVGChartProps) {
+export function SVGChart({ data, settings: chosen, drawingProps, goToDate, followLast, onReachStart, pine = [] }: SVGChartProps) {
   const [ref, bounds] = useMeasure();
+  const { resolvedTheme } = useTheme();
+  const dark = resolvedTheme === "dark";
+  const settings = useMemo(() => (dark ? darkChart(chosen) : chosen), [dark, chosen]);
   const [view, setView] = useState<ChartView | null>(null);
   const panes = pine.filter((o) => o.result && !o.result.overlay);
   const tables = useMemo(() => overlayTables(pine), [pine]);
@@ -161,7 +166,7 @@ export function SVGChart({ data, settings, drawingProps, goToDate, followLast, o
         />
 
         <LivePriceLine
-          color={settings.bodyDown}
+          color={dark ? settings.bodyUp : settings.bodyDown}
           precision={precision}
           textColor="#000000"
         />
