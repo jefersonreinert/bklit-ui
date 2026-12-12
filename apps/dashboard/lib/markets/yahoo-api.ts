@@ -5,6 +5,11 @@
  * how long browsers / the edge may keep it.
  */
 
+import {
+  type EconEvent,
+  forexFactoryCalendar,
+  investingCalendar,
+} from "../server/markets";
 import { parseSpark, type Spark } from "./explore";
 import {
   parseFundamentals,
@@ -535,4 +540,96 @@ export async function loadCandles(
   const body = toCandleBody((await res.json()) as YahooChart);
   candleCache.set(key, { at: Date.now(), body });
   return { status: 200, body, maxAge };
+}
+
+/* ── Symbol search ─────────────────────────────────────────────────── */
+
+interface YahooSearchQuote {
+  symbol?: string;
+  shortname?: string;
+  longname?: string;
+  exchDisp?: string;
+  quoteType?: string;
+  typeDisp?: string;
+}
+
+/** Stocks, ETFs, indices, forex, futures and crypto matching `q`. */
+export async function loadSearch(query: string): Promise<Answer> {
+  const q = query.trim().slice(0, 40);
+  if (!q) {
+    return { status: 200, body: { results: [] }, maxAge: 0 };
+  }
+  const res = await fetch(
+    `https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=15&newsCount=0&listsCount=0`,
+    { headers: HEADERS }
+  ).catch(() => null);
+  if (!res?.ok) {
+    return {
+      status: 502,
+      body: { error: "Busca indisponível.", results: [] },
+      maxAge: 0,
+    };
+  }
+  const json = (await res.json().catch(() => ({}))) as {
+    quotes?: YahooSearchQuote[];
+  };
+  const results = (json.quotes ?? [])
+    .filter((x) => x.symbol)
+    .map((x) => ({
+      symbol: x.symbol as string,
+      name: x.shortname ?? x.longname ?? x.symbol ?? "",
+      exchange: x.exchDisp ?? "",
+      type: x.typeDisp ?? x.quoteType ?? "",
+    }));
+  return { status: 200, body: { results }, maxAge: 600 };
+}
+
+/* ── Economic calendar ─────────────────────────────────────────────── */
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const CALENDAR_TTL_MS = 5 * 60_000;
+const calendarCache = new Map<string, { at: number; data: unknown }>();
+
+async function calendarEvents(from: string, to: string) {
+  try {
+    const events = await investingCalendar(from, to);
+    if (events.length) {
+      return { events, source: "Investing.com" };
+    }
+  } catch {
+    // Investing.com may block servers: fall back to ForexFactory
+  }
+  const weeks = await Promise.allSettled([
+    forexFactoryCalendar("thisweek"),
+    forexFactoryCalendar("nextweek"),
+  ]);
+  const start = new Date(`${from}T00:00:00Z`).getTime() - 86_400_000;
+  const end = new Date(`${to}T23:59:59Z`).getTime() + 86_400_000;
+  const events = weeks
+    .flatMap((w) => (w.status === "fulfilled" ? w.value : []))
+    .filter((e: EconEvent) => {
+      const t = new Date(e.time).getTime();
+      return t >= start && t <= end;
+    });
+  return { events, source: "ForexFactory" };
+}
+
+/** Economic calendar for a date range (YYYY-MM-DD). */
+export async function loadCalendar(from: string, to: string): Promise<Answer> {
+  if (!(DAY.test(from) && DAY.test(to))) {
+    return fail(400, "Datas inválidas.");
+  }
+  const key = `${from}:${to}`;
+  const hit = calendarCache.get(key);
+  if (hit && Date.now() - hit.at < CALENDAR_TTL_MS) {
+    return { status: 200, body: hit.data, maxAge: 120 };
+  }
+  const result = await calendarEvents(from, to);
+  const data = {
+    ...result,
+    events: result.events.sort((a, b) => a.time.localeCompare(b.time)),
+    updatedAt: new Date().toISOString(),
+  };
+  calendarCache.set(key, { at: Date.now(), data });
+  return { status: 200, body: data, maxAge: 120 };
 }
