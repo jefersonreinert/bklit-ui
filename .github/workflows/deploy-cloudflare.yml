@@ -8,6 +8,7 @@ on:
       - "packages/ui/**"
       - "packages/icons/**"
       - "packages/studio/src/styles/**"
+      - "services/markets-worker/**"
       - "pnpm-lock.yaml"
       - ".github/workflows/deploy-cloudflare.yml"
   workflow_dispatch:
@@ -72,7 +73,17 @@ jobs:
           export CONVEX_SELF_HOSTED_ADMIN_KEY="$(printf '%s' "$CONVEX_SELF_HOSTED_ADMIN_KEY" | tr -d '[:space:]')"
           npx convex deploy
 
+      - name: Deploy markets Worker
+        if: steps.secrets.outputs.ok == 'true'
+        # The app falls back to its own /api/markets routes without it
+        continue-on-error: true
+        working-directory: apps/dashboard
+        run: npx wrangler deploy -c ../../services/markets-worker/wrangler.jsonc
+
       - name: Build and deploy
         if: steps.secrets.outputs.ok == 'true'
         working-directory: apps/dashboard
+        env:
+          # Symbol overview data from the small markets Worker (fast start)
+          NEXT_PUBLIC_MARKETS_API: https://casa-brasa-markets.casabrasa.workers.dev
         run: npx opennextjs-cloudflare build && npx opennextjs-cloudflare deploy

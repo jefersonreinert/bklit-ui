@@ -1,0 +1,12 @@
+{
+  // Small Worker for the symbol overview's market data (see src/index.ts).
+  // Deployed by .github/workflows/deploy-cloudflare.yml before the dashboard.
+  "$schema": "../../apps/dashboard/node_modules/wrangler/config-schema.json",
+  "name": "casa-brasa-markets",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "keep_vars": true
+}
