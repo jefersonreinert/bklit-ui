@@ -43,11 +43,7 @@ import {
   type Quote,
   type WatchItem,
 } from "@/lib/markets/trading";
-import {
-  prefetchOverview,
-  useHistory,
-  useSymbolNews,
-} from "@/lib/markets/use-overview";
+import { prefetchOverview, useHistory } from "@/lib/markets/use-overview";
 import { cn } from "@/lib/utils";
 import { Deferred } from "./deferred";
 import type { OverviewFocus } from "./overview-focus";
@@ -56,6 +52,7 @@ import { SymbolAi } from "./symbol-ai";
 import { SymbolCompare } from "./symbol-compare";
 import { SymbolFundamentals } from "./symbol-fundamentals";
 import { SymbolIcon } from "./symbol-icon";
+import { SymbolNews } from "./symbol-news";
 import { SymbolStats } from "./symbol-stats";
 import { TechnicalsGauge } from "./technicals-gauge";
 import { changeClass, PriceText, pct, signed } from "./trading-watchlist";
@@ -113,49 +110,6 @@ function KeyData({ day, digits }: { day: History | null; digits: number }) {
         </div>
       ))}
     </section>
-  );
-}
-
-function News({ symbol }: { symbol: string }) {
-  const news = useSymbolNews(symbol, true);
-  if (news.loading) {
-    return (
-      <div className="flex justify-center py-8">
-        <Spinner />
-      </div>
-    );
-  }
-  if (!news.data?.length) {
-    return (
-      <p className="py-8 text-center text-muted-foreground text-sm">
-        {news.error ?? "Sem notícias recentes para este ativo."}
-      </p>
-    );
-  }
-  return (
-    <ul className="flex flex-col">
-      {news.data.slice(0, 25).map((n) => (
-        <li className="border-b" key={n.link}>
-          <a
-            className="flex flex-col gap-0.5 py-3"
-            href={n.link}
-            rel="noreferrer"
-            target="_blank"
-          >
-            <span className="text-muted-foreground text-xs">
-              {new Date(n.date).toLocaleString(appLocale(), {
-                dateStyle: "short",
-                timeStyle: "short",
-              })}{" "}
-              · {n.source || "Yahoo Finance"}
-            </span>
-            <span className="font-medium text-[15px] leading-snug">
-              {n.title}
-            </span>
-          </a>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -471,7 +425,7 @@ function ExtraTabs({
     <>
       {tab === "news" || seen.news ? (
         <div className={cn("px-4 py-4", tab !== "news" && "hidden")}>
-          <News symbol={item.symbol} />
+          <SymbolNews symbol={item.symbol} />
         </div>
       ) : null}
       {tab === "ai" || seen.ai ? (

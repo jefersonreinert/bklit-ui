@@ -1,19 +1,26 @@
 "use client";
 
-import {
-  Gauge,
-  renderPatternPreset,
-  useChartFillStyle,
-} from "@bklitui/ui/charts";
-import { type CSSProperties, type ReactNode, useId } from "react";
+import { Gauge } from "@bklitui/ui/charts";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { appLocale } from "@/lib/i18n/locale";
+import { useFundamentals } from "@/lib/markets/use-overview";
 import { useResearch } from "@/lib/markets/use-research";
 import type { StockReport } from "@/lib/server/stock-research";
 import { cn } from "@/lib/utils";
 import { AiCoin } from "./ai-coin";
+import { DividendHistory } from "./ai-market-cards";
+import { type Impact, Swatch, useImpactPaint } from "./ai-paint";
+import {
+  BullBear,
+  Competitors,
+  Scenarios,
+  Segments,
+  Technical,
+  Themes,
+} from "./ai-report-cards";
 import { Card, COLOR } from "./fundamentals-ui";
+import { Analysts as MarketAnalysts, PriceTarget } from "./symbol-fundamentals";
 
 /**
  * IA tab of the symbol overview: a 3D coin with the asset's logo, and
@@ -30,77 +37,6 @@ const IMPACT_LABEL: Record<News["impact"], string> = {
   neutral: "Neutra",
   negative: "Negativa",
 };
-type Impact = News["impact"];
-interface Paint {
-  defs: ReactNode;
-  grad: string;
-  pat: string;
-}
-
-/**
- * News impact in the app's chart look instead of green/red: the theme's
- * dashboard colour (--kpi-1) and the fill style chosen in Settings.
- * Positive = full colour (gradient/solid per the setting), neutral = soft
- * wash, negative = the chosen texture (diagonal lines by default).
- */
-function useImpactPaint(): Paint {
-  const fill = useChartFillStyle();
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const grad = `ai-imp-g-${uid}`;
-  const pat = `ai-imp-p-${uid}`;
-  const defs = (
-    <svg aria-hidden="true" className="absolute size-0 overflow-hidden">
-      <defs>
-        <linearGradient id={grad} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor={COLOR} stopOpacity={1} />
-          <stop
-            offset="100%"
-            stopColor={COLOR}
-            stopOpacity={fill.mode === "gradient" ? 0.5 : 0.9}
-          />
-        </linearGradient>
-        {renderPatternPreset(
-          fill.mode === "pattern" ? fill.pattern : "diagonal-up",
-          pat,
-          { color: COLOR, scale: fill.scale, opacity: 1 }
-        )}
-      </defs>
-    </svg>
-  );
-  return { defs, grad, pat };
-}
-
-function Swatch({
-  impact,
-  paint,
-  className,
-  style,
-  title,
-}: {
-  impact: Impact;
-  paint: Paint;
-  className?: string;
-  style?: CSSProperties;
-  title?: string;
-}) {
-  return (
-    <svg aria-hidden="true" className={cn("block", className)} style={style}>
-      {title ? <title>{title}</title> : null}
-      {impact === "positive" ? (
-        <rect fill={`url(#${paint.grad})`} height="100%" width="100%" />
-      ) : null}
-      {impact === "neutral" ? (
-        <rect fill={COLOR} fillOpacity={0.22} height="100%" width="100%" />
-      ) : null}
-      {impact === "negative" ? (
-        <>
-          <rect fill={COLOR} fillOpacity={0.08} height="100%" width="100%" />
-          <rect fill={`url(#${paint.pat})`} height="100%" width="100%" />
-        </>
-      ) : null}
-    </svg>
-  );
-}
 const SENTIMENT_LABEL = {
   bullish: "Otimista",
   neutral: "Neutro",
@@ -463,7 +399,15 @@ export function SymbolAi({
   price: number | null;
 }) {
   const { data, steps, running, error, run } = useResearch(symbol, name, price);
+  const { data: f } = useFundamentals(symbol);
   const r = data?.report;
+  const market = (
+    <>
+      <DividendHistory f={f} symbol={symbol} view={r?.dividendView} />
+      {f ? <PriceTarget digits={2} f={f} /> : null}
+      {f ? <MarketAnalysts f={f} /> : null}
+    </>
+  );
   let buttonLabel = "Pesquisar agora";
   if (running) {
     buttonLabel = "Pesquisando…";
@@ -508,19 +452,28 @@ export function SymbolAi({
       {r ? (
         <>
           <Sentiment r={r} />
+          <Scenarios price={price} r={r} />
           <NewsMix news={r.news} />
+          <Themes r={r} />
           <Insights r={r} />
+          <BullBear r={r} />
           <Catalysts r={r} />
           <RisksOpps r={r} />
+          <Technical price={price} r={r} />
+          <Segments r={r} />
           <Metrics r={r} />
+          {market}
           <Analysts price={price} r={r} />
+          <Competitors r={r} />
           <NewsList news={r.news} />
           <p className="text-center text-muted-foreground text-xs">
             Gerado pelo Claude (Anthropic) com busca na web. Confira as fontes;
             não é recomendação de investimento.
           </p>
         </>
-      ) : null}
+      ) : (
+        market
+      )}
     </div>
   );
 }

@@ -197,9 +197,9 @@ export interface NewsItem {
 }
 
 const newsUrl = (symbol: string) =>
-  `${API}/markets/news/?symbol=${encodeURIComponent(symbol)}`;
+  `${API}/markets/news/?symbol=${encodeURIComponent(symbol)}&v=2`;
 
-/** Yahoo Finance headlines for one symbol (markets Worker, else the app). */
+/** Headlines for one symbol (Yahoo + Google News across big outlets) (markets Worker, else the app). */
 export function useSymbolNews(symbol: string | null, enabled: boolean) {
   const res = useCached<{ items?: NewsItem[] }>(
     symbol && enabled ? newsUrl(symbol) : null,
@@ -210,6 +210,22 @@ export function useSymbolNews(symbol: string | null, enabled: boolean) {
     error: res.error ? "Sem notícias agora." : null,
     loading: res.loading,
   };
+}
+
+export interface DividendHistory {
+  currency: string;
+  payments: { date: number; amount: number }[];
+}
+
+/** Dividend payments of the last 10 years (Yahoo; markets Worker first). */
+export function useDividends(symbol: string | null) {
+  const res = useCached<DividendHistory>(
+    symbol && !NOT_A_COMPANY.test(symbol)
+      ? `${API}/markets/dividends/?symbol=${encodeURIComponent(symbol)}`
+      : null,
+    { freshMs: 6 * 3_600_000, persist: true }
+  );
+  return { data: res.data, loading: res.loading };
 }
 
 /**
