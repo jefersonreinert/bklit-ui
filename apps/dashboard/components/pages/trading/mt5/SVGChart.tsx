@@ -23,6 +23,7 @@ import {
 } from "./charts/pine-layer";
 import type { Candle, ChartSettings } from "./engine/ChartEngine";
 import { DrawingLayer, type DrawingLayerProps } from "./tv/drawing-layer";
+import { TradeLayer } from "./charts/trade-layer";
 import { formatTooltipDate, tzShortLabel } from "./lib/timezone";
 import { appLocale } from "@/lib/i18n/locale";
 
@@ -202,6 +203,9 @@ export function SVGChart({ data, settings, drawingProps, goToDate, followLast, o
 
         {/* Drawing layer — rendered above candles/crosshair */}
         {drawingProps && <DrawingLayer {...drawingProps} />}
+
+        {/* Order preview, positions and pending orders (MT5 EA) */}
+        <TradeLayer up={settings.bodyUp} down={settings.bodyDown} />
 
         <XAxis numTicks={Math.max(2, Math.floor((bounds.width || 800) / 120))} timezone={timezone} />
 

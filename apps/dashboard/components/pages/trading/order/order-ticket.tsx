@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -14,6 +14,12 @@ import {
   type Side,
   type SymbolSpec,
 } from "@/lib/journal/lot";
+import {
+  playFill,
+  setDraft,
+  useDraft,
+  useTradeUi,
+} from "@/lib/journal/quick-trade";
 import {
   computeTicket,
   type Ticket,
@@ -416,7 +422,7 @@ function Summary({
   );
 }
 
-function LastCommand({
+export function LastCommand({
   account,
   id,
 }: {
@@ -425,6 +431,13 @@ function LastCommand({
 }) {
   const list = useQuery(api.eatrade.commands, id ? { account } : "skip");
   const c = list?.find((x) => x.id === id);
+  const rang = useRef<string | null>(null);
+  useEffect(() => {
+    if (c?.result?.ok && rang.current !== c.id) {
+      rang.current = c.id;
+      playFill();
+    }
+  }, [c]);
   if (!c) {
     return null;
   }
@@ -451,26 +464,110 @@ function sendLabel(side: Side, lot: number, symbol: string, confirm: boolean) {
   return `${verb} ${lotText(lot)} ${symbol}`;
 }
 
-export function OrderTicket({
-  session,
-  symbol,
-  onSymbol,
-  spec,
-}: {
-  session: Session;
-  symbol: string;
-  onSymbol: (s: string) => void;
-  spec: SymbolSpec | undefined;
-}) {
-  const send = useMutation(api.eatrade.sendOrder);
-  const linked = useLinked();
-  const [prefs, setPrefs] = useLocal<TicketPrefs>("cb:trade:ticket", DEFAULTS);
-  const set: SetPrefs = (p) => setPrefs((x) => ({ ...x, ...p }));
+/**
+ * Side, type and prices: local state on the "Operar" screen; on the chart
+ * (`bound`) the shared draft, so the lines dragged on the chart and the
+ * ticket stay the same order.
+ */
+function useOrderState(bound: boolean) {
+  const draft = useDraft();
   const [side, setSide] = useState<Side>("buy");
   const [type, setType] = useState<OrderType>("market");
   const [pendingPrice, setPendingPrice] = useState(0);
   const [slPrice, setSlPrice] = useState(0);
   const [tpPrice, setTpPrice] = useState(0);
+  if (!bound) {
+    return {
+      side,
+      setSide,
+      type,
+      setType,
+      pendingPrice,
+      setPendingPrice,
+      slPrice,
+      setSlPrice,
+      tpPrice,
+      setTpPrice,
+      draft: null,
+    };
+  }
+  return {
+    side: draft.side,
+    setSide: (x: Side) => setDraft({ side: x }),
+    type: draft.type,
+    setType: (x: OrderType) => setDraft({ type: x }),
+    pendingPrice: draft.pendingPrice,
+    setPendingPrice: (x: number) => setDraft({ pendingPrice: x }),
+    slPrice: draft.slPrice,
+    setSlPrice: (x: number) => setDraft({ slPrice: x }),
+    tpPrice: draft.tpPrice,
+    setTpPrice: (x: number) => setDraft({ tpPrice: x }),
+    draft,
+  };
+}
+
+export function OrderTicket({
+  session,
+  symbol,
+  onSymbol,
+  spec,
+  bound = false,
+  onTicket,
+  header,
+}: {
+  session: Session;
+  symbol: string;
+  onSymbol: (s: string) => void;
+  spec: SymbolSpec | undefined;
+  /** On the chart: side/type/prices from the shared draft */
+  bound?: boolean;
+  /** The computed ticket, for the chart lines */
+  onTicket?: (t: Ticket | null) => void;
+  /** Replaces the symbol picker (the chart sheet shows the logo instead) */
+  header?: ReactNode;
+}) {
+  const send = useMutation(api.eatrade.sendOrder);
+  const linked = useLinked();
+  const ui = useTradeUi();
+  const [prefs, setPrefs] = useLocal<TicketPrefs>("cb:trade:ticket", DEFAULTS);
+  const set: SetPrefs = (p) => setPrefs((x) => ({ ...x, ...p }));
+  const {
+    side,
+    setSide,
+    type,
+    setType,
+    pendingPrice,
+    setPendingPrice,
+    slPrice,
+    setSlPrice,
+    tpPrice,
+    setTpPrice,
+    draft,
+  } = useOrderState(bound);
+  // On the chart the stop starts in pips (a line to drag); a target typed
+  // as a price on "Operar" starts as R:R
+  useEffect(() => {
+    if (bound) {
+      setPrefs((x) => ({
+        ...x,
+        slMode: "pips",
+        tpMode: x.tpMode === "price" ? "rr" : x.tpMode,
+      }));
+    }
+  }, [bound, setPrefs]);
+  // A stop / target dragged on the chart switches that field to a price
+  const slDragged = draft?.slDragged ?? 0;
+  const tpDragged = draft?.tpDragged ?? 0;
+  useEffect(() => {
+    if (slDragged > 0) {
+      setPrefs((x) => (x.slMode === "price" ? x : { ...x, slMode: "price" }));
+    }
+  }, [slDragged, setPrefs]);
+  useEffect(() => {
+    if (tpDragged > 0) {
+      setPrefs((x) => (x.tpMode === "price" ? x : { ...x, tpMode: "price" }));
+    }
+  }, [tpDragged, setPrefs]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [lastId, setLastId] = useState<Id<"eaCommands"> | null>(null);
@@ -508,6 +605,9 @@ export function OrderTicket({
   );
   const ready = ticket !== null && ticket.errors.length === 0;
   const lot = ticket?.lot.lot ?? 0;
+  useEffect(() => {
+    onTicket?.(ticket);
+  }, [ticket, onTicket]);
 
   const submit = async () => {
     if (!(ticket && ready)) {
@@ -531,7 +631,7 @@ export function OrderTicket({
           volume: t.volume,
         })),
         breakeven: prefs.partialsOn && prefs.breakeven,
-        comment: "Painel",
+        comment: bound ? "Grafico" : "Painel",
         riskPct: ticket.lot.riskPct,
       });
       setLastId(id);
@@ -544,13 +644,15 @@ export function OrderTicket({
 
   return (
     <div className="flex flex-col gap-3">
-      <QuoteHeader
-        onSymbol={onSymbol}
-        quote={quote}
-        spec={spec}
-        symbol={symbol}
-        symbols={session.symbols}
-      />
+      {header ?? (
+        <QuoteHeader
+          onSymbol={onSymbol}
+          quote={quote}
+          spec={spec}
+          symbol={symbol}
+          symbols={session.symbols}
+        />
+      )}
       <SideToggle onSide={setSide} side={side} />
       <Chips
         format={(t) => TYPE_LABEL[t]}
@@ -628,6 +730,7 @@ export function OrderTicket({
         armedLabel={sendLabel(side, lot, symbol, true)}
         className="w-full"
         disabled={busy || !ready || !linked || !limits.allowTrading}
+        instant={ui.oneClick}
         onConfirm={submit}
         size="default"
         variant="default"

@@ -154,6 +154,7 @@ export function ConfirmButton({
   variant = "outline",
   size = "sm",
   className,
+  instant = false,
 }: {
   children: ReactNode;
   armedLabel: string;
@@ -162,6 +163,8 @@ export function ConfirmButton({
   variant?: "default" | "outline" | "destructive";
   size?: "sm" | "xs" | "default";
   className?: string;
+  /** One-click trading: act on the first tap */
+  instant?: boolean;
 }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
@@ -176,7 +179,7 @@ export function ConfirmButton({
       className={className}
       disabled={disabled}
       onClick={() => {
-        if (!armed) {
+        if (!(armed || instant)) {
           setArmed(true);
           return;
         }
