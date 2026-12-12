@@ -1,5 +1,6 @@
 "use client";
 
+import { setTradeUi, useTradeUi } from "@/lib/journal/quick-trade";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Switch } from "@/components/ui/switch";
@@ -514,43 +515,47 @@ function CanvasTab({
   );
 }
 
+/** Trading on the chart (MT5 EA): stored in lib/journal/quick-trade. */
 function TradingTab() {
-  const [buySell, setBuySell] = useState(true);
-  const [oneClick, setOneClick] = useState(false);
-  const [sound, setSound] = useState(false);
-  const [positions, setPositions] = useState(true);
-  const [pnl, setPnl] = useState(true);
+  const ui = useTradeUi();
+  const setBuySell = (buttons: boolean) => setTradeUi({ buttons });
+  const setOneClick = (oneClick: boolean) => setTradeUi({ oneClick });
+  const setSound = (sound: boolean) => setTradeUi({ sound });
+  const setPositions = (positions: boolean) => setTradeUi({ positions });
+  const setPnl = (pnl: boolean) => setTradeUi({ pnl });
+  const buySell = ui.buttons;
+  const { oneClick, sound, positions, pnl } = ui;
   const [execMarks, setExecMarks] = useState(true);
   return (
     <div>
       <Group title="General">
         <SwitchRow
           checked={buySell}
-          hint="Displays buy and sell buttons directly on the chart"
-          label="Buy/sell buttons"
+          hint="Botões de compra e venda direto no gráfico (MT5)"
+          label="Botões de compra/venda"
           onChange={setBuySell}
         />
         <SwitchRow
           checked={oneClick}
-          hint="Instantly place, edit, cancel orders or close positions without confirmation"
-          label="One-click trading"
+          hint="Envia, altera ou cancela ordens sem a confirmação"
+          label="Operar com um clique"
           onChange={setOneClick}
         />
         <SwitchRow
           checked={sound}
-          label="Execution sound"
+          label="Som de execução"
           onChange={setSound}
         />
       </Group>
       <Group title="Appearance">
         <SwitchRow
           checked={positions}
-          label="Positions and orders"
+          label="Posições e ordens"
           onChange={setPositions}
         />
         <SwitchRow
           checked={pnl}
-          label="Profit and loss value"
+          label="Valor de lucro e prejuízo"
           onChange={setPnl}
         />
         <SwitchRow

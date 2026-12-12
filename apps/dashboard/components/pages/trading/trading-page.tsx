@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { Icon, type IconName } from "@/lib/icons";
+import { useDraft } from "@/lib/journal/quick-trade";
 import {
   type ChartFeed,
   useChartCandles,
@@ -65,6 +66,7 @@ import { DrawingSettingsDialog } from "./mt5/tv/drawing-settings-dialog";
 import { GoToDateDialog } from "./mt5/tv/go-to-date-dialog";
 import { ReplayControls } from "./mt5/tv/replay-controls";
 import { useReplay } from "./mt5/tv/use-replay";
+import { ChartTrade } from "./order/chart-trade";
 import { TradePanel } from "./order/trade-panel";
 import type { OverviewFocus } from "./overview-focus";
 import { IndicatorsSheet } from "./pine/indicator-gallery";
@@ -495,6 +497,13 @@ function useLockPageScroll() {
   }, []);
 }
 
+/** Name of the chart's asset: watchlist item, quote, else the symbol. */
+const nameOf = (
+  item: { name?: string } | null | undefined,
+  quote: { name?: string } | null | undefined,
+  symbol: string
+) => item?.name ?? quote?.name ?? symbol;
+
 function TradingScreen({
   feed,
   eaQuotes = NO_EA_QUOTES,
@@ -560,6 +569,7 @@ function TradingScreen({
 
   const item = watchlist.find((w) => w.symbol === symbol);
   const quote = quotes[symbol];
+  const chartName = nameOf(item, quote, symbol);
   const price = candles.at(-1)?.close ?? quote?.price;
   const digits = chartDigits(
     settings.precision,
@@ -646,7 +656,7 @@ function TradingScreen({
             change={quote}
             digits={digits}
             label={label}
-            name={item?.name ?? quote?.name ?? symbol}
+            name={chartName}
             onCycle={nav.cycle}
             onExplore={() => setView("explore")}
             onGuard={() => setView("guard")}
@@ -672,6 +682,7 @@ function TradingScreen({
             feed={feed}
             goTo={goTo}
             label={label}
+            name={chartName}
             onDrawSettings={() => setDrawSettings(true)}
             rail={rail}
             replay={replay}
@@ -1159,8 +1170,10 @@ function ChartViewport({
   rail,
   settingsOpen,
   onDrawSettings,
+  name,
 }: {
   symbol: string;
+  name: string;
   tf: string;
   candles: Candle[];
   feed: ChartFeed;
@@ -1176,6 +1189,7 @@ function ChartViewport({
   onDrawSettings: () => void;
 }) {
   const { tool, selectedId } = draw;
+  const orderOpen = useDraft().open && !replay.active;
   const chartData = replay.active ? replay.replayData : candles;
   const pine = usePineOutputs(chartData);
   return (
@@ -1186,23 +1200,31 @@ function ChartViewport({
       )}
     >
       {candles.length > 0 ? (
-        <SVGChart
-          data={chartData}
-          drawingProps={{
-            drawings,
-            selectedId,
-            activeTool: tool,
-            onDrawingsChange: draw.change,
-            onSelectedChange: draw.setSelectedId,
-            onToolDone: () => draw.setTool(null),
-          }}
-          followLast={replay.active && replay.playing}
-          goToDate={replay.active ? undefined : goTo}
-          key={`${symbol}-${tf}`}
-          onReachStart={replay.active ? undefined : feed.loadOlder}
-          pine={pine}
-          settings={{ ...settings, precision: digits }}
-        />
+        <div
+          className={cn(
+            "absolute inset-x-0 top-0 bottom-0",
+            // Phones: the chart stays above the order sheet (lines visible)
+            orderOpen && "max-md:bottom-[46%]"
+          )}
+        >
+          <SVGChart
+            data={chartData}
+            drawingProps={{
+              drawings,
+              selectedId,
+              activeTool: tool,
+              onDrawingsChange: draw.change,
+              onSelectedChange: draw.setSelectedId,
+              onToolDone: () => draw.setTool(null),
+            }}
+            followLast={replay.active && replay.playing}
+            goToDate={replay.active ? undefined : goTo}
+            key={`${symbol}-${tf}`}
+            onReachStart={replay.active ? undefined : feed.loadOlder}
+            pine={pine}
+            settings={{ ...settings, precision: digits }}
+          />
+        </div>
       ) : null}
       <FloatingTimeframes onTf={setTimeframe} tf={tf} />
       <ChartStatus
@@ -1227,6 +1249,15 @@ function ChartViewport({
         rail={rail}
         settingsOpen={settingsOpen}
       />
+      {replay.active ? null : (
+        <ChartTrade
+          chartSymbol={symbol}
+          down={settings.bodyDown}
+          label={label}
+          name={name}
+          up={settings.bodyUp}
+        />
+      )}
     </div>
   );
 }

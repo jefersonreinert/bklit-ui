@@ -22,6 +22,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
+import { openOrder } from "@/lib/journal/quick-trade";
 import {
   type History,
   periodChange,
@@ -548,7 +549,26 @@ function Body({
           </button>
         ))}
       </div>
-      <div className="px-4 py-2">
+      <div className="flex flex-col gap-2 px-4 py-2">
+        {/* Trade on the chart through the MT5 EA (order sheet opens there) */}
+        <div className="grid grid-cols-2 gap-2">
+          {(["sell", "buy"] as const).map((side) => (
+            <button
+              className="h-11 rounded-md font-semibold text-[15px] text-white active:scale-[0.98]"
+              key={side}
+              onClick={() => {
+                onOpenChart(item.symbol);
+                openOrder(side);
+              }}
+              style={{
+                background: side === "buy" ? "var(--up)" : "var(--down)",
+              }}
+              type="button"
+            >
+              {side === "buy" ? "Comprar" : "Vender"}
+            </button>
+          ))}
+        </div>
         <Button
           className="w-full"
           onClick={() => onOpenChart(item.symbol)}
