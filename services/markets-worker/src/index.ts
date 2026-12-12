@@ -10,12 +10,14 @@
  *   GET /news?symbol=AAPL      (that symbol's Yahoo headlines only)
  *   GET /quotes?symbols=A,B    (watchlist / Explore prices)
  *   GET /spark?symbols=A,B     (Explore intraday lines)
+ *   GET /candles?symbol=A&tf=1h[&live=1]  (big chart OHLC)
  *
  * Only public market data; browsers are let in from the app's origins.
  */
 
 import {
   type Answer,
+  loadCandles,
   loadHistory,
   loadNews,
   loadQuotes,
@@ -76,6 +78,13 @@ function answer(url: URL): Promise<Answer> {
   const symbol = url.searchParams.get("symbol") ?? "";
   if (url.pathname === "/history") {
     return loadHistory(symbol, url.searchParams.get("range") ?? "1D");
+  }
+  if (url.pathname === "/candles") {
+    return loadCandles(
+      symbol,
+      url.searchParams.get("tf") ?? "1h",
+      url.searchParams.get("live") === "1"
+    );
   }
   if (url.pathname === "/summary") {
     return loadSummary(symbol);
