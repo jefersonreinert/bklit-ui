@@ -5,6 +5,7 @@
  * how long browsers / the edge may keep it.
  */
 
+import { parseSpark, type Spark } from "./explore";
 import {
   parseFundamentals,
   STATEMENT_FALLBACK,
@@ -235,4 +236,196 @@ export async function loadNews(symbol: string): Promise<Answer> {
   const body = { items };
   newsCache.set(symbol, { at: Date.now(), body });
   return { status: 200, body, maxAge: 300 };
+}
+
+/* ── Quotes (watchlist, Explore) ───────────────────────────────────── */
+
+const QUOTE_TTL_MS = 15_000;
+const quoteCache = new Map<string, { at: number; quote: Quote | null }>();
+
+export interface Quote {
+  symbol: string;
+  price: number;
+  prevClose: number;
+  change: number;
+  changePct: number;
+  currency: string;
+  name: string;
+  digits: number;
+  marketState: string;
+}
+
+interface Meta {
+  regularMarketPrice?: number;
+  chartPreviousClose?: number;
+  previousClose?: number;
+  currency?: string;
+  shortName?: string;
+  longName?: string;
+  priceHint?: number;
+  currentTradingPeriod?: { regular?: { start: number; end: number } };
+}
+
+async function oneQuote(symbol: string): Promise<Quote | null> {
+  const hit = quoteCache.get(symbol);
+  if (hit && Date.now() - hit.at < QUOTE_TTL_MS) {
+    return hit.quote;
+  }
+  const res = await fetch(
+    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=5d`,
+    { headers: HEADERS }
+  ).catch(() => null);
+  if (!res?.ok) {
+    return hit?.quote ?? null;
+  }
+  const json = (await res.json()) as {
+    chart?: {
+      result?: {
+        meta?: Meta;
+        indicators?: { quote?: { close?: (number | null)[] }[] };
+      }[];
+    };
+  };
+  const r = json.chart?.result?.[0];
+  const q = toQuote(symbol, r?.meta, r?.indicators?.quote?.[0]?.close ?? []);
+  if (!q) {
+    return null;
+  }
+  quoteCache.set(symbol, { at: Date.now(), quote: q });
+  return q;
+}
+
+interface SparkResult {
+  symbol?: string;
+  response?: {
+    meta?: Meta;
+    indicators?: { quote?: { close?: (number | null)[] }[] };
+  }[];
+}
+
+function toQuote(
+  symbol: string,
+  m: Meta | undefined,
+  closes: (number | null)[]
+): Quote | null {
+  const price = m?.regularMarketPrice;
+  if (!(m && price)) {
+    return null;
+  }
+  // Previous session close: second to last daily close
+  const valid = closes.filter((c): c is number => c != null);
+  const prevClose =
+    valid.length >= 2
+      ? (valid.at(-2) ?? price)
+      : (m.previousClose ?? m.chartPreviousClose ?? price);
+  const period = m.currentTradingPeriod?.regular;
+  const now = Date.now() / 1000;
+  return {
+    symbol,
+    price,
+    prevClose,
+    change: price - prevClose,
+    changePct: prevClose ? ((price - prevClose) / prevClose) * 100 : 0,
+    currency: m.currency ?? "",
+    name: m.shortName ?? m.longName ?? symbol,
+    digits: m.priceHint ?? 2,
+    marketState:
+      period && now >= period.start && now <= period.end ? "open" : "closed",
+  };
+}
+
+/** Every symbol in one request (Yahoo "spark"); null when it fails. */
+async function quotesSpark(symbols: string[]) {
+  const res = await fetch(
+    `https://query1.finance.yahoo.com/v7/finance/spark?symbols=${symbols.map(encodeURIComponent).join(",")}&range=5d&interval=1d`,
+    { headers: HEADERS }
+  ).catch(() => null);
+  if (!res?.ok) {
+    return null;
+  }
+  const json = (await res.json().catch(() => null)) as {
+    spark?: { result?: SparkResult[] };
+  } | null;
+  const results = json?.spark?.result;
+  if (!results) {
+    return null;
+  }
+  const out: Quote[] = [];
+  for (const r of results) {
+    const first = r.response?.[0];
+    const q = r.symbol
+      ? toQuote(
+          r.symbol,
+          first?.meta,
+          first?.indicators?.quote?.[0]?.close ?? []
+        )
+      : null;
+    if (q) {
+      quoteCache.set(q.symbol, { at: Date.now(), quote: q });
+      out.push(q);
+    }
+  }
+  return out;
+}
+
+/** Last price and day change of up to 40 symbols ("A,B,C"). */
+export async function loadQuotes(list: string): Promise<Answer> {
+  const symbols = list
+    .split(",")
+    .filter((s) => SYMBOL.test(s))
+    .slice(0, 40);
+  const fresh = (s: string) => {
+    const hit = quoteCache.get(s);
+    return hit && Date.now() - hit.at < QUOTE_TTL_MS ? hit.quote : undefined;
+  };
+  const stale = symbols.filter((s) => fresh(s) === undefined);
+  if (stale.length > 0 && !(await quotesSpark(stale))) {
+    // Spark unavailable: one chart request per symbol, a few at a time
+    for (let i = 0; i < stale.length; i += 4) {
+      await Promise.all(stale.slice(i, i + 4).map(oneQuote));
+    }
+  }
+  const quotes = symbols
+    .map((s) => quoteCache.get(s)?.quote ?? null)
+    .filter((q): q is Quote => q !== null);
+  return { status: 200, body: { quotes }, maxAge: 10 };
+}
+
+/* ── Intraday spark lines (Explore cards) ──────────────────────────── */
+
+const SPARK_TTL_MS = 60_000;
+const sparkCache = new Map<string, { at: number; spark: Spark }>();
+const BATCH = 20;
+
+async function sparkBatch(symbols: string[]) {
+  const res = await fetch(
+    `https://query1.finance.yahoo.com/v7/finance/spark?symbols=${symbols.map(encodeURIComponent).join(",")}&range=1d&interval=15m`,
+    { headers: HEADERS }
+  ).catch(() => null);
+  if (!res?.ok) {
+    return [];
+  }
+  return parseSpark(await res.json().catch(() => null));
+}
+
+/** Today's 15-minute lines of up to 60 symbols ("A,B,C"). */
+export async function loadSpark(list: string): Promise<Answer> {
+  const symbols = list
+    .split(",")
+    .filter((s) => SYMBOL.test(s))
+    .slice(0, 60);
+  const now = Date.now();
+  const stale = symbols.filter((s) => {
+    const hit = sparkCache.get(s);
+    return !hit || now - hit.at > SPARK_TTL_MS;
+  });
+  for (let i = 0; i < stale.length; i += BATCH) {
+    for (const s of await sparkBatch(stale.slice(i, i + BATCH))) {
+      sparkCache.set(s.symbol, { at: now, spark: s });
+    }
+  }
+  const sparks = symbols
+    .map((s) => sparkCache.get(s)?.spark)
+    .filter((s): s is Spark => Boolean(s));
+  return { status: 200, body: { sparks }, maxAge: 30 };
 }

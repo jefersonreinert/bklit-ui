@@ -4,36 +4,11 @@ import { useEffect, useState } from "react";
 import type { Spark } from "./explore";
 import type { Fundamentals } from "./fundamentals";
 import type { History, RangeId } from "./history";
+import { fetchMarkets } from "./markets-api";
 
 /** Data for the symbol overview sheet (history per range, news). */
 
 const API = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api`;
-
-/**
- * Separate markets Worker (services/markets-worker): answers history and
- * company data without the dashboard Worker's cold start. Unset = the
- * app's own /api/markets routes.
- */
-const MARKETS = (process.env.NEXT_PUBLIC_MARKETS_API ?? "").replace(/\/$/, "");
-const ROUTED = /\/api\/markets\/(history|summary|news)\/\?(.*)$/;
-
-/** The markets Worker URL for an /api/markets route, if there is one. */
-function workerUrl(url: string) {
-  const m = MARKETS ? ROUTED.exec(url) : null;
-  return m ? `${MARKETS}/${m[1]}?${m[2]}` : null;
-}
-
-/** Worker first; the app's own route when it fails or is unreachable. */
-async function fetchMarkets(url: string) {
-  const fast = workerUrl(url);
-  if (fast) {
-    const res = await fetch(fast, { cache: "no-store" }).catch(() => null);
-    if (res && res.status < 500) {
-      return res;
-    }
-  }
-  return fetch(url, { cache: "no-store" });
-}
 
 interface Loaded<T> {
   data: T | null;
@@ -273,9 +248,8 @@ export function useSparks(symbols: string[]) {
     let alive = true;
     const load = async () => {
       try {
-        const res = await fetch(
-          `${API}/markets/spark/?symbols=${encodeURIComponent(key)}`,
-          { cache: "no-store" }
+        const res = await fetchMarkets(
+          `${API}/markets/spark/?symbols=${encodeURIComponent(key)}`
         );
         if (res.status === 401) {
           setLocked(true);

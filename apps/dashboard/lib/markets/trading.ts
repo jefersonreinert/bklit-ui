@@ -12,6 +12,9 @@ import type {
   ChartSettings,
 } from "@/components/pages/trading/mt5/engine/ChartEngine";
 import type { Drawing } from "@/components/pages/trading/mt5/tv/drawing-engine";
+import { numberFormat } from "@/lib/intl-cache";
+import { brokerAsset } from "./broker-asset";
+import { fetchMarkets } from "./markets-api";
 import {
   DEFAULT_ITEMS,
   DEFAULT_SECTIONS,
@@ -21,10 +24,7 @@ import {
   SECTION_CRYPTO,
   SECTION_OTHER,
 } from "./sections";
-import { brokerAsset } from "./broker-asset";
 import { parseTimeframe, tfLabel, tfName } from "./timeframe";
-
-import { numberFormat } from "@/lib/intl-cache";
 /**
  * Charting platform: watchlist, chart settings and drawings (saved on the
  * device and synced through lib/sync/stores.ts), candles from Yahoo Finance
@@ -699,9 +699,8 @@ const QUOTES_PER_REQUEST = 40;
 
 /** One quotes request: the quotes, "locked" (401) or null (offline). */
 async function fetchQuotes(symbols: string[]) {
-  const res = await fetch(
-    `${API}/quotes/?symbols=${encodeURIComponent(symbols.join(","))}`,
-    { cache: "no-store" }
+  const res = await fetchMarkets(
+    `${API}/quotes/?symbols=${encodeURIComponent(symbols.join(","))}`
   ).catch(() => null);
   if (res?.status === 401) {
     return "locked" as const;
