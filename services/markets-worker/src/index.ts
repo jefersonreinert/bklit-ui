@@ -7,7 +7,8 @@
  *
  *   GET /history?symbol=AAPL&range=1D
  *   GET /summary?symbol=AAPL
- *   GET /news?symbol=AAPL      (that symbol's Yahoo headlines only)
+ *   GET /news?symbol=AAPL      (Yahoo + Google News: Bloomberg, MarketWatch…)
+ *   GET /dividends?symbol=KO   (dividend payments, 10 years)
  *   GET /quotes?symbols=A,B    (watchlist / Explore prices)
  *   GET /spark?symbols=A,B     (Explore intraday lines)
  *   GET /candles?symbol=A&tf=1h[&live=1]  (big chart OHLC)
@@ -21,6 +22,7 @@ import {
   type Answer,
   loadCalendar,
   loadCandles,
+  loadDividends,
   loadHistory,
   loadNews,
   loadQuotes,
@@ -102,6 +104,9 @@ function answer(url: URL): Promise<Answer> {
   }
   if (url.pathname === "/news") {
     return loadNews(symbol);
+  }
+  if (url.pathname === "/dividends") {
+    return loadDividends(symbol);
   }
   const symbols = url.searchParams.get("symbols") ?? "";
   if (url.pathname === "/quotes") {

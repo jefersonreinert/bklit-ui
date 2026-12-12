@@ -17,7 +17,7 @@ import {
   STATEMENT_TYPES,
 } from "./fundamentals";
 import { isRange, parseYahooChart, YAHOO_RANGE } from "./history";
-import { parseFeed } from "./rss";
+import { type NewsItem, parseFeed } from "./rss";
 
 export interface Answer {
   status: number;
@@ -213,9 +213,102 @@ export async function loadSummary(symbol: string): Promise<Answer> {
 const NEWS_TTL_MS = 5 * 60_000;
 const newsCache = new Map<string, { at: number; body: unknown }>();
 
+/** Big financial sites searched through Google News (headlines only). */
+const NEWS_SITES = [
+  "bloomberg.com",
+  "marketwatch.com",
+  "investing.com",
+  "reuters.com",
+  "cnbc.com",
+  "wsj.com",
+  "ft.com",
+  "barrons.com",
+  "seekingalpha.com",
+  "fool.com",
+  "benzinga.com",
+];
+const NAME_JUNK =
+  /\b(inc|corp|corporation|co|ltd|plc|sa|s\.a|ag|nv|holdings?|group|company|class [a-z])\b\.?/gi;
+const NOT_NAME = /[^\p{L}\p{N} &.'-]/gu;
+const TITLE_SOURCE = / - [^-]{2,40}$/;
+const SYMBOL_SUFFIX = /[.=^-].*$/;
+const YAHOO_SOURCE = /^Yahoo!? Finance\b/;
+
+/** "NVIDIA Corporation" → "NVIDIA"; "PETR4.SA" without a name → "PETR4". */
+function searchTerm(symbol: string, name: string | undefined) {
+  const clean = (name ?? "")
+    .replace(NOT_NAME, " ")
+    .replace(NAME_JUNK, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
+  return clean || symbol.replace(SYMBOL_SUFFIX, "") || symbol;
+}
+
+const googleNews = (q: string) =>
+  `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`;
+
+async function feedItems(url: string) {
+  const res = await fetch(url, {
+    headers: { "User-Agent": HEADERS["User-Agent"] },
+    signal: AbortSignal.timeout(7000),
+  }).catch(() => null);
+  if (!res?.ok) {
+    return null;
+  }
+  return parseFeed(await res.text(), url);
+}
+
+/** One name per outlet: "Investing.com UK" → "Investing.com". */
+function sourceName(s: string) {
+  if (s.startsWith("Investing.com")) {
+    return "Investing.com";
+  }
+  if (YAHOO_SOURCE.test(s)) {
+    return "Yahoo Finance";
+  }
+  return s === "Bloomberg.com" ? "Bloomberg" : s;
+}
+
+const titleKey = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .slice(0, 80);
+
+/** Yahoo first, then Google News; one item per headline. */
+function mergeNews(lists: (NewsItem[] | null)[]) {
+  const seen = new Set<string>();
+  const items: NewsItem[] = [];
+  for (const [i, list] of lists.entries()) {
+    for (const n of list ?? []) {
+      // Google News titles end with " - Source"
+      const title =
+        i > 0 && n.source ? n.title.replace(TITLE_SOURCE, "") : n.title;
+      const key = titleKey(title);
+      if (!key || seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      items.push({
+        ...n,
+        title,
+        source: i === 0 ? "Yahoo Finance" : sourceName(n.source),
+        // Google repeats the headline as the description
+        summary: i === 0 ? n.summary : "",
+      });
+    }
+  }
+  return items;
+}
+
 /**
- * Yahoo Finance headlines of one symbol. Only this fixed Yahoo feed: the
- * general /api/news route (any feed URL) stays behind the login.
+ * Headlines of one symbol: its Yahoo Finance feed plus Google News searches
+ * for the company (one across the big financial sites: Bloomberg,
+ * MarketWatch, Investing.com, Reuters, CNBC, WSJ…; one across all news).
+ * Deduplicated by title, newest first. Only these fixed feeds: the general
+ * /api/news route (any feed URL) stays behind the login.
  */
 export async function loadNews(symbol: string): Promise<Answer> {
   if (!SYMBOL.test(symbol)) {
@@ -225,22 +318,73 @@ export async function loadNews(symbol: string): Promise<Answer> {
   if (hit && Date.now() - hit.at < NEWS_TTL_MS) {
     return { status: 200, body: hit.body, maxAge: 300 };
   }
-  const feed = `https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(symbol)}&region=US&lang=en-US`;
-  const res = await fetch(feed, {
-    headers: { "User-Agent": HEADERS["User-Agent"] },
-    signal: AbortSignal.timeout(7000),
-  }).catch(() => null);
-  if (!res?.ok) {
+  const quote = await oneQuote(symbol).catch(() => null);
+  const term = searchTerm(symbol, quote?.name);
+  const sites = NEWS_SITES.map((d) => `site:${d}`).join(" OR ");
+  const lists = await Promise.all([
+    feedItems(
+      `https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(symbol)}&region=US&lang=en-US`
+    ),
+    feedItems(googleNews(`"${term}" (${sites}) when:14d`)),
+    feedItems(googleNews(`"${term}" stock when:7d`)),
+  ]);
+  if (lists.every((l) => l === null)) {
     return hit
       ? { status: 200, body: hit.body, maxAge: 0 }
       : fail(502, "Sem notícias agora.");
   }
-  const items = parseFeed(await res.text(), feed)
-    .sort((a, b) => b.date - a.date)
-    .slice(0, 40);
-  const body = { items };
+  const items = mergeNews(lists);
+  items.sort((a, b) => b.date - a.date);
+  const body = { items: items.slice(0, 90) };
   newsCache.set(symbol, { at: Date.now(), body });
   return { status: 200, body, maxAge: 300 };
+}
+
+/* ── Dividends ─────────────────────────────────────────────────────── */
+
+const DIV_TTL_MS = 6 * 3_600_000;
+const divCache = new Map<string, { at: number; body: unknown }>();
+
+export interface DividendPayment {
+  /** Ex-dividend date (ms) */
+  date: number;
+  amount: number;
+}
+
+/** Dividend payments of the last 10 years (Yahoo chart events). */
+export async function loadDividends(symbol: string): Promise<Answer> {
+  if (!SYMBOL.test(symbol)) {
+    return fail(400, "invalid");
+  }
+  const hit = divCache.get(symbol);
+  if (hit && Date.now() - hit.at < DIV_TTL_MS) {
+    return { status: 200, body: hit.body, maxAge: 3600 };
+  }
+  const res = await fetch(
+    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=10y&interval=3mo&events=div`,
+    { headers: HEADERS, signal: AbortSignal.timeout(7000) }
+  ).catch(() => null);
+  if (!res?.ok) {
+    return hit
+      ? { status: 200, body: hit.body, maxAge: 0 }
+      : fail(502, "Sem dados de dividendos agora.");
+  }
+  const json = (await res.json()) as {
+    chart?: {
+      result?: {
+        meta?: { currency?: string };
+        events?: { dividends?: Record<string, { amount?: number; date?: number }> };
+      }[];
+    };
+  };
+  const r = json.chart?.result?.[0];
+  const payments: DividendPayment[] = Object.values(r?.events?.dividends ?? {})
+    .filter((d) => d.amount && d.date)
+    .map((d) => ({ date: (d.date ?? 0) * 1000, amount: d.amount ?? 0 }))
+    .sort((a, b) => a.date - b.date);
+  const body = { currency: r?.meta?.currency ?? "", payments };
+  divCache.set(symbol, { at: Date.now(), body });
+  return { status: 200, body, maxAge: 3600 };
 }
 
 /* ── Quotes (watchlist, Explore) ───────────────────────────────────── */

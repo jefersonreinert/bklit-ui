@@ -37,7 +37,7 @@ const RATING_LABEL: Record<string, string> = {
   strong_sell: "Venda forte",
 };
 
-function Analysts({ f }: { f: Fundamentals }) {
+export function Analysts({ f }: { f: Fundamentals }) {
   if (f.recommendationMean == null) {
     return null;
   }
@@ -111,7 +111,13 @@ function Analysts({ f }: { f: Fundamentals }) {
   );
 }
 
-function PriceTarget({ f, digits }: { f: Fundamentals; digits: number }) {
+export function PriceTarget({
+  f,
+  digits,
+}: {
+  f: Fundamentals;
+  digits: number;
+}) {
   const { targetLow: low, targetHigh: high, targetMean: mean } = f;
   const price = f.currentPrice;
   if (low == null || high == null || mean == null || high <= low) {

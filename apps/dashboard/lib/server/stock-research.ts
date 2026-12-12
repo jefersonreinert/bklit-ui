@@ -66,6 +66,63 @@ export const ReportSchema = z.object({
       })
     )
     .describe("Recent rating changes / targets found, if any"),
+  bullCase: z
+    .array(z.string())
+    .describe("3-5 strongest arguments of the optimists, short"),
+  bearCase: z
+    .array(z.string())
+    .describe("3-5 strongest arguments of the pessimists, short"),
+  scenarios: z
+    .array(
+      z.object({
+        kind: z.enum(["bull", "base", "bear"]),
+        target: z
+          .number()
+          .nullable()
+          .describe("12-month price in the asset's currency, or null"),
+        probability: z.number().describe("0-100; the three add up to 100"),
+        rationale: z.string().describe("One sentence"),
+      })
+    )
+    .describe(
+      "Exactly three 12-month scenarios (bull, base, bear) grounded in what you found: analyst ranges, guidance"
+    ),
+  segments: z
+    .array(z.object({ name: z.string(), share: z.number() }))
+    .describe(
+      "Revenue mix by segment or region in % of the latest fiscal year (empty if not a company or not found)"
+    ),
+  competitors: z
+    .array(
+      z.object({
+        name: z.string(),
+        ticker: z.string().describe("Yahoo-style ticker, or empty"),
+        note: z.string().describe("How it compares, one short sentence"),
+      })
+    )
+    .describe("2-5 main competitors or comparable assets"),
+  technical: z.object({
+    trend: z.enum(["up", "down", "sideways"]),
+    support: z.number().nullable(),
+    resistance: z.number().nullable(),
+    comment: z
+      .string()
+      .describe("One or two sentences on price action, from what you read"),
+  }),
+  themes: z
+    .array(
+      z.object({
+        topic: z.string().describe("2-4 words"),
+        mentions: z.number().describe("How many of the news touch it"),
+        impact: Impact,
+      })
+    )
+    .describe("3-6 recurring themes across the news"),
+  dividendView: z
+    .string()
+    .describe(
+      "Dividend policy, recent changes and sustainability in 1-3 sentences; empty if it pays none"
+    ),
 });
 
 export type StockReport = z.infer<typeof ReportSchema>;
@@ -80,7 +137,8 @@ const SYSTEM = `You are a markets research assistant inside a trading dashboard.
 How to work:
 - Use web_search several times: latest news (last 2-4 weeks), results and guidance, analyst rating changes and price targets, upcoming events, sector / macro context. Prefer primary and reputable sources (company IR, regulators, Reuters, Bloomberg, CNBC, FT, WSJ, Valor, InfoMoney, Yahoo Finance). Use web_fetch to read a page when a snippet is not enough.
 - Only report facts you saw on a page, with its real URL and date. Never invent news, numbers or targets; leave a list empty when you found nothing.
-- Indices, currencies, commodities and crypto have no company results: cover drivers, flows, central banks and macro instead.
+- Indices, currencies, commodities and crypto have no company results: cover drivers, flows, central banks and macro instead (segments empty, dividendView empty).
+- Scenarios, technical levels and themes are your synthesis of what you found; keep them consistent with the price you were given.
 
 When done, call report exactly once with everything, written in Brazilian Portuguese (titles of news may stay in their language), then finish with one short sentence.`;
 
@@ -126,7 +184,7 @@ export async function researchStock(
       ],
       tools: [
         report,
-        { type: "web_search_20260318", name: "web_search", max_uses: 8 },
+        { type: "web_search_20260318", name: "web_search", max_uses: 10 },
         { type: "web_fetch_20260318", name: "web_fetch", max_uses: 4 },
       ],
       messages: [
