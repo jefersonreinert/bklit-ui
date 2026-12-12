@@ -8,6 +8,8 @@
  *   GET /history?symbol=AAPL&range=1D
  *   GET /summary?symbol=AAPL
  *   GET /news?symbol=AAPL      (that symbol's Yahoo headlines only)
+ *   GET /quotes?symbols=A,B    (watchlist / Explore prices)
+ *   GET /spark?symbols=A,B     (Explore intraday lines)
  *
  * Only public market data; browsers are let in from the app's origins.
  */
@@ -16,6 +18,8 @@ import {
   type Answer,
   loadHistory,
   loadNews,
+  loadQuotes,
+  loadSpark,
   loadSummary,
 } from "../../../apps/dashboard/lib/markets/yahoo-api";
 
@@ -78,6 +82,13 @@ function answer(url: URL): Promise<Answer> {
   }
   if (url.pathname === "/news") {
     return loadNews(symbol);
+  }
+  const symbols = url.searchParams.get("symbols") ?? "";
+  if (url.pathname === "/quotes") {
+    return loadQuotes(symbols);
+  }
+  if (url.pathname === "/spark") {
+    return loadSpark(symbols);
   }
   return Promise.resolve({
     status: 404,
