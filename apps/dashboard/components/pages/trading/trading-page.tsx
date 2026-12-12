@@ -620,7 +620,7 @@ function TradingScreen({
   return (
     // Phone: pinned to the screen below the status bar, so the page never
     // slides under it (iOS blurs whatever sits there)
-    <div className="mt5 flex max-md:fixed max-md:inset-0 max-md:bg-background max-md:pt-[calc(env(safe-area-inset-top)+1.25rem)] md:-m-6 md:mb-[calc(-1.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-var(--header-h))]">
+    <div className="mt5 mt5-phone flex max-md:fixed max-md:inset-0 max-md:bg-background max-md:pt-[calc(env(safe-area-inset-top)+1.25rem)] md:-m-6 md:mb-[calc(-1.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-var(--header-h))]">
       {view === "list" ? (
         <MobileWatchlist
           active={symbol}

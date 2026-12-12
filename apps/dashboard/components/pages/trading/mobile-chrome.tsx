@@ -53,7 +53,7 @@ export function TabBar({
   const current = TABS.find((t) => t.view === view) ?? (TABS[0] as Tab);
   return (
     <>
-      <div className="h-[env(safe-area-inset-bottom)] shrink-0 md:hidden" />
+      <div className="h-[max(0.5rem,calc(env(safe-area-inset-bottom)-0.75rem))] shrink-0 md:hidden" />
       <div className="md:hidden">
         {open ? (
           <button
