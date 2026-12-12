@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { fetchMarkets } from "./markets-api";
 
 export type Impact = "high" | "medium" | "low" | "holiday";
 
@@ -50,9 +51,9 @@ export function useCalendar(from: Date, to: Date) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API}/markets/calendar/?from=${f}&to=${t}`, {
-        cache: "no-store",
-      });
+      const res = await fetchMarkets(
+        `${API}/markets/calendar/?from=${f}&to=${t}`
+      );
       if (res.status === 401) {
         setError("locked");
         return;

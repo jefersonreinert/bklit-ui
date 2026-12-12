@@ -777,7 +777,9 @@ export function useSymbolSearch(q: string) {
     setLoading(true);
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`${API}/search/?q=${encodeURIComponent(text)}`);
+        const res = await fetchMarkets(
+          `${API}/search/?q=${encodeURIComponent(text)}`
+        );
         const data = (await res.json()) as { results?: SearchResult[] };
         if (n === seq.current) {
           setResults(data.results ?? []);
