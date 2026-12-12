@@ -11,6 +11,7 @@ import {
   STATEMENT_TYPES,
 } from "./fundamentals";
 import { isRange, parseYahooChart, YAHOO_RANGE } from "./history";
+import { parseFeed } from "./rss";
 
 export interface Answer {
   status: number;
@@ -199,4 +200,39 @@ export async function loadSummary(symbol: string): Promise<Answer> {
   const body = { fundamentals: parseFundamentals(symbol, json, ts) };
   summaryCache.set(symbol, { at: Date.now(), body });
   return { status: 200, body, maxAge: 600 };
+}
+
+/* ── Headlines ─────────────────────────────────────────────────────── */
+
+const NEWS_TTL_MS = 5 * 60_000;
+const newsCache = new Map<string, { at: number; body: unknown }>();
+
+/**
+ * Yahoo Finance headlines of one symbol. Only this fixed Yahoo feed: the
+ * general /api/news route (any feed URL) stays behind the login.
+ */
+export async function loadNews(symbol: string): Promise<Answer> {
+  if (!SYMBOL.test(symbol)) {
+    return fail(400, "invalid");
+  }
+  const hit = newsCache.get(symbol);
+  if (hit && Date.now() - hit.at < NEWS_TTL_MS) {
+    return { status: 200, body: hit.body, maxAge: 300 };
+  }
+  const feed = `https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(symbol)}&region=US&lang=en-US`;
+  const res = await fetch(feed, {
+    headers: { "User-Agent": HEADERS["User-Agent"] },
+    signal: AbortSignal.timeout(7000),
+  }).catch(() => null);
+  if (!res?.ok) {
+    return hit
+      ? { status: 200, body: hit.body, maxAge: 0 }
+      : fail(502, "Sem notícias agora.");
+  }
+  const items = parseFeed(await res.text(), feed)
+    .sort((a, b) => b.date - a.date)
+    .slice(0, 40);
+  const body = { items };
+  newsCache.set(symbol, { at: Date.now(), body });
+  return { status: 200, body, maxAge: 300 };
 }

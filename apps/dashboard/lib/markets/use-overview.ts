@@ -15,7 +15,7 @@ const API = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api`;
  * app's own /api/markets routes.
  */
 const MARKETS = (process.env.NEXT_PUBLIC_MARKETS_API ?? "").replace(/\/$/, "");
-const ROUTED = /\/api\/markets\/(history|summary)\/\?(.*)$/;
+const ROUTED = /\/api\/markets\/(history|summary|news)\/\?(.*)$/;
 
 /** The markets Worker URL for an /api/markets route, if there is one. */
 function workerUrl(url: string) {
@@ -222,11 +222,9 @@ export interface NewsItem {
 }
 
 const newsUrl = (symbol: string) =>
-  `${API}/news/?feeds=${encodeURIComponent(
-    `https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(symbol)}&region=US&lang=en-US`
-  )}`;
+  `${API}/markets/news/?symbol=${encodeURIComponent(symbol)}`;
 
-/** Yahoo Finance headlines for one symbol (RSS through the news route). */
+/** Yahoo Finance headlines for one symbol (markets Worker, else the app). */
 export function useSymbolNews(symbol: string | null, enabled: boolean) {
   const res = useCached<{ items?: NewsItem[] }>(
     symbol && enabled ? newsUrl(symbol) : null,
