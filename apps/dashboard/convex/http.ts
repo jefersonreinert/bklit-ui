@@ -653,4 +653,32 @@ http.route({
   handler: serveSymbolLogo,
 });
 
+const GNEWS_QUERY = /^[\p{L}\p{N} "'&.:()_-]{1,400}$/u;
+
+// Google News search RSS for the markets Worker: Google refuses requests
+// from Cloudflare's egress, this VPS gets the feed. Search feed only.
+http.route({
+  path: "/markets/gnews",
+  method: "GET",
+  handler: httpAction(async (_ctx, request) => {
+    const q = new URL(request.url).searchParams.get("q") ?? "";
+    if (!GNEWS_QUERY.test(q)) {
+      return new Response("bad query", { status: 400 });
+    }
+    const res = await fetch(
+      `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`,
+      { headers: { "User-Agent": "Mozilla/5.0 (compatible; markets-news)" } }
+    ).catch(() => null);
+    if (!res?.ok) {
+      return new Response("upstream error", { status: 502 });
+    }
+    return new Response(await res.text(), {
+      headers: {
+        "Content-Type": "application/rss+xml; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+      },
+    });
+  }),
+});
+
 export default http;

@@ -245,8 +245,21 @@ function searchTerm(symbol: string, name: string | undefined) {
   return clean || symbol.replace(SYMBOL_SUFFIX, "") || symbol;
 }
 
-const googleNews = (q: string) =>
-  `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`;
+/**
+ * Google refuses Cloudflare's egress: the search goes through the app's
+ * Convex server on the VPS first, then straight to Google (local runs).
+ */
+const GNEWS_PROXY = "https://site.reinert1996.duckdns.org/markets/gnews";
+
+async function googleNews(q: string) {
+  const viaVps = await feedItems(`${GNEWS_PROXY}?q=${encodeURIComponent(q)}`);
+  return (
+    viaVps ??
+    feedItems(
+      `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`
+    )
+  );
+}
 
 async function feedItems(url: string) {
   const res = await fetch(url, {
@@ -325,8 +338,8 @@ export async function loadNews(symbol: string): Promise<Answer> {
     feedItems(
       `https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(symbol)}&region=US&lang=en-US`
     ),
-    feedItems(googleNews(`"${term}" (${sites}) when:14d`)),
-    feedItems(googleNews(`"${term}" stock when:7d`)),
+    googleNews(`"${term}" (${sites}) when:14d`),
+    googleNews(`"${term}" stock when:7d`),
   ]);
   if (lists.every((l) => l === null)) {
     return hit
@@ -373,7 +386,9 @@ export async function loadDividends(symbol: string): Promise<Answer> {
     chart?: {
       result?: {
         meta?: { currency?: string };
-        events?: { dividends?: Record<string, { amount?: number; date?: number }> };
+        events?: {
+          dividends?: Record<string, { amount?: number; date?: number }>;
+        };
       }[];
     };
   };
