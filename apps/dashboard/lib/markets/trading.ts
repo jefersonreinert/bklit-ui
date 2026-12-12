@@ -537,9 +537,8 @@ async function binanceHistory(pair: string, tf: Timeframe) {
 }
 
 async function yahoo(symbol: string, tf: Timeframe, live: boolean) {
-  const res = await fetch(
-    `${API}/candles/?symbol=${encodeURIComponent(symbol)}&tf=${tf}${live ? "&live=1" : ""}`,
-    { cache: "no-store" }
+  const res = await fetchMarkets(
+    `${API}/candles/?symbol=${encodeURIComponent(symbol)}&tf=${tf}${live ? "&live=1" : ""}`
   );
   if (res.status === 401) {
     throw new Error("locked");

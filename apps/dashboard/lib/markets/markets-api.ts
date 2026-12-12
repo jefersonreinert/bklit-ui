@@ -6,7 +6,8 @@
  * app's own /api/markets routes.
  */
 const MARKETS = (process.env.NEXT_PUBLIC_MARKETS_API ?? "").replace(/\/$/, "");
-const ROUTED = /\/api\/markets\/(history|summary|news|spark|quotes)\/\?(.*)$/;
+const ROUTED =
+  /\/api\/markets\/(history|summary|news|spark|quotes|candles)\/\?(.*)$/;
 
 /** The markets Worker URL for an /api/markets route, if there is one. */
 function workerUrl(url: string) {

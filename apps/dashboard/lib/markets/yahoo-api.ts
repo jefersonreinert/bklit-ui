@@ -429,3 +429,110 @@ export async function loadSpark(list: string): Promise<Answer> {
     .filter((s): s is Spark => Boolean(s));
   return { status: 200, body: { sparks }, maxAge: 30 };
 }
+
+/* ── Chart candles ─────────────────────────────────────────────────── */
+
+/*
+ * OHLC candles for the big chart (forex, gold, indices, stocks, crypto).
+ * Crypto in real time comes straight from Binance in the browser.
+ */
+const CANDLE_INTERVALS: Record<string, { interval: string; range: string }> = {
+  "1m": { interval: "1m", range: "5d" },
+  "2m": { interval: "2m", range: "30d" },
+  "5m": { interval: "5m", range: "30d" },
+  "15m": { interval: "15m", range: "60d" },
+  "30m": { interval: "30m", range: "60d" },
+  "1h": { interval: "60m", range: "730d" },
+  "4h": { interval: "60m", range: "730d" },
+  D: { interval: "1d", range: "10y" },
+  W: { interval: "1wk", range: "max" },
+  M: { interval: "1mo", range: "max" },
+};
+const CANDLE_TTL_MS = 4000;
+// 4h is built from 1h candles: the live window must cover a whole 4h bucket
+const LONG_LIVE = new Set(["4h", "D", "W", "M"]);
+const candleCache = new Map<string, { at: number; body: unknown }>();
+
+interface YahooChart {
+  chart?: {
+    result?: {
+      meta?: Record<string, unknown>;
+      timestamp?: number[];
+      indicators?: {
+        quote?: {
+          open?: (number | null)[];
+          high?: (number | null)[];
+          low?: (number | null)[];
+          close?: (number | null)[];
+          volume?: (number | null)[];
+        }[];
+      };
+    }[];
+    error?: { description?: string } | null;
+  };
+}
+
+function toCandleBody(json: YahooChart) {
+  const r = json.chart?.result?.[0];
+  const q = r?.indicators?.quote?.[0];
+  const t = r?.timestamp ?? [];
+  const out: {
+    time: number;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+    volume: number;
+  }[] = [];
+  t.forEach((ts, i) => {
+    const o = q?.open?.[i];
+    const h = q?.high?.[i];
+    const l = q?.low?.[i];
+    const c = q?.close?.[i];
+    if (o != null && h != null && l != null && c != null) {
+      out.push({
+        time: ts * 1000,
+        open: o,
+        high: h,
+        low: l,
+        close: c,
+        volume: q?.volume?.[i] ?? 0,
+      });
+    }
+  });
+  return { candles: out, meta: r?.meta ?? {} };
+}
+
+/** Candles of one timeframe; `live` = only the last day(s), for polling. */
+export async function loadCandles(
+  symbol: string,
+  tf: string,
+  live: boolean
+): Promise<Answer> {
+  const spec = CANDLE_INTERVALS[tf];
+  if (!(SYMBOL.test(symbol) && spec)) {
+    return fail(400, "Ativo ou intervalo inválido.");
+  }
+  // Live polls only need the last day
+  let range = spec.range;
+  if (live) {
+    range = LONG_LIVE.has(tf) ? "5d" : "1d";
+  }
+  // Whole histories change only at their last candle
+  const maxAge = live ? 5 : 30;
+  const key = `${symbol}:${spec.interval}:${range}`;
+  const hit = candleCache.get(key);
+  if (hit && Date.now() - hit.at < CANDLE_TTL_MS) {
+    return { status: 200, body: hit.body, maxAge };
+  }
+  const res = await fetch(
+    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${spec.interval}&range=${range}&includePrePost=false`,
+    { headers: HEADERS }
+  ).catch(() => null);
+  if (!res?.ok) {
+    return fail(502, `Sem dados do Yahoo Finance (${res?.status ?? "rede"}).`);
+  }
+  const body = toCandleBody((await res.json()) as YahooChart);
+  candleCache.set(key, { at: Date.now(), body });
+  return { status: 200, body, maxAge };
+}
