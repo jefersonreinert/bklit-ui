@@ -52,6 +52,7 @@ import { cn } from "@/lib/utils";
 import { Deferred } from "./deferred";
 import type { OverviewFocus } from "./overview-focus";
 import { RangeChart } from "./range-chart";
+import { SymbolAi } from "./symbol-ai";
 import { SymbolCompare } from "./symbol-compare";
 import { SymbolFundamentals } from "./symbol-fundamentals";
 import { SymbolIcon } from "./symbol-icon";
@@ -64,7 +65,7 @@ import { changeClass, PriceText, pct, signed } from "./trading-watchlist";
  * chart 1D … All, key data, technical rating, news and details.
  */
 
-type Tab = "overview" | "news";
+type Tab = "overview" | "news" | "ai";
 
 function compact(n: number) {
   return n.toLocaleString(appLocale(), {
@@ -426,6 +427,67 @@ function LiveChart({ broker, digits }: { broker: string; digits: number }) {
   );
 }
 
+const TABS: [Tab, string][] = [
+  ["overview", "Visão geral"],
+  ["news", "Notícias"],
+  ["ai", "IA"],
+];
+
+function TabBar({ tab, onPick }: { tab: Tab; onPick: (t: Tab) => void }) {
+  return (
+    <div className="sticky top-0 z-10 flex gap-1 border-b bg-popover px-3 py-2">
+      {TABS.map(([t, label]) => (
+        <button
+          className={cn(
+            "rounded-lg px-3 py-1.5 font-medium text-[15px]",
+            tab === t ? "bg-muted" : "text-muted-foreground"
+          )}
+          key={t}
+          onClick={() => onPick(t)}
+          type="button"
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** News and IA tabs, mounted once opened and kept under the others. */
+function ExtraTabs({
+  tab,
+  seen,
+  item,
+  name,
+  price,
+}: {
+  tab: Tab;
+  seen: Partial<Record<Tab, boolean>>;
+  item: WatchItem;
+  name: string;
+  price: number | null;
+}) {
+  return (
+    <>
+      {tab === "news" || seen.news ? (
+        <div className={cn("px-4 py-4", tab !== "news" && "hidden")}>
+          <News symbol={item.symbol} />
+        </div>
+      ) : null}
+      {tab === "ai" || seen.ai ? (
+        <div className={cn("px-4 py-4", tab !== "ai" && "hidden")}>
+          <SymbolAi
+            label={item.label}
+            name={name}
+            price={price}
+            symbol={item.symbol}
+          />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 function Body({
   item,
   quote,
@@ -459,7 +521,8 @@ function Body({
   // News and company data load with the sheet, not when their part opens
   useEffect(() => prefetchOverview(item.symbol), [item.symbol]);
   // The overview stays mounted under the News tab: switching back is instant
-  const [seenNews, setSeenNews] = useState(false);
+  // Tabs stay mounted once opened: switching back is instant
+  const [seen, setSeen] = useState<Partial<Record<Tab, boolean>>>({});
 
   return (
     <>
@@ -540,31 +603,13 @@ function Body({
           Abrir gráfico
         </Button>
       </div>
-      <div className="sticky top-0 z-10 flex gap-1 border-b bg-popover px-3 py-2">
-        {(
-          [
-            ["overview", "Visão geral"],
-            ["news", "Notícias"],
-          ] as [Tab, string][]
-        ).map(([t, label]) => (
-          <button
-            className={cn(
-              "rounded-lg px-3 py-1.5 font-medium text-[15px]",
-              tab === t ? "bg-muted" : "text-muted-foreground"
-            )}
-            key={t}
-            onClick={() => {
-              setTab(t);
-              if (t === "news") {
-                setSeenNews(true);
-              }
-            }}
-            type="button"
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <TabBar
+        onPick={(t) => {
+          setTab(t);
+          setSeen((v) => ({ ...v, [t]: true }));
+        }}
+        tab={tab}
+      />
       <div
         className={cn(
           "flex flex-col gap-6 px-4 py-4",
@@ -606,11 +651,13 @@ function Body({
           </p>
         </section>
       </div>
-      {tab === "news" || seenNews ? (
-        <div className={cn("px-4 py-4", tab !== "news" && "hidden")}>
-          <News symbol={item.symbol} />
-        </div>
-      ) : null}
+      <ExtraTabs
+        item={item}
+        name={meta?.name || item.name}
+        price={price}
+        seen={seen}
+        tab={tab}
+      />
     </>
   );
 }
