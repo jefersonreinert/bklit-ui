@@ -7,6 +7,7 @@
  *
  *   GET /history?symbol=AAPL&range=1D
  *   GET /summary?symbol=AAPL
+ *   GET /news?symbol=AAPL      (that symbol's Yahoo headlines only)
  *
  * Only public market data; browsers are let in from the app's origins.
  */
@@ -14,6 +15,7 @@
 import {
   type Answer,
   loadHistory,
+  loadNews,
   loadSummary,
 } from "../../../apps/dashboard/lib/markets/yahoo-api";
 
@@ -34,7 +36,9 @@ function allowed(origin: string | null, env: Env) {
     .map((o) => o.trim())
     .filter(Boolean);
   return (
-    APP_ORIGIN.test(origin) || LOCAL_ORIGIN.test(origin) || extra.includes(origin)
+    APP_ORIGIN.test(origin) ||
+    LOCAL_ORIGIN.test(origin) ||
+    extra.includes(origin)
   );
 }
 
@@ -64,7 +68,7 @@ function json(a: Answer, headers: Record<string, string>) {
 // biome-ignore lint/suspicious/noExplicitAny: Workers runtime global
 const edge = (): Cache | null => (globalThis as any).caches?.default ?? null;
 
-async function answer(url: URL): Promise<Answer> {
+function answer(url: URL): Promise<Answer> {
   const symbol = url.searchParams.get("symbol") ?? "";
   if (url.pathname === "/history") {
     return loadHistory(symbol, url.searchParams.get("range") ?? "1D");
@@ -72,7 +76,14 @@ async function answer(url: URL): Promise<Answer> {
   if (url.pathname === "/summary") {
     return loadSummary(symbol);
   }
-  return { status: 404, body: { error: "not found" }, maxAge: 0 };
+  if (url.pathname === "/news") {
+    return loadNews(symbol);
+  }
+  return Promise.resolve({
+    status: 404,
+    body: { error: "not found" },
+    maxAge: 0,
+  });
 }
 
 export default {

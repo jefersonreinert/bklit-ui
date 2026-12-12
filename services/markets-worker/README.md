@@ -1,7 +1,7 @@
 # Casa Brasa markets Worker
 
 Small Cloudflare Worker that answers the symbol overview's Yahoo Finance
-calls (`/history`, `/summary`) so they don't wait for the dashboard
+calls (`/history`, `/summary`, `/news` — the symbol's Yahoo headlines only) so they don't wait for the dashboard
 Worker's cold start (1–2 s). Same code as the dashboard routes:
 `apps/dashboard/lib/markets/yahoo-api.ts`.
 
