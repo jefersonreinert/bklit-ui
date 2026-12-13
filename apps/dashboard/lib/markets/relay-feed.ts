@@ -285,6 +285,9 @@ export interface RelayCandles {
 
 const sortRows = (rows: OhlcCandle[]) => rows.sort((a, b) => a.time - b.time);
 
+/** Most second candles kept on a chart (each "older" page adds 1,500). */
+const MAX_SECOND_CANDLES = 20_000;
+
 /** Second candles of the tick database: [ms, open, high, low, close, ticks]. */
 const histCandle = (r: number[]): OhlcCandle => ({
   time: r[0] ?? 0,
@@ -373,6 +376,7 @@ export function useRelayCandles(
   const [online, setOnline] = useState(() => relay().online);
   const rows = useRef<OhlcCandle[]>([]);
   const more = useRef(true);
+  const histBusy = useRef(false);
   const frame = useRef<number | null>(null);
 
   useEffect(() => relay().onStatus(() => setOnline(relay().online)), []);
@@ -381,6 +385,7 @@ export function useRelayCandles(
     setCandles(null);
     rows.current = [];
     more.current = true;
+    histBusy.current = false;
     if (!(symbol && tf && key)) {
       return;
     }
@@ -472,8 +477,11 @@ export function useRelayCandles(
         }
       } else if (m.e === "hist" && secTf && m.sec === secTf) {
         const got = (m.bars as number[][]).map(histCandle);
+        histBusy.current = false;
         if (m.id === "older") {
-          more.current = got.length > 0;
+          // Stop at MAX_SECOND_CANDLES (memory on phones)
+          more.current =
+            got.length > 0 && history.length + got.length < MAX_SECOND_CANDLES;
           history = sortRows([...got, ...history]);
         } else {
           history = got;
@@ -522,8 +530,10 @@ export function useRelayCandles(
       return;
     }
     if (key === "ticks") {
-      // Second timeframes: older candles from the tick database
-      if (tf?.unit === "s") {
+      // Second timeframes: older candles from the tick database, one
+      // request at a time
+      if (tf?.unit === "s" && !histBusy.current) {
+        histBusy.current = true;
         relay().send({
           op: "hist",
           s: symbol,
