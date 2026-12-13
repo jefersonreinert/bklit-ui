@@ -9,12 +9,32 @@ import type { GraphEdge, GraphNode, GraphNodeKind } from "@/lib/notes/links";
  * drag on the background, zoom with the wheel/pinch, drag nodes, tap to open.
  */
 
-const COLORS: Record<GraphNodeKind, string> = {
-  note: "#9cc46b",
-  tag: "#d4a27f",
-  ghost: "#8a8a8a",
+/**
+ * Colours from the app theme (beige, light, dark): the chart scale of the
+ * theme, strongest for the open note, softer for notes, tags and missing
+ * pages — no colours foreign to the app.
+ */
+interface Palette extends Record<GraphNodeKind, string> {
+  active: string;
+}
+const FALLBACK: Palette = {
+  note: "#8a8a8a",
+  tag: "#a0a0a0",
+  ghost: "#b4b4b4",
+  active: "#e5e5e5",
 };
-const ACTIVE = "#d97757";
+
+function themePalette(el: Element): Palette {
+  const css = getComputedStyle(el);
+  const v = (name: string, fallback: string) =>
+    css.getPropertyValue(name).trim() || fallback;
+  return {
+    active: v("--chart-1", FALLBACK.active),
+    note: v("--chart-2", FALLBACK.note),
+    tag: v("--chart-4", FALLBACK.tag),
+    ghost: v("--chart-5", FALLBACK.ghost),
+  };
+}
 const REST = 120;
 const REPULSION = 6000;
 const SPRING = 0.02;
@@ -98,6 +118,7 @@ interface Frame {
   ctx: CanvasRenderingContext2D;
   view: View;
   ink: string;
+  colors: Palette;
   lit: SimNode | null;
   near: Set<string>;
   active: string | null;
@@ -115,7 +136,7 @@ function drawEdges(f: Frame, edges: SimEdge[]) {
   const { ctx, view, lit } = f;
   for (const [a, b] of edges) {
     const on = Boolean(lit && (a === lit || b === lit));
-    ctx.strokeStyle = on ? ACTIVE : f.ink;
+    ctx.strokeStyle = on ? f.colors.active : f.ink;
     ctx.globalAlpha = edgeAlpha(on, Boolean(lit));
     ctx.lineWidth = (on ? 1.6 : 0.8) / view.k;
     ctx.beginPath();
@@ -152,7 +173,7 @@ function drawNode(f: Frame, n: SimNode) {
   const dim = Boolean(f.lit) && !f.near.has(n.id);
   const pulse = active ? 1.35 + Math.sin(f.t / 400) * 0.08 : 1;
   const r = radius(n) * pulse;
-  const color = active ? ACTIVE : COLORS[n.kind];
+  const color = active ? f.colors.active : f.colors[n.kind];
   ctx.globalAlpha = dim ? 0.18 : 1;
   ctx.shadowColor = color;
   ctx.shadowBlur = glow(dim, active);
@@ -207,6 +228,7 @@ class GraphController {
   private readonly view: View = { x: 0, y: 0, k: 1 };
   private readonly size = { w: 0, h: 0 };
   private ink = "#888";
+  private colors: Palette = FALLBACK;
   private hover: SimNode | null = null;
   private drag: Drag | null = null;
   private readonly pointers = new Map<number, { x: number; y: number }>();
@@ -229,6 +251,7 @@ class GraphController {
     this.el.height = rect.height * dpr;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.ink = getComputedStyle(this.el).color;
+    this.colors = themePalette(this.el);
   };
 
   start() {
@@ -261,6 +284,7 @@ class GraphController {
       ctx,
       view,
       ink: this.ink,
+      colors: this.colors,
       lit,
       near: neighborhood(lit, this.edges),
       active: this.active,
@@ -430,6 +454,12 @@ export function NotesGraph({
     controller.current = c;
     const ro = new ResizeObserver(c.resize);
     ro.observe(el);
+    // Theme switch (beige / light / dark): take its colours
+    const themeWatch = new MutationObserver(c.resize);
+    themeWatch.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
     c.resize();
     c.start();
     el.addEventListener("pointerdown", c.down);
@@ -441,6 +471,7 @@ export function NotesGraph({
     return () => {
       c.stop();
       ro.disconnect();
+      themeWatch.disconnect();
       el.removeEventListener("pointerdown", c.down);
       el.removeEventListener("pointermove", c.move);
       el.removeEventListener("pointerup", c.up);

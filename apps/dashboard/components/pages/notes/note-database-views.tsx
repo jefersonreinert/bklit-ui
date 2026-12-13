@@ -1,7 +1,6 @@
 "use client";
 
 import { type DragEvent, useMemo, useState } from "react";
-import { AiChart } from "@/components/pages/ai/ai-chart";
 import {
   Popover,
   PopoverContent,
@@ -38,6 +37,7 @@ import {
   tone,
   type ViewProps,
 } from "./note-database-cells";
+import { ChartEmbed } from "./note-embeds";
 import { NoteIcon } from "./note-hero";
 
 const DAY = 86_400_000;
@@ -943,8 +943,8 @@ export function ChartView({ db, view, rows }: ViewProps) {
           })),
         };
   return (
-    <div className="rounded-xl border bg-card/40 p-2">
-      <AiChart complete source={JSON.stringify(spec)} />
+    <div className="rounded-xl border bg-card/40 p-2 [&>div]:my-0">
+      <ChartEmbed source={JSON.stringify(spec)} />
     </div>
   );
 }

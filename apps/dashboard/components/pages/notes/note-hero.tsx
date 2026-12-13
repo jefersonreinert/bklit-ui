@@ -227,11 +227,14 @@ export function NoteHero({
   notes,
   onOpen,
   onRename,
+  wide = false,
 }: {
   note: Note;
   notes: Note[];
   onOpen: (n: Note) => void;
   onRename: (title: string) => void;
+  /** Full-width page (same width as the text) */
+  wide?: boolean;
 }) {
   const [title, setTitle] = useState(note.title);
   useEffect(() => setTitle(note.title), [note.title]);
@@ -239,7 +242,12 @@ export function NoteHero({
   return (
     <div className="min-w-0 pb-2">
       {hasCover ? <Cover note={note} /> : null}
-      <div className="mx-auto max-w-3xl px-5 md:px-10">
+      <div
+        className={cn(
+          "mx-auto px-5 md:px-12",
+          wide ? "max-w-none" : "max-w-3xl"
+        )}
+      >
         <div className={cn("flex flex-col", hasCover ? "-mt-12" : "pt-8")}>
           {note.icon ? (
             <AssetPicker
