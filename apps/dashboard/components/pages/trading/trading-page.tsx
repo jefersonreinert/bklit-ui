@@ -74,8 +74,9 @@ import { PineEditor } from "./pine/pine-editor";
 import { PineSync } from "./pine/pine-sync";
 import { SymbolIcon } from "./symbol-icon";
 import { SymbolOverview } from "./symbol-overview";
+import { SymbolSearch } from "./symbol-search";
 import { ToolRail, toolLabel } from "./trading-tools";
-import { changeClass, pct, SymbolSearch, Watchlist } from "./trading-watchlist";
+import { changeClass, pct, Watchlist } from "./trading-watchlist";
 
 type Panel = "watchlist" | "search" | "settings" | "goto" | null;
 type View = MobileView;
