@@ -1,0 +1,149 @@
+// tick-store: records every MT5 tick into ClickHouse on VPS Brasil.
+// - live: listens to the local relay (op "quotes" = every tick, UTC ms)
+// - history: loads the CasaBrasaTickHistory EA month files (broker time
+//   GMT+2/+3 following New York DST -> UTC), keeping only ticks from
+//   before the first live tick of the symbol
+// Writes through the SSH tunnel 127.0.0.1:18123 (tick-tunnel.service).
+import { existsSync, readFileSync, readdirSync, statSync, unlinkSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import WebSocket from "ws";
+
+const CH = "http://127.0.0.1:18123/";
+const AUTH = "Basic " + Buffer.from(`default:${readFileSync("/root/.secrets/clickhouse-brasil", "utf8").trim()}`).toString("base64");
+const RELAY = "ws://127.0.0.1:8790/ws";
+const HIST = "/root/.mt5b/drive_c/users/root/AppData/Roaming/MetaQuotes/Terminal/Common/Files/CasaBrasa/ticks";
+const MAX_BUFFER = 3_000_000;
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+
+async function ch(query, body, extra = {}) {
+  const params = new URLSearchParams({ query, ...extra });
+  const res = await fetch(`${CH}?${params}`, {
+    method: "POST",
+    headers: { Authorization: AUTH, ...(body ? { "Content-Encoding": "gzip" } : {}) },
+    body: body ? gzipSync(body) : undefined,
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`ClickHouse ${res.status}: ${text.slice(0, 300)}`);
+  return text;
+}
+
+/* ------------------------------- live -------------------------------- */
+let rows = [];
+let flushing = false;
+
+function connect() {
+  const ws = new WebSocket(RELAY);
+  ws.on("open", () => {
+    log("relay conectado");
+    ws.send(JSON.stringify({ op: "quotes" }));
+  });
+  ws.on("message", (raw) => {
+    const s = String(raw);
+    if (!s.startsWith('{"e":"t"')) return;
+    const t = JSON.parse(s);
+    if (rows.length < MAX_BUFFER) {
+      rows.push(`${t.s}\t${(t.m / 1000).toFixed(3)}\t${t.b}\t${t.a}\t${t.l || 0}\t${t.v || 0}\tlive`);
+    }
+  });
+  ws.on("close", () => setTimeout(connect, 3000));
+  ws.on("error", () => ws.close());
+}
+
+async function flush() {
+  if (flushing || rows.length === 0) return;
+  flushing = true;
+  const batch = rows;
+  rows = [];
+  try {
+    await ch("INSERT INTO market.ticks (symbol, time, bid, ask, last, volume, src) FORMAT TabSeparated", `${batch.join("\n")}\n`);
+  } catch (e) {
+    log("falha ao gravar ao vivo, tento de novo:", e.message);
+    rows = batch.concat(rows).slice(0, MAX_BUFFER);
+  } finally {
+    flushing = false;
+  }
+}
+
+/* ------------------------------ history ------------------------------ */
+// IC Markets server time = New York time + 7 h (GMT+2 winter, GMT+3 summer)
+const nyFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", timeZoneName: "shortOffset" });
+const offCache = new Map();
+function brokerOffsetMs(brokerMs) {
+  const hour = Math.floor(brokerMs / 3_600_000);
+  let off = offCache.get(hour);
+  if (off === undefined) {
+    const utcGuess = new Date(hour * 3_600_000 - 2 * 3_600_000);
+    const name = nyFmt.formatToParts(utcGuess).find((p) => p.type === "timeZoneName")?.value ?? "GMT-5";
+    off = name === "GMT-4" ? 3 * 3_600_000 : 2 * 3_600_000;
+    offCache.set(hour, off);
+  }
+  return off;
+}
+
+async function bounds(sym) {
+  const r = await ch(
+    "SELECT toUnixTimestamp64Milli(minIf(time, src = 'live')) FROM market.ticks WHERE symbol = {s:String} FORMAT TabSeparated",
+    null,
+    { param_s: sym }
+  );
+  const live = Number(r.trim());
+  return { liveMin: live > 0 ? live : Infinity };
+}
+
+// A month already sent (even partly) is refused by ClickHouse through the
+// per-chunk deduplication token, so a retry never doubles ticks.
+async function loadMonth(sym, month, file) {
+  const buf = readFileSync(file);
+  const n = Math.floor(buf.length / 24);
+  const { liveMin } = await bounds(sym);
+  const out = Buffer.allocUnsafe(n * 24);
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    const o = i * 24;
+    const broker = Number(buf.readBigInt64LE(o));
+    const utc = broker - brokerOffsetMs(broker);
+    if (utc >= liveMin) continue;
+    out.writeBigInt64LE(BigInt(utc), k);
+    buf.copy(out, k + 8, o + 8, o + 24);
+    k += 24;
+  }
+  const CHUNK = 500_000 * 24;
+  for (let p = 0; p < k; p += CHUNK) {
+    await ch(
+      "INSERT INTO market.ticks (symbol, time, bid, ask, src) SELECT {s:String}, time, bid, ask, 'hist' FROM input('time DateTime64(3), bid Float64, ask Float64') FORMAT RowBinary",
+      out.subarray(p, Math.min(k, p + CHUNK)),
+      { param_s: sym, insert_deduplication_token: `${sym}|${month}|${p}|${k}` }
+    );
+  }
+  return { read: n, stored: k / 24 };
+}
+
+let scanning = false;
+async function scanHistory() {
+  if (scanning || !existsSync(HIST)) return;
+  scanning = true;
+  try {
+    for (const sym of readdirSync(HIST)) {
+      const dir = `${HIST}/${sym}`;
+      if (!statSync(dir).isDirectory()) continue;
+      // newest month first, as the EA writes them
+      const months = readdirSync(dir).filter((f) => f.endsWith(".bin")).sort().reverse();
+      for (const f of months) {
+        const m = f.slice(0, -4);
+        if (!existsSync(`${dir}/${m}.done`)) continue;
+        const r = await loadMonth(sym, m, `${dir}/${f}`);
+        unlinkSync(`${dir}/${f}`);
+        log(`historico ${sym} ${m}: ${r.stored}/${r.read} ticks gravados`);
+      }
+    }
+  } catch (e) {
+    log("falha no historico, tento de novo:", e.message);
+  } finally {
+    scanning = false;
+  }
+}
+
+connect();
+setInterval(flush, 2000);
+setInterval(scanHistory, 10_000);
+log("tick-store iniciado");
