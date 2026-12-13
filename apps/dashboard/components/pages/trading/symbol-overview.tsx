@@ -45,6 +45,7 @@ import {
   type WatchItem,
 } from "@/lib/markets/trading";
 import { prefetchOverview, useHistory } from "@/lib/markets/use-overview";
+import { useMediaQuery } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { Deferred } from "./deferred";
 import { sideTexture } from "./order/trade-kit";
@@ -230,18 +231,21 @@ function HistoryChart({
   digits,
   range,
   change,
+  height,
 }: {
   hist: ReturnType<typeof useHistory>;
   baseline: number | null;
   digits: number;
   range: RangeId;
   change: ReturnType<typeof periodChange>;
+  height: number;
 }) {
   if (hist.data && hist.data.points.length > 1) {
     return (
       <RangeChart
         baseline={baseline}
         digits={digits}
+        height={height}
         points={hist.data.points}
         range={range}
         up={(change?.pct ?? 0) >= 0}
@@ -249,7 +253,10 @@ function HistoryChart({
     );
   }
   return (
-    <div className="flex h-56 items-center justify-center text-muted-foreground text-sm">
+    <div
+      className="flex items-center justify-center text-muted-foreground text-sm"
+      style={{ height }}
+    >
       {hist.loading ? (
         <Spinner />
       ) : (
@@ -280,7 +287,15 @@ function WaitingTicks() {
 }
 
 /** Line of the last minute, one point per second. */
-function LiveLineView({ broker, digits }: { broker: string; digits: number }) {
+function LiveLineView({
+  broker,
+  digits,
+  height,
+}: {
+  broker: string;
+  digits: number;
+  height: number;
+}) {
   const ticks = useLiveTicks(broker, true);
   const data = useMemo(() => perSecond(ticks), [ticks]);
   const format = useCallback((v: number) => formatPx(v, digits), [digits]);
@@ -294,7 +309,7 @@ function LiveLineView({ broker, digits }: { broker: string; digits: number }) {
       frameMs={100}
       margin={{ top: 28, right: 72, bottom: 28, left: 8 }}
       numXTicks={3}
-      style={{ height: 224 }}
+      style={{ height }}
       value={data.at(-1)?.value ?? 0}
       window={60}
     >
@@ -314,7 +329,13 @@ function LiveLineView({ broker, digits }: { broker: string; digits: number }) {
 }
 
 /** 5-second candles of the last 3 minutes, in the dashboard colour. */
-function LiveCandlesView({ broker }: { broker: string }) {
+function LiveCandlesView({
+  broker,
+  height,
+}: {
+  broker: string;
+  height: number;
+}) {
   const ticks = useLiveTicks(broker, true, CANDLE_KEEP_SEC);
   const data = useMemo(() => toCandles(ticks, CANDLE_SEC), [ticks]);
   if (data.length < 2) {
@@ -325,7 +346,7 @@ function LiveCandlesView({ broker }: { broker: string }) {
       animationDuration={0}
       data={data}
       margin={{ top: 28, right: 12, bottom: 28, left: 12 }}
-      style={{ height: 224 }}
+      style={{ height }}
     >
       <Candlestick
         animate={false}
@@ -341,14 +362,22 @@ function LiveCandlesView({ broker }: { broker: string }) {
  * Live chart of the MT5 ticks (bklit LiveLineChart or candles): dashboard
  * colour and the chart fill (gradient / solid / pattern) chosen in Settings.
  */
-function LiveChart({ broker, digits }: { broker: string; digits: number }) {
+function LiveChart({
+  broker,
+  digits,
+  height,
+}: {
+  broker: string;
+  digits: number;
+  height: number;
+}) {
   const [mode, setMode] = useState<LiveMode>("line");
   return (
     <div className="relative">
       {mode === "line" ? (
-        <LiveLineView broker={broker} digits={digits} />
+        <LiveLineView broker={broker} digits={digits} height={height} />
       ) : (
-        <LiveCandlesView broker={broker} />
+        <LiveCandlesView broker={broker} height={height} />
       )}
       <span className="absolute top-1 left-3 flex items-center gap-1.5 text-muted-foreground text-xs">
         <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
@@ -389,10 +418,18 @@ const TABS: [Tab, string][] = [
   ["ai", "IA"],
 ];
 
-function TabBar({ tab, onPick }: { tab: Tab; onPick: (t: Tab) => void }) {
+function TabBar({
+  tab,
+  onPick,
+  tabs = TABS,
+}: {
+  tab: Tab;
+  onPick: (t: Tab) => void;
+  tabs?: [Tab, string][];
+}) {
   return (
-    <div className="sticky top-0 z-10 flex gap-1 border-b bg-popover px-3 py-2">
-      {TABS.map(([t, label]) => (
+    <div className="sticky top-0 z-10 flex gap-1 border-b bg-popover px-3 py-2 lg:bg-background">
+      {tabs.map(([t, label]) => (
         <button
           className={cn(
             "rounded-lg px-3 py-1.5 font-medium text-[15px]",
@@ -444,6 +481,162 @@ function ExtraTabs({
   );
 }
 
+/** Live + period buttons under the chart. */
+function RangeBar({
+  broker,
+  live,
+  range,
+  onLive,
+  onRange,
+}: {
+  broker: string | null;
+  live: boolean;
+  range: RangeId;
+  onLive: () => void;
+  onRange: (r: RangeId) => void;
+}) {
+  return (
+    <div className="no-scrollbar flex gap-1 overflow-x-auto px-3 py-2">
+      {broker ? (
+        <button
+          aria-pressed={live}
+          className={cn(
+            "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium text-sm",
+            live ? "bg-muted" : "text-muted-foreground"
+          )}
+          onClick={onLive}
+          type="button"
+        >
+          <span
+            className={cn(
+              "size-1.5 rounded-full bg-emerald-500",
+              live && "animate-pulse"
+            )}
+          />
+          Ao vivo
+        </button>
+      ) : null}
+      {RANGES.map((r) => (
+        <button
+          className={cn(
+            "shrink-0 rounded-lg px-3 py-1.5 font-medium text-sm",
+            r === range && !live ? "bg-muted" : "text-muted-foreground"
+          )}
+          key={r}
+          onClick={() => onRange(r)}
+          type="button"
+        >
+          {RANGE_LABEL[r]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Sell / Buy (order sheet on the chart, MT5 EA) and the chart button. */
+function TradeButtons({
+  symbol,
+  onOpenChart,
+}: {
+  symbol: string;
+  onOpenChart: (symbol: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2 px-4 py-2">
+      <div className="grid grid-cols-2 gap-2">
+        {(["sell", "buy"] as const).map((side) => (
+          <button
+            className="h-11 rounded-md border font-semibold text-[15px] shadow-sm active:scale-[0.98]"
+            key={side}
+            onClick={() => {
+              onOpenChart(symbol);
+              openOrder(side);
+            }}
+            style={sideTexture(side, true)}
+            type="button"
+          >
+            {side === "buy" ? "▲ Comprar" : "▼ Vender"}
+          </button>
+        ))}
+      </div>
+      <Button className="w-full" onClick={() => onOpenChart(symbol)} size="lg">
+        Abrir gráfico
+      </Button>
+    </div>
+  );
+}
+
+/** Compare, fundamentals, technicals, statistics, about. */
+function OverviewSections({
+  item,
+  focus,
+  digits,
+  tech,
+  year,
+  price,
+  meta,
+}: {
+  item: WatchItem;
+  focus: OverviewFocus;
+  digits: number;
+  tech: ReturnType<typeof useOverview>["tech"];
+  year: ReturnType<typeof useOverview>["year"];
+  price: number | null;
+  meta: ReturnType<typeof useOverview>["meta"];
+}) {
+  return (
+    <>
+      <Deferred minHeight={560}>
+        <SymbolCompare label={item.label} symbol={item.symbol} />
+      </Deferred>
+      <SymbolFundamentals digits={digits} focus={focus} symbol={item.symbol} />
+      <div className="scroll-mt-16" id="ov-technicals" />
+      <Deferred minHeight={360}>
+        <section>
+          <h3 className="mb-2 font-semibold text-lg">Técnicos</h3>
+          {tech ? (
+            <TechnicalsGauge data={tech} digits={digits} />
+          ) : (
+            <p className="text-muted-foreground text-sm">
+              {year.loading
+                ? "Calculando…"
+                : "Histórico insuficiente para os técnicos."}
+            </p>
+          )}
+        </section>
+      </Deferred>
+      <SymbolStats digits={digits} points={year.data?.points} price={price} />
+      <section className="text-sm">
+        <h3 className="mb-2 font-semibold text-lg">Sobre</h3>
+        <p className="text-muted-foreground">
+          {meta?.name || item.name} · {item.symbol}
+          {meta?.type ? ` · ${meta.type}` : ""}
+          {meta?.exchange ? ` · ${meta.exchange}` : ""}. Dados do Yahoo Finance,
+          com atraso conforme a bolsa.
+        </p>
+      </section>
+    </>
+  );
+}
+
+/** Desktop: News and IA side by side with the overview (no overview tab). */
+const SIDE_TABS: [Tab, string][] = [
+  ["news", "Notícias"],
+  ["ai", "IA"],
+];
+
+/** 1 column on phones, 2 from 1024 px, 3 from 1536 px (4K monitors). */
+function useColumns() {
+  const two = useMediaQuery("(min-width: 1024px)");
+  const three = useMediaQuery("(min-width: 1536px)");
+  if (three) {
+    return 3;
+  }
+  return two ? 2 : 1;
+}
+
+const CHART_H = { 1: 224, 2: 340, 3: 400 } as const;
+
 function Body({
   item,
   quote,
@@ -476,11 +669,14 @@ function Body({
     useOverview(item, quote, range);
   // News and company data load with the sheet, not when their part opens
   useEffect(() => prefetchOverview(item.symbol), [item.symbol]);
-  // The overview stays mounted under the News tab: switching back is instant
   // Tabs stay mounted once opened: switching back is instant
   const [seen, setSeen] = useState<Partial<Record<Tab, boolean>>>({});
+  const cols = useColumns();
+  // 3 columns: the overview has its own column, the tabs are News / IA
+  const shown: Tab = cols === 3 && tab === "overview" ? "news" : tab;
+  const height = CHART_H[cols];
 
-  return (
+  const hero = (
     <>
       <Header item={item} meta={meta} />
       <PriceBlock
@@ -494,12 +690,13 @@ function Body({
       />
       <div className="relative mt-2 px-2">
         {live && broker ? (
-          <LiveChart broker={broker} digits={digits} />
+          <LiveChart broker={broker} digits={digits} height={height} />
         ) : (
           <HistoryChart
             baseline={baseline}
             change={change}
             digits={digits}
+            height={height}
             hist={hist}
             range={range}
           />
@@ -513,125 +710,92 @@ function Body({
           <Icon className="size-5" name="IconTradingViewCandles" />
         </button>
       </div>
-      <div className="no-scrollbar flex gap-1 overflow-x-auto px-3 py-2">
-        {broker ? (
-          <button
-            aria-pressed={live}
-            className={cn(
-              "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium text-sm",
-              live ? "bg-muted" : "text-muted-foreground"
-            )}
-            onClick={() => setLive(true)}
-            type="button"
-          >
-            <span
-              className={cn(
-                "size-1.5 rounded-full bg-emerald-500",
-                live && "animate-pulse"
-              )}
-            />
-            Ao vivo
-          </button>
-        ) : null}
-        {RANGES.map((r) => (
-          <button
-            className={cn(
-              "shrink-0 rounded-lg px-3 py-1.5 font-medium text-sm",
-              r === range && !live ? "bg-muted" : "text-muted-foreground"
-            )}
-            key={r}
-            onClick={() => {
-              setLive(false);
-              setRange(r);
-            }}
-            type="button"
-          >
-            {RANGE_LABEL[r]}
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-col gap-2 px-4 py-2">
-        {/* Trade on the chart through the MT5 EA (order sheet opens there) */}
-        <div className="grid grid-cols-2 gap-2">
-          {(["sell", "buy"] as const).map((side) => (
-            <button
-              className="h-11 rounded-md border font-semibold text-[15px] shadow-sm active:scale-[0.98]"
-              key={side}
-              onClick={() => {
-                onOpenChart(item.symbol);
-                openOrder(side);
-              }}
-              style={sideTexture(side, true)}
-              type="button"
-            >
-              {side === "buy" ? "▲ Comprar" : "▼ Vender"}
-            </button>
-          ))}
-        </div>
-        <Button
-          className="w-full"
-          onClick={() => onOpenChart(item.symbol)}
-          size="lg"
-        >
-          Abrir gráfico
-        </Button>
-      </div>
+      <RangeBar
+        broker={broker}
+        live={live}
+        onLive={() => setLive(true)}
+        onRange={(r) => {
+          setLive(false);
+          setRange(r);
+        }}
+        range={range}
+      />
+      <TradeButtons onOpenChart={onOpenChart} symbol={item.symbol} />
+    </>
+  );
+  const keyData = <KeyData day={day.data} digits={digits} />;
+  const sections = (
+    <OverviewSections
+      digits={digits}
+      focus={focus}
+      item={item}
+      meta={meta}
+      price={price}
+      tech={tech}
+      year={year}
+    />
+  );
+  const tabs = (
+    <>
       <TabBar
         onPick={(t) => {
           setTab(t);
           setSeen((v) => ({ ...v, [t]: true }));
         }}
-        tab={tab}
+        tab={shown}
+        tabs={cols === 3 ? SIDE_TABS : TABS}
       />
-      <div
-        className={cn(
-          "flex flex-col gap-6 px-4 py-4",
-          tab !== "overview" && "hidden"
-        )}
-      >
-        <KeyData day={day.data} digits={digits} />
-        <Deferred minHeight={560}>
-          <SymbolCompare label={item.label} symbol={item.symbol} />
-        </Deferred>
-        <SymbolFundamentals
-          digits={digits}
-          focus={focus}
-          symbol={item.symbol}
-        />
-        <div className="scroll-mt-16" id="ov-technicals" />
-        <Deferred minHeight={360}>
-          <section>
-            <h3 className="mb-2 font-semibold text-lg">Técnicos</h3>
-            {tech ? (
-              <TechnicalsGauge data={tech} digits={digits} />
-            ) : (
-              <p className="text-muted-foreground text-sm">
-                {year.loading
-                  ? "Calculando…"
-                  : "Histórico insuficiente para os técnicos."}
-              </p>
-            )}
-          </section>
-        </Deferred>
-        <SymbolStats digits={digits} points={year.data?.points} price={price} />
-        <section className="text-sm">
-          <h3 className="mb-2 font-semibold text-lg">Sobre</h3>
-          <p className="text-muted-foreground">
-            {meta?.name || item.name} · {item.symbol}
-            {meta?.type ? ` · ${meta.type}` : ""}
-            {meta?.exchange ? ` · ${meta.exchange}` : ""}. Dados do Yahoo
-            Finance, com atraso conforme a bolsa.
-          </p>
-        </section>
-      </div>
+      {cols === 3 ? null : (
+        <div
+          className={cn(
+            "flex flex-col gap-6 px-4 py-4",
+            shown !== "overview" && "hidden"
+          )}
+        >
+          {cols === 1 ? keyData : null}
+          {sections}
+        </div>
+      )}
       <ExtraTabs
         item={item}
         name={meta?.name || item.name}
         price={price}
         seen={seen}
-        tab={tab}
+        tab={shown}
       />
     </>
+  );
+
+  if (cols === 1) {
+    return (
+      <>
+        {hero}
+        {tabs}
+      </>
+    );
+  }
+  // Desktop: every column scrolls on its own
+  const column = "min-h-0 overflow-y-auto overscroll-contain";
+  return (
+    <div
+      className={cn(
+        "grid h-full",
+        cols === 3
+          ? "grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.95fr)]"
+          : "grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]"
+      )}
+    >
+      <div className={column}>
+        {hero}
+        <div className="px-4 pt-2 pb-6">{keyData}</div>
+      </div>
+      {cols === 3 ? (
+        <div className={cn(column, "flex flex-col gap-6 border-l px-5 py-5")}>
+          {sections}
+        </div>
+      ) : null}
+      <div className={cn(column, "border-l")}>{tabs}</div>
+    </div>
   );
 }
 
@@ -652,11 +816,11 @@ export function SymbolOverview({
   return (
     <Sheet onOpenChange={(o) => (o ? null : onClose())} open={Boolean(item)}>
       <SheetContent
-        className="gap-0 overflow-y-auto rounded-t-3xl bg-popover p-0 pb-[env(safe-area-inset-bottom)] data-[side=bottom]:h-[92dvh] md:mx-auto md:max-w-xl"
+        className="gap-0 overflow-y-auto rounded-t-3xl bg-popover p-0 pb-[env(safe-area-inset-bottom)] data-[side=bottom]:h-[92dvh] md:mx-auto md:max-w-xl lg:max-w-[min(96vw,2400px)] lg:overflow-hidden lg:rounded-3xl lg:border lg:bg-background lg:pb-0 lg:data-[side=bottom]:bottom-[3dvh] lg:data-[side=bottom]:h-[94dvh] lg:[&>[data-slot=sheet-close]]:z-30"
         side="bottom"
       >
         {item ? (
-          <div className="mt5">
+          <div className="mt5 lg:h-full">
             <Body
               focus={focus}
               item={item}

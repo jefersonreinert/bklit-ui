@@ -21,7 +21,7 @@ import { formatPx } from "@/lib/markets/trading";
  * (measured width) so patterns are not stretched.
  */
 
-const H = 224;
+const DEFAULT_H = 224;
 /** Dashboard chart colour of the theme (same as the KPI cards). */
 const COLOR = "var(--kpi-1)";
 /** Opacity at the top of the area per fill mode. */
@@ -93,14 +93,18 @@ export function RangeChart({
   baseline,
   range,
   digits,
+  height = DEFAULT_H,
 }: {
   points: HistoryPoint[];
   baseline: number | null;
   range: RangeId;
   digits: number;
+  /** Pixel height (taller on desktop). */
+  height?: number;
   /** Day/period direction (kept for callers; the colour is neutral). */
   up?: boolean;
 }) {
+  const H = height;
   const uid = useId().replace(/:/g, "");
   const gradient = `rc-grad-${uid}`;
   const patternId = `rc-pattern-${uid}`;
@@ -141,7 +145,7 @@ export function RangeChart({
       return { x: x(i), text: points[i] ? axisLabel(points[i].t, range) : "" };
     });
     return { x, y, line, area, levels: ticks(min, max), labels };
-  }, [points, baseline, range, W]);
+  }, [points, baseline, range, W, H]);
 
   if (points.length < 2) {
     return null;
@@ -174,7 +178,7 @@ export function RangeChart({
       </div>
       <svg
         aria-label="Gráfico do período"
-        className="h-56 w-full touch-pan-y"
+        className="w-full touch-pan-y"
         onPointerDown={onMove}
         onPointerLeave={() => setHover(null)}
         onPointerMove={onMove}
@@ -184,6 +188,7 @@ export function RangeChart({
           }
         }}
         role="img"
+        style={{ height: H }}
         viewBox={`0 0 ${W} ${H}`}
       >
         <defs>
