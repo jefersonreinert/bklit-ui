@@ -7,8 +7,10 @@ import { siteUrl } from "./site-url";
 /**
  * Every symbol of the broker the MT5 collector is logged into, from the
  * CasaBrasaSymbolScan EA (relay /mt5/catalog?compact=1, ~200 KB gzip),
- * kept on the device for a day. Each one comes with its identity (kind,
- * clean ticker, the app symbol for its logo) and a group for the list.
+ * kept on the device for a day in Cache Storage (it is ~2 MB as text: in
+ * localStorage it filled Safari's 5 MB and broke other screens).
+ * Each one comes with its identity (kind, clean ticker, the app symbol
+ * for its logo) and a group for the list.
  */
 
 export interface BrokerItem extends AssetIdentity {
@@ -33,7 +35,34 @@ export interface BrokerCatalog {
   bySymbol: Map<string, BrokerItem>;
 }
 
-const CACHE = "cb:broker-catalog";
+const CACHE_NAME = "cb-broker-catalog";
+const CACHE_URL = "/__cb/broker-catalog";
+
+async function readCache(): Promise<{ at: number; raw: Raw } | null> {
+  try {
+    if (typeof caches === "undefined") {
+      return null;
+    }
+    const res = await (await caches.open(CACHE_NAME)).match(CACHE_URL);
+    return res ? ((await res.json()) as { at: number; raw: Raw }) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeCache(raw: Raw) {
+  try {
+    if (typeof caches === "undefined") {
+      return;
+    }
+    await (await caches.open(CACHE_NAME)).put(
+      CACHE_URL,
+      Response.json({ at: Date.now(), raw })
+    );
+  } catch {
+    // no space / blocked: kept in memory only
+  }
+}
 const DAY = 24 * 60 * 60 * 1000;
 
 const GROUP_ORDER = [
@@ -56,13 +85,13 @@ const KIND_GROUP: Record<string, string> = {
 
 const CFD = / CFD$/i;
 
-type Raw = {
+interface Raw {
   server: string;
   company: string;
   time: number;
   fields: string[];
   rows: unknown[][];
-};
+}
 
 function build(raw: Raw): BrokerCatalog {
   const at = (name: string) => raw.fields.indexOf(name);
@@ -140,25 +169,16 @@ function loadCatalog(): Promise<BrokerCatalog | null> {
   loading ??= (async () => {
     let raw: Raw | null = null;
     let stale = true;
-    try {
-      const cached = localStorage.getItem(CACHE);
-      if (cached) {
-        const c = JSON.parse(cached) as { at: number; raw: Raw };
-        raw = c.raw;
-        stale = Date.now() - c.at > DAY;
-      }
-    } catch {
-      raw = null;
+    const cached = await readCache();
+    if (cached?.raw) {
+      raw = cached.raw;
+      stale = Date.now() - cached.at > DAY;
     }
     if (!raw || stale) {
       const fresh = await fetchCatalog();
       if (fresh) {
         raw = fresh;
-        try {
-          localStorage.setItem(CACHE, JSON.stringify({ at: Date.now(), raw }));
-        } catch {
-          // full storage: kept in memory only
-        }
+        await writeCache(fresh);
       }
     }
     memo = raw ? build(raw) : null;

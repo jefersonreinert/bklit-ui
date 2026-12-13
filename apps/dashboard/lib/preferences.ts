@@ -1,5 +1,6 @@
 "use client";
 
+import "./storage-guard";
 import {
   DEFAULT_CHART_FILL_STYLE,
   resolvePatternPresetId,
