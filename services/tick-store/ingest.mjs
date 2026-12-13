@@ -99,17 +99,36 @@ async function loadMonth(sym, month, file) {
   return loadTicks(sym, month, readFileSync(file), 0);
 }
 
-// Raw EA records (time_msc broker, bid, ask: 24 bytes each) → ticks table
+// Last history tick already stored between two times (UTC ms)
+async function histMaxBetween(sym, from, to) {
+  const r = await ch(
+    "SELECT toUnixTimestamp64Milli(max(time)) FROM market.ticks WHERE symbol = {s:String} AND src = 'hist' AND time >= fromUnixTimestamp64Milli({a:Int64}) AND time <= fromUnixTimestamp64Milli({b:Int64}) FORMAT TabSeparated",
+    null,
+    { param_s: sym, param_a: String(from), param_b: String(to) }
+  );
+  const v = Number(r.trim());
+  return v > 0 ? v : Number.NEGATIVE_INFINITY;
+}
+
+// Raw EA records (time_msc broker, bid, ask: 24 bytes each) → ticks table.
+// Only ticks after the history already stored in the same time span (the
+// EA's daily update re-sends recent ticks; a retried chunk resumes) and
+// before the symbol's first live tick.
 async function loadTicks(sym, month, buf, part) {
   const n = Math.floor(buf.length / 24);
   const { liveMin } = await bounds(sym);
+  const first = n > 0 ? Number(buf.readBigInt64LE(0)) : 0;
+  const last = n > 0 ? Number(buf.readBigInt64LE((n - 1) * 24)) : 0;
+  const firstUtc = first - brokerOffsetMs(first);
+  const lastUtc = last - brokerOffsetMs(last);
+  const histMax = n > 0 ? await histMaxBetween(sym, firstUtc, lastUtc) : Number.NEGATIVE_INFINITY;
   const out = Buffer.allocUnsafe(n * 24);
   let k = 0;
   for (let i = 0; i < n; i++) {
     const o = i * 24;
     const broker = Number(buf.readBigInt64LE(o));
     const utc = broker - brokerOffsetMs(broker);
-    if (utc >= liveMin) continue;
+    if (utc >= liveMin || utc <= histMax) continue;
     out.writeBigInt64LE(BigInt(utc), k);
     buf.copy(out, k + 8, o + 8, o + 24);
     k += 24;

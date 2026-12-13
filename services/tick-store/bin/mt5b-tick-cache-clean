@@ -1,0 +1,31 @@
+#!/bin/bash
+# Frees the collector MT5's own tick cache (Bases/<server>/ticks/<SYM>/YYYYMM.tkc)
+# of symbols whose history is already in the tick database (FINISHED marker of
+# the CasaBrasaTickHistory EA). Keeps the current month (live + daily update).
+set -u
+Q="/root/.mt5b/drive_c/users/root/AppData/Roaming/MetaQuotes/Terminal/Common/Files/CasaBrasa/ticks"
+B="/root/.mt5b/drive_c/Program Files/MetaTrader 5/Bases/ICMarketsEU-Demo/ticks"
+cur=$(date -u +%Y%m)
+freed=0
+for f in "$Q"/*/FINISHED; do
+  [ -e "$f" ] || continue
+  sym=$(basename "$(dirname "$f")")
+  d="$B/$sym"
+  [ -d "$d" ] || continue
+  for t in "$d"/*.tkc; do
+    [ -e "$t" ] || continue
+    m=$(basename "$t" .tkc)
+    if [[ "$m" =~ ^[0-9]{6}$ ]] && [ "$m" -lt "$cur" ]; then
+      freed=$((freed + $(stat -c %s "$t")))
+      rm -f "$t"
+    fi
+  done
+done
+echo "cache de ticks liberado: $((freed / 1048576)) MB"
+# Disk guard: the EAs pause while the Contabo disk has < 3 GB free
+avail=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
+if [ "$avail" -lt 3 ]; then
+  touch "$Q/PAUSE"; echo "disco baixo (${avail} GB): EAs em pausa"
+elif [ "$avail" -ge 5 ] && [ -e "$Q/PAUSE" ]; then
+  rm -f "$Q/PAUSE"; echo "disco ok (${avail} GB): EAs retomam"
+fi
