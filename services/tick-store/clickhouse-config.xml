@@ -1,0 +1,18 @@
+<clickhouse>
+  <!-- Small VPS (1 vCPU, 3.8 GB): only localhost, low memory -->
+  <listen_host replace="replace">127.0.0.1</listen_host>
+  <max_server_memory_usage>1400000000</max_server_memory_usage>
+  <mark_cache_size>134217728</mark_cache_size>
+  <index_mark_cache_size>67108864</index_mark_cache_size>
+  <uncompressed_cache_size>0</uncompressed_cache_size>
+  <background_pool_size>4</background_pool_size>
+  <merge_tree>
+    <number_of_free_entries_in_pool_to_execute_mutation>2</number_of_free_entries_in_pool_to_execute_mutation>
+    <number_of_free_entries_in_pool_to_lower_max_size_of_merge>2</number_of_free_entries_in_pool_to_lower_max_size_of_merge>
+    <number_of_free_entries_in_pool_to_execute_optimize_entire_partition>2</number_of_free_entries_in_pool_to_execute_optimize_entire_partition>
+  </merge_tree>
+  <background_schedule_pool_size>4</background_schedule_pool_size>
+  <max_concurrent_queries>20</max_concurrent_queries>
+  <concurrent_threads_soft_limit_num>2</concurrent_threads_soft_limit_num>
+  <logger><level>warning</level><size>100M</size><count>3</count></logger>
+</clickhouse>

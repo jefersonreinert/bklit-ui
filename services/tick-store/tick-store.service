@@ -1,0 +1,14 @@
+[Unit]
+Description=Tick store: MT5 ticks (live relay + EA history) -> ClickHouse on VPS Brasil
+After=network-online.target mt5-relay.service tick-tunnel.service
+Wants=tick-tunnel.service
+
+[Service]
+WorkingDirectory=/opt/tick-store
+ExecStart=/usr/bin/node ingest.mjs
+Restart=always
+RestartSec=5
+MemoryMax=1500M
+
+[Install]
+WantedBy=multi-user.target
