@@ -12,6 +12,9 @@ export interface LayoutPrefs {
   notesExplorer: boolean;
   notesPanel: boolean;
   notesWide: boolean;
+  /** Widths (px) the user dragged the Notes list and connections panel to */
+  notesListWidth: number;
+  notesPanelWidth: number;
 }
 
 const KEY = "cb:layout";
@@ -20,7 +23,11 @@ const DEFAULTS: LayoutPrefs = {
   notesExplorer: true,
   notesPanel: true,
   notesWide: false,
+  notesListWidth: 272,
+  notesPanelWidth: 300,
 };
+
+export const LAYOUT_DEFAULTS = DEFAULTS;
 
 let cache: LayoutPrefs | null = null;
 const listeners = new Set<() => void>();
@@ -42,15 +49,19 @@ function read(): LayoutPrefs {
   return cache;
 }
 
+/** `save: false` = only on screen (while dragging); saved on release */
 export function setLayoutPref<K extends keyof LayoutPrefs>(
   key: K,
-  value: LayoutPrefs[K]
+  value: LayoutPrefs[K],
+  save = true
 ) {
   cache = { ...read(), [key]: value };
-  try {
-    localStorage.setItem(KEY, JSON.stringify(cache));
-  } catch {
-    // storage full / private mode: kept for this session
+  if (save) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(cache));
+    } catch {
+      // storage full / private mode: kept for this session
+    }
   }
   for (const l of listeners) {
     l();

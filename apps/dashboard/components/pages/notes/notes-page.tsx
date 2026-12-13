@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,7 +19,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { useLiveWriter } from "@/lib/ai/live-writer";
 import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
-import { setLayoutPref, useLayoutPrefs } from "@/lib/layout-prefs";
+import {
+  LAYOUT_DEFAULTS,
+  setLayoutPref,
+  useLayoutPrefs,
+} from "@/lib/layout-prefs";
 import { createNote, deleteNote, saveNote, useNotes } from "@/lib/notes/db";
 import {
   backlinks,
@@ -35,6 +45,7 @@ import { NoteRadial } from "./note-radial";
 import { NotesExplorer } from "./notes-explorer";
 import { NotesGraph } from "./notes-graph";
 import { TransferSheet } from "./notes-transfer";
+import { ResizeHandle } from "./resize-handle";
 
 type Mode = "read" | "edit" | "split";
 const MODE_KEY = "cb:notes:mode";
@@ -267,45 +278,63 @@ function SidePanel({
   note,
   notes,
   onOpen,
+  width,
 }: {
   note: Note;
   notes: Note[];
   onOpen: (n: Note) => void;
+  width: number;
 }) {
   const linked = neighbors(notes, note);
   const back = backlinks(notes, note);
   return (
-    <aside className="hidden min-h-0 flex-col gap-5 overflow-y-auto border-l p-5 xl:flex">
-      <div>
-        <p className="mb-1 font-medium text-sm">Conexões</p>
-        <p className="mb-2 text-muted-foreground text-xs">
-          {linked.length} notas ligadas
-        </p>
-        <NoteRadial key={note.id} linked={linked} note={note} onOpen={onOpen} />
-      </div>
-      <div>
-        <p className="mb-2 font-medium text-sm">Mencionada em</p>
-        {back.length === 0 ? (
-          <p className="text-muted-foreground text-xs">
-            Nenhuma nota aponta para esta ainda.
+    <div className="relative hidden min-h-0 xl:flex">
+      <ResizeHandle
+        defaultWidth={LAYOUT_DEFAULTS.notesPanelWidth}
+        label="Largura do painel de conexões"
+        max={720}
+        min={240}
+        onWidth={(w, done) => setLayoutPref("notesPanelWidth", w, done)}
+        side="left"
+        width={width}
+      />
+      <aside className="flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto border-l p-5">
+        <div>
+          <p className="mb-1 font-medium text-sm">Conexões</p>
+          <p className="mb-2 text-muted-foreground text-xs">
+            {linked.length} notas ligadas
           </p>
-        ) : (
-          back.map((b) => (
-            <button
-              className="block w-full truncate rounded-lg px-2 py-1.5 text-left text-foreground text-sm underline decoration-foreground/30 underline-offset-4 hover:bg-muted"
-              key={b.id}
-              onClick={() => onOpen(b)}
-              type="button"
-            >
-              {b.title}
-            </button>
-          ))
-        )}
-      </div>
-      <p className="mt-auto text-muted-foreground text-xs">
-        Editada {new Date(note.updatedAt).toLocaleString(appLocale())}
-      </p>
-    </aside>
+          <NoteRadial
+            key={note.id}
+            linked={linked}
+            note={note}
+            onOpen={onOpen}
+          />
+        </div>
+        <div>
+          <p className="mb-2 font-medium text-sm">Mencionada em</p>
+          {back.length === 0 ? (
+            <p className="text-muted-foreground text-xs">
+              Nenhuma nota aponta para esta ainda.
+            </p>
+          ) : (
+            back.map((b) => (
+              <button
+                className="block w-full truncate rounded-lg px-2 py-1.5 text-left text-foreground text-sm underline decoration-foreground/30 underline-offset-4 hover:bg-muted"
+                key={b.id}
+                onClick={() => onOpen(b)}
+                type="button"
+              >
+                {b.title}
+              </button>
+            ))
+          )}
+        </div>
+        <p className="mt-auto text-muted-foreground text-xs">
+          Editada {new Date(note.updatedAt).toLocaleString(appLocale())}
+        </p>
+      </aside>
+    </div>
   );
 }
 
@@ -590,7 +619,12 @@ function NoteArea({ note, s }: { note: Note; s: NotesState }) {
         ) : null}
       </div>
       {layout.notesPanel ? (
-        <SidePanel note={note} notes={s.notes} onOpen={(n) => s.open(n.id)} />
+        <SidePanel
+          note={note}
+          notes={s.notes}
+          onOpen={(n) => s.open(n.id)}
+          width={layout.notesPanelWidth}
+        />
       ) : null}
     </>
   );
@@ -623,13 +657,13 @@ function EmptyNote({
 /** Grid columns of the desktop layout (literal classes for Tailwind). */
 function gridCols(list: boolean, panel: boolean) {
   if (list && panel) {
-    return "lg:grid-cols-[272px_minmax(0,1fr)] xl:grid-cols-[272px_minmax(0,1fr)_300px]";
+    return "lg:grid-cols-[var(--list-w)_minmax(0,1fr)] xl:grid-cols-[var(--list-w)_minmax(0,1fr)_var(--panel-w)]";
   }
   if (list) {
-    return "lg:grid-cols-[272px_minmax(0,1fr)]";
+    return "lg:grid-cols-[var(--list-w)_minmax(0,1fr)]";
   }
   if (panel) {
-    return "xl:grid-cols-[minmax(0,1fr)_300px]";
+    return "xl:grid-cols-[minmax(0,1fr)_var(--panel-w)]";
   }
   return "lg:grid-cols-1";
 }
@@ -668,10 +702,16 @@ export function NotesPage() {
         "-m-4 mb-[calc(-1rem-env(safe-area-inset-bottom))] grid h-[calc(100dvh-var(--header-h))] grid-cols-1 md:-m-6 md:mb-[calc(-1.5rem-env(safe-area-inset-bottom))]",
         gridCols(showList, showPanel)
       )}
+      style={
+        {
+          "--list-w": `${layout.notesListWidth}px`,
+          "--panel-w": `${layout.notesPanelWidth}px`,
+        } as CSSProperties
+      }
     >
       <div
         className={cn(
-          "min-h-0 border-r p-3",
+          "relative min-h-0 border-r p-3",
           (note || graph) && "hidden",
           (note || graph) && showList && "lg:block"
         )}
@@ -688,6 +728,15 @@ export function NotesPage() {
           onOpen={(id) => s.open(id)}
           onTag={s.setTag}
           tag={s.tag}
+        />
+        <ResizeHandle
+          defaultWidth={LAYOUT_DEFAULTS.notesListWidth}
+          label="Largura da lista de notas"
+          max={560}
+          min={200}
+          onWidth={(w, done) => setLayoutPref("notesListWidth", w, done)}
+          side="right"
+          width={layout.notesListWidth}
         />
       </div>
       {graph ? (
