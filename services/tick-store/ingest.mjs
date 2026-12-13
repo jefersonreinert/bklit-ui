@@ -107,10 +107,10 @@ async function loadMonth(sym, month, file) {
     buf.copy(out, k + 8, o + 8, o + 24);
     k += 24;
   }
-  const CHUNK = 500_000 * 24;
+  const CHUNK = 200_000 * 24; // small blocks: the bar views aggregate each one
   for (let p = 0; p < k; p += CHUNK) {
     await ch(
-      "INSERT INTO market.ticks (symbol, time, bid, ask, src) SELECT {s:String}, time, bid, ask, 'hist' FROM input('time DateTime64(3), bid Float64, ask Float64') FORMAT RowBinary",
+      "INSERT INTO market.ticks (symbol, time, bid, ask, src) SELECT {s:String}, time, toDecimal64(toString(round(bid, 7)), 8), toDecimal64(toString(round(ask, 7)), 8), 'hist' FROM input('time DateTime64(3), bid Float64, ask Float64') FORMAT RowBinary",
       out.subarray(p, Math.min(k, p + CHUNK)),
       { param_s: sym, insert_deduplication_token: `${sym}|${month}|${p}|${k}` }
     );
