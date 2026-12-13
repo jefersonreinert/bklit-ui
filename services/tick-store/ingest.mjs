@@ -4,7 +4,7 @@
 //   GMT+2/+3 following New York DST -> UTC), keeping only ticks from
 //   before the first live tick of the symbol
 // Writes through the SSH tunnel 127.0.0.1:18123 (tick-tunnel.service).
-import { existsSync, readFileSync, readdirSync, statSync, unlinkSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readdirSync, readSync, statSync, unlinkSync } from "node:fs";
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 import WebSocket from "ws";
@@ -95,8 +95,25 @@ async function bounds(sym) {
 
 // A month already sent (even partly) is refused by ClickHouse through the
 // per-chunk deduplication token, so a retry never doubles ticks.
+// Month files can be huge (BTCUSD: 1.3 GB, 55 M ticks): read them in
+// pieces so memory stays small
+const PIECE = 200_000 * 24;
 async function loadMonth(sym, month, file) {
-  return loadTicks(sym, month, readFileSync(file), 0);
+  const fd = openSync(file, "r");
+  const total = { read: 0, stored: 0 };
+  try {
+    const size = fstatSync(fd).size;
+    const buf = Buffer.allocUnsafe(PIECE);
+    for (let pos = 0, part = 0; pos < size; pos += PIECE, part++) {
+      const n = readSync(fd, buf, 0, Math.min(PIECE, size - pos), pos);
+      const r = await loadTicks(sym, month, buf.subarray(0, n - (n % 24)), part);
+      total.read += r.read;
+      total.stored += r.stored;
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return total;
 }
 
 // Last history tick already stored between two times (UTC ms)
