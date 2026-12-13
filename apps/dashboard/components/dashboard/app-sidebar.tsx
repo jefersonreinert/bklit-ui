@@ -7,6 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { documentStats, RESTAURANT_NAME } from "@/lib/data";
 import { useT } from "@/lib/i18n";
 import { Icon } from "@/lib/icons";
+import { setLayoutPref, useLayoutPrefs } from "@/lib/layout-prefs";
 import { navItemFor, navItems, normalizePath } from "@/lib/nav";
 import { usePreferences } from "@/lib/preferences";
 import { useSyncStatus } from "@/lib/sync/convex-client";
@@ -71,7 +72,14 @@ export function SidebarTools({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+export function SidebarNav({
+  onNavigate,
+  rail = false,
+}: {
+  onNavigate?: () => void;
+  /** Collapsed desktop menu: icons only (name in the tooltip) */
+  rail?: boolean;
+}) {
   const pathname = normalizePath(usePathname());
   const t = useT();
 
@@ -81,18 +89,21 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
     <ScrollArea className="-mx-2 min-h-0 flex-1 overscroll-contain">
       <nav
         aria-label={t("Navegação principal")}
-        className="flex flex-col gap-1 px-2 pr-3"
+        className={cn("flex flex-col gap-1 px-2", !rail && "pr-3")}
       >
-        <span className="px-3 pb-1 font-medium text-muted-foreground text-xs uppercase tracking-wider">
-          {t("Menu")}
-        </span>
+        {rail ? null : (
+          <span className="px-3 pb-1 font-medium text-muted-foreground text-xs uppercase tracking-wider">
+            {t("Menu")}
+          </span>
+        )}
         {navItems.map((item) => {
           const active = navItemFor(pathname)?.href === item.href;
           return (
             <Link
               aria-current={active ? "page" : undefined}
               className={cn(
-                "group flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+                "group flex items-center gap-3 rounded-lg py-2 text-sm transition-colors",
+                rail ? "justify-center px-0" : "px-3",
                 active
                   ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
                   : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
@@ -100,13 +111,16 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
               href={item.href}
               key={item.href}
               onClick={onNavigate}
+              title={rail ? t(item.label) : undefined}
             >
               <Icon
                 className={cn("size-4", active && "text-brand")}
                 name={item.icon}
               />
-              <span className="flex-1">{t(item.label)}</span>
-              {item.href === "/documentos" && documentStats.expired > 0 ? (
+              {rail ? null : <span className="flex-1">{t(item.label)}</span>}
+              {!rail &&
+              item.href === "/documentos" &&
+              documentStats.expired > 0 ? (
                 <Badge variant="destructive">{documentStats.expired}</Badge>
               ) : null}
             </Link>
@@ -160,10 +174,56 @@ export function SidebarFooterCard() {
   );
 }
 
+function CollapseButton({ collapsed }: { collapsed: boolean }) {
+  const t = useT();
+  const label = collapsed ? t("Expandir menu") : t("Recolher menu");
+  return (
+    <button
+      aria-label={label}
+      className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+      onClick={() => setLayoutPref("sidebarCollapsed", !collapsed)}
+      title={label}
+      type="button"
+    >
+      <Icon className="size-4" name="IconLayoutAlignLeft" />
+    </button>
+  );
+}
+
 export function AppSidebar() {
+  const { sidebarCollapsed: collapsed } = useLayoutPrefs();
+  if (collapsed) {
+    return (
+      <aside className="acrylic sticky top-0 hidden h-dvh w-16 shrink-0 flex-col items-center gap-4 border-r bg-sidebar px-2 py-4 lg:flex print:hidden">
+        <Link
+          className="flex rounded-lg transition-opacity hover:opacity-80"
+          href="/configuracoes"
+          title="Editar nome e ícone"
+        >
+          <BrandLogo className="size-9" />
+        </Link>
+        <CollapseButton collapsed />
+        <div className="flex min-h-0 w-full flex-1 flex-col">
+          <SidebarNav rail />
+        </div>
+        <Link
+          aria-label="Configurações"
+          className="flex shrink-0 rounded-full transition-opacity hover:opacity-80"
+          href="/configuracoes"
+        >
+          <ProfileAvatar fallbackClassName="text-xs" />
+        </Link>
+      </aside>
+    );
+  }
   return (
     <aside className="acrylic sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-6 border-r bg-sidebar p-4 lg:flex print:hidden">
-      <SidebarBrand />
+      <div className="flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <SidebarBrand />
+        </div>
+        <CollapseButton collapsed={false} />
+      </div>
       <SidebarTools />
       <SidebarNav />
       <div className="shrink-0">

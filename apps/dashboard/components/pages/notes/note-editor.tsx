@@ -282,10 +282,13 @@ export function NoteEditor({
   note,
   titles,
   onChange,
+  wide = false,
 }: {
   note: Note;
   titles: string[];
   onChange: (content: string) => void;
+  /** Full-width page */
+  wide?: boolean;
   /** Page header (cover, icon, title) shown above the text. */
   header?: ReactNode;
 }) {
@@ -459,13 +462,16 @@ export function NoteEditor({
       <div
         className={cn(
           "relative min-h-0 flex-1 overflow-y-auto",
-          over && "bg-[#d97757]/5 ring-2 ring-[#d97757]/40 ring-inset"
+          over && "bg-foreground/5 ring-2 ring-foreground/30 ring-inset"
         )}
       >
         {header}
         <textarea
           aria-label="Conteúdo da nota em Markdown"
-          className="mx-auto block min-h-[60vh] w-full max-w-3xl resize-none bg-transparent px-5 py-4 font-mono text-[14px] leading-7 outline-none placeholder:text-muted-foreground md:px-8"
+          className={cn(
+            "mx-auto block min-h-[60vh] w-full resize-none bg-transparent px-5 py-4 font-mono text-[14px] leading-7 outline-none placeholder:text-muted-foreground md:px-12",
+            wide ? "max-w-none" : "max-w-3xl"
+          )}
           onChange={(e) => onInput(e.target.value, e.target.selectionStart)}
           onDragLeave={() => setOver(false)}
           onDragOver={(e) => {

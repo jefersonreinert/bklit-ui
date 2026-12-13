@@ -50,7 +50,7 @@ export function NoteRadial({
           animate={{ pathLength: 1, opacity: 0.5 }}
           initial={{ pathLength: 0, opacity: 0 }}
           key={`l-${note.id}-${p.n.id}`}
-          stroke="#d97757"
+          stroke="var(--chart-1)"
           strokeWidth={1}
           transition={{ delay: 0.1 + i * 0.04, duration: 0.5 }}
           x1={C}
@@ -76,14 +76,14 @@ export function NoteRadial({
               damping: 18,
             }}
           >
-            <circle cx={p.x} cy={p.y} fill="#9cc46b" r={7} />
+            <circle cx={p.x} cy={p.y} fill="var(--chart-2)" r={7} />
             <circle
               cx={p.x}
               cy={p.y}
               fill="none"
               opacity={0.35}
               r={11}
-              stroke="#9cc46b"
+              stroke="var(--chart-2)"
             />
             <text
               className="fill-current text-[9px]"
@@ -102,12 +102,19 @@ export function NoteRadial({
         animate={{ scale: [1, 1.08, 1] }}
         cx={C}
         cy={C}
-        fill="#d97757"
+        fill="var(--chart-1)"
         r={13}
         style={{ transformOrigin: `${C}px ${C}px` }}
         transition={{ duration: 2.4, repeat: Number.POSITIVE_INFINITY }}
       />
-      <circle cx={C} cy={C} fill="none" opacity={0.3} r={20} stroke="#d97757" />
+      <circle
+        cx={C}
+        cy={C}
+        fill="none"
+        opacity={0.3}
+        r={20}
+        stroke="var(--chart-1)"
+      />
       {shown.length === 0 ? (
         <text
           className="fill-current text-[9px]"

@@ -91,7 +91,9 @@ function PageLink({
     <button
       className={cn(
         "cursor-pointer font-medium underline-offset-4 hover:underline",
-        resolved ? "text-[#d97757]" : "text-[#d97757]/55 italic"
+        resolved
+          ? "text-[var(--chart-1)] underline decoration-[var(--chart-3)] underline-offset-4"
+          : "text-[var(--chart-3)] italic"
       )}
       onClick={() => actions.onOpenId?.(id)}
       type="button"
@@ -120,7 +122,9 @@ function InlinePart({
       <button
         className={cn(
           "cursor-pointer font-medium underline-offset-4 hover:underline",
-          resolved ? "text-[#d97757]" : "text-[#d97757]/55 italic"
+          resolved
+            ? "text-[var(--chart-1)] underline decoration-[var(--chart-3)] underline-offset-4"
+            : "text-[var(--chart-3)] italic"
         )}
         onClick={() => actions.onLink(title)}
         title={resolved ? title : `Criar “${title}”`}
@@ -144,7 +148,7 @@ function InlinePart({
     const href = link[2] ?? "";
     return (
       <a
-        className="text-[#d97757] underline underline-offset-4"
+        className="text-[var(--chart-1)] underline decoration-[var(--chart-3)] underline-offset-4"
         href={SAFE_URL.test(href) ? href : undefined}
         rel="noopener noreferrer"
         target="_blank"
@@ -169,7 +173,7 @@ function Styled({ part, actions }: { part: string; actions: MarkdownActions }) {
   }
   if (wrap("==")) {
     return (
-      <mark className="rounded bg-[#d97757]/25 px-0.5 text-inherit">
+      <mark className="rounded bg-[color-mix(in_oklab,var(--chart-3)_30%,transparent)] px-0.5 text-inherit">
         {part.slice(2, -2)}
       </mark>
     );
@@ -339,7 +343,7 @@ const parseQuote: Parser = (ctx, i) => {
   }
   return {
     node: (
-      <blockquote className="my-4 border-[#d97757]/60 border-l-2 pl-4 text-muted-foreground italic">
+      <blockquote className="my-4 border-[var(--chart-3)] border-l-2 pl-4 text-muted-foreground italic">
         {body.map((b, k) => (
           <p key={`${k}-${b.slice(0, 6)}`}>
             <Inline actions={ctx.actions} text={b} />
@@ -422,7 +426,7 @@ function ListItem({ ctx, index }: { ctx: Ctx; index: number }) {
         <input
           aria-label={done ? "Marcar como pendente" : "Marcar como feito"}
           checked={done}
-          className="mt-1.5 size-4 shrink-0 accent-[#d97757]"
+          className="mt-1.5 size-4 shrink-0 accent-[var(--chart-1)]"
           onChange={() => ctx.actions.onToggleTask(index + ctx.offset)}
           type="checkbox"
         />

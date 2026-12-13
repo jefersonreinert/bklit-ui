@@ -13,6 +13,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useLiveWriter } from "@/lib/ai/live-writer";
 import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
+import { setLayoutPref, useLayoutPrefs } from "@/lib/layout-prefs";
 import { createNote, deleteNote, saveNote, useNotes } from "@/lib/notes/db";
 import {
   backlinks,
@@ -115,6 +116,56 @@ function ModeSwitch({
   );
 }
 
+/** Desktop layout: notes list, full width, connections panel. */
+function LayoutButtons() {
+  const prefs = useLayoutPrefs();
+  const btn = (on: boolean) =>
+    cn(
+      "hidden size-8 items-center justify-center rounded-md transition-colors lg:flex",
+      on
+        ? "bg-muted text-foreground"
+        : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+    );
+  return (
+    <div className="flex items-center gap-0.5">
+      <button
+        aria-label={
+          prefs.notesExplorer
+            ? "Esconder lista de notas"
+            : "Mostrar lista de notas"
+        }
+        aria-pressed={prefs.notesExplorer}
+        className={btn(prefs.notesExplorer)}
+        onClick={() => setLayoutPref("notesExplorer", !prefs.notesExplorer)}
+        title="Lista de notas"
+        type="button"
+      >
+        <Icon className="size-4" name="IconLayoutAlignLeft" />
+      </button>
+      <button
+        aria-label={prefs.notesWide ? "Largura normal" : "Largura total"}
+        aria-pressed={prefs.notesWide}
+        className={btn(prefs.notesWide)}
+        onClick={() => setLayoutPref("notesWide", !prefs.notesWide)}
+        title={prefs.notesWide ? "Largura normal" : "Largura total"}
+        type="button"
+      >
+        <Icon className="size-4" name="IconArrowsAllSides" />
+      </button>
+      <button
+        aria-label={prefs.notesPanel ? "Esconder conexões" : "Mostrar conexões"}
+        aria-pressed={prefs.notesPanel}
+        className={cn(btn(prefs.notesPanel), "lg:hidden xl:flex")}
+        onClick={() => setLayoutPref("notesPanel", !prefs.notesPanel)}
+        title="Conexões"
+        type="button"
+      >
+        <Icon className="size-4" name="IconLayoutAlignRight" />
+      </button>
+    </div>
+  );
+}
+
 function NoteHeader({
   note,
   notes,
@@ -136,7 +187,7 @@ function NoteHeader({
 }) {
   const parent = notes.find((n) => n.id === note.parentId);
   return (
-    <div className="flex items-center gap-2 border-b px-3 py-2 md:px-5">
+    <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3 md:px-4">
       <Button
         aria-label="Voltar"
         className="lg:hidden"
@@ -157,6 +208,7 @@ function NoteHeader({
         <NoteIcon icon={note.icon} />
         <span className="truncate text-foreground">{note.title}</span>
       </p>
+      <LayoutButtons />
       <ModeSwitch mode={mode} onMode={onMode} />
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -223,7 +275,7 @@ function SidePanel({
   const linked = neighbors(notes, note);
   const back = backlinks(notes, note);
   return (
-    <aside className="hidden min-h-0 flex-col gap-4 overflow-y-auto border-l p-4 xl:flex">
+    <aside className="hidden min-h-0 flex-col gap-5 overflow-y-auto border-l p-5 xl:flex">
       <div>
         <p className="mb-1 font-medium text-sm">Conexões</p>
         <p className="mb-2 text-muted-foreground text-xs">
@@ -240,7 +292,7 @@ function SidePanel({
         ) : (
           back.map((b) => (
             <button
-              className="block w-full truncate rounded-lg px-2 py-1.5 text-left text-[#d97757] text-sm hover:bg-muted"
+              className="block w-full truncate rounded-lg px-2 py-1.5 text-left text-foreground text-sm underline decoration-foreground/30 underline-offset-4 hover:bg-muted"
               key={b.id}
               onClick={() => onOpen(b)}
               type="button"
@@ -279,7 +331,7 @@ function GraphView({
         onOpen={onNode}
       />
       <div className="absolute top-3 left-3 flex items-center gap-2 rounded-full border bg-background/80 px-3 py-1.5 text-xs backdrop-blur">
-        <span className="size-2.5 rounded-full bg-[#9cc46b]" /> Notas
+        <span className="size-2.5 rounded-full bg-[var(--chart-2)]" /> Notas
         <button
           className="flex items-center gap-1.5"
           onClick={() => setTags(!tags)}
@@ -287,14 +339,14 @@ function GraphView({
         >
           <span
             className={cn(
-              "size-2.5 rounded-full bg-[#d4a27f]",
+              "size-2.5 rounded-full bg-[var(--chart-4)]",
               !tags && "opacity-30"
             )}
           />
           <span className={cn(!tags && "line-through opacity-60")}>Tags</span>
         </button>
-        <span className="size-2.5 rounded-full border border-[#8a8a8a]" /> A
-        criar
+        <span className="size-2.5 rounded-full border border-[var(--chart-5)]" />{" "}
+        A criar
       </div>
       <Button
         className="absolute top-3 right-3"
@@ -430,6 +482,8 @@ function NoteArea({ note, s }: { note: Note; s: NotesState }) {
       liveRef.current?.scrollIntoView({ block: "end" });
     }
   });
+  const layout = useLayoutPrefs();
+  const wide = layout.notesWide;
   const showEditor = !writing && (s.mode === "edit" || s.mode === "split");
   const showReader = writing || s.mode === "read" || s.mode === "split";
   const hero = (
@@ -438,8 +492,15 @@ function NoteArea({ note, s }: { note: Note; s: NotesState }) {
       notes={s.notes}
       onOpen={(n) => s.open(n.id)}
       onRename={(title) => rename(s.notes, note, title)}
+      wide={wide}
     />
   );
+  let articleWidth = "max-w-3xl";
+  if (wide) {
+    articleWidth = "max-w-none";
+  } else if (note.content.includes("```database")) {
+    articleWidth = "max-w-6xl";
+  }
   return (
     <>
       <div className="relative flex min-h-0 min-w-0 flex-col">
@@ -465,6 +526,7 @@ function NoteArea({ note, s }: { note: Note; s: NotesState }) {
               note={note}
               onChange={(content) => saveNote({ ...note, content })}
               titles={s.notes.map((n) => n.title)}
+              wide={wide}
             />
           ) : null}
           {showReader ? (
@@ -476,12 +538,7 @@ function NoteArea({ note, s }: { note: Note; s: NotesState }) {
             >
               {hero}
               <article
-                className={cn(
-                  "mx-auto px-5 pb-32 md:px-10",
-                  note.content.includes("```database")
-                    ? "max-w-6xl"
-                    : "max-w-3xl"
-                )}
+                className={cn("mx-auto px-5 pb-32 md:px-12", articleWidth)}
               >
                 <NoteMarkdown
                   actions={actions}
@@ -532,7 +589,9 @@ function NoteArea({ note, s }: { note: Note; s: NotesState }) {
           />
         ) : null}
       </div>
-      <SidePanel note={note} notes={s.notes} onOpen={(n) => s.open(n.id)} />
+      {layout.notesPanel ? (
+        <SidePanel note={note} notes={s.notes} onOpen={(n) => s.open(n.id)} />
+      ) : null}
     </>
   );
 }
@@ -545,7 +604,7 @@ function EmptyNote({
   onImport: () => void;
 }) {
   return (
-    <div className="hidden min-h-0 flex-col items-center justify-center gap-3 text-center text-muted-foreground lg:flex xl:col-span-2">
+    <div className="hidden min-h-0 flex-col items-center justify-center gap-3 text-center text-muted-foreground lg:flex">
       <Icon className="size-10" name="IconFileText" />
       <p className="text-sm">Escolha uma nota ou crie uma nova.</p>
       <div className="flex gap-2">
@@ -561,8 +620,23 @@ function EmptyNote({
   );
 }
 
+/** Grid columns of the desktop layout (literal classes for Tailwind). */
+function gridCols(list: boolean, panel: boolean) {
+  if (list && panel) {
+    return "lg:grid-cols-[272px_minmax(0,1fr)] xl:grid-cols-[272px_minmax(0,1fr)_300px]";
+  }
+  if (list) {
+    return "lg:grid-cols-[272px_minmax(0,1fr)]";
+  }
+  if (panel) {
+    return "xl:grid-cols-[minmax(0,1fr)_300px]";
+  }
+  return "lg:grid-cols-1";
+}
+
 export function NotesPage() {
   const s = useNotesState();
+  const layout = useLayoutPrefs();
   const note = s.notes.find((n) => n.id === s.activeId) ?? null;
 
   const onNode = (n: GraphNode) => {
@@ -585,12 +659,21 @@ export function NotesPage() {
   }
 
   const graph = s.view === "graph";
+  // Desktop: the list and the connections panel can be hidden (header buttons)
+  const showList = layout.notesExplorer || !(note || graph);
+  const showPanel = layout.notesPanel && Boolean(note) && !graph;
   return (
-    <div className="-m-4 mb-[calc(-1rem-env(safe-area-inset-bottom))] grid h-[calc(100dvh-var(--header-h))] grid-cols-1 md:-m-6 md:mb-[calc(-1.5rem-env(safe-area-inset-bottom))] lg:grid-cols-[280px_1fr] xl:grid-cols-[280px_1fr_300px]">
+    <div
+      className={cn(
+        "-m-4 mb-[calc(-1rem-env(safe-area-inset-bottom))] grid h-[calc(100dvh-var(--header-h))] grid-cols-1 md:-m-6 md:mb-[calc(-1.5rem-env(safe-area-inset-bottom))]",
+        gridCols(showList, showPanel)
+      )}
+    >
       <div
         className={cn(
           "min-h-0 border-r p-3",
-          (note || graph) && "hidden lg:block"
+          (note || graph) && "hidden",
+          (note || graph) && showList && "lg:block"
         )}
       >
         <NotesExplorer
@@ -608,7 +691,7 @@ export function NotesPage() {
         />
       </div>
       {graph ? (
-        <div className="flex min-h-0 flex-col xl:col-span-2">
+        <div className="flex min-h-0 flex-col">
           <GraphView
             activeId={s.activeId}
             notes={s.notes}

@@ -400,7 +400,7 @@ export function NotesExplorer({
           ) : null}
           {tag ? (
             <button
-              className="mt-3 flex w-fit items-center gap-1 rounded-full bg-[#d97757]/15 px-3 py-1 text-[#d97757] text-xs"
+              className="mt-3 flex w-fit items-center gap-1 rounded-full bg-foreground/10 px-3 py-1 text-foreground text-xs"
               onClick={() => onTag(null)}
               type="button"
             >
