@@ -11,7 +11,7 @@ import {
 import { useBrokerCatalog } from "./broker-catalog";
 import { matchFeedSymbol, rowCandle, rowTick } from "./mt5-candles";
 import { siteUrl } from "./site-url";
-import { parseTimeframe, sourceFor } from "./timeframe";
+import { type CustomTf, parseTimeframe, sourceFor } from "./timeframe";
 
 /**
  * Live MT5 prices straight from the relay on the server (services/mt5-relay):
@@ -175,7 +175,8 @@ class RelaySocket {
           return;
         }
       }
-      const tf = m.e === "t" || m.e === "ticks" ? "ticks" : m.tf;
+      const tf =
+        m.e === "t" || m.e === "ticks" || m.e === "hist" ? "ticks" : m.tf;
       const sub = this.subs.get(`${m.s}|${tf}`);
       if (sub) {
         for (const fn of sub.listeners) {
@@ -284,6 +285,35 @@ export interface RelayCandles {
 
 const sortRows = (rows: OhlcCandle[]) => rows.sort((a, b) => a.time - b.time);
 
+/** Second candles of the tick database: [ms, open, high, low, close, ticks]. */
+const histCandle = (r: number[]): OhlcCandle => ({
+  time: r[0] ?? 0,
+  open: r[1] ?? 0,
+  high: r[2] ?? 0,
+  low: r[3] ?? 0,
+  close: r[4] ?? 0,
+  volume: r[5] ?? 0,
+  realVolume: 0,
+  spread: 0,
+});
+
+/**
+ * Second timeframes ("1s", "5s"…): the history comes from the tick
+ * database (relay op "hist"), the live part from the relay's ticks.
+ */
+function secondsAggregator(
+  tf: CustomTf,
+  align: AlignOptions,
+  history: OhlcCandle[],
+  ticks: OhlcTick[]
+): Aggregator {
+  const agg = createAggregator(tf, align, "bid", { candles: history });
+  const last = history.at(-1);
+  const from = last ? last.time + tf.ms : Number.NEGATIVE_INFINITY;
+  agg.addTicks(ticks.filter((t) => t.time >= from));
+  return agg;
+}
+
 /** Source candles upserted by time. */
 function upsert(rows: OhlcCandle[], add: OhlcCandle[]) {
   // Live tick: the forming candle (or the next one) — no full rebuild
@@ -376,6 +406,14 @@ export function useRelayCandles(
       publish();
     };
     const ticks: OhlcTick[] = [];
+    // Second timeframes: candles from the tick database before the live ticks
+    const secTf = tf.unit === "s" ? tf.n : null;
+    let history: OhlcCandle[] = [];
+    let waitHist: ReturnType<typeof setTimeout> | null = null;
+    const rebuildSeconds = () => {
+      agg = secondsAggregator(tf, align, history, ticks);
+      publish();
+    };
     // A symbol the EA was just asked for: its history takes a few seconds
     let retries = 0;
     let retry: ReturnType<typeof setTimeout> | null = null;
@@ -414,11 +452,49 @@ export function useRelayCandles(
         }
         ticks.length = 0;
         ticks.push(...(m.ticks as Row[]).map(rowTick));
-        agg = createAggregator(tf, align, "bid", { ticks });
-        publish();
+        if (!secTf) {
+          agg = createAggregator(tf, align, "bid", { ticks });
+          publish();
+        } else if (history.length > 0) {
+          rebuildSeconds(); // reconnected: keep the database candles
+        } else {
+          agg = createAggregator(tf, align, "bid", { ticks });
+          // Draw once the database history is here (the chart keeps the
+          // zoom of its first data); without an answer, the ticks alone
+          waitHist = setTimeout(publish, 4000);
+          relay().send({
+            op: "hist",
+            s: symbol,
+            sec: secTf,
+            before: ticks[0]?.time ?? Date.now(),
+            limit: 1500,
+          });
+        }
+      } else if (m.e === "hist" && secTf && m.sec === secTf) {
+        const got = (m.bars as number[][]).map(histCandle);
+        if (m.id === "older") {
+          more.current = got.length > 0;
+          history = sortRows([...got, ...history]);
+        } else {
+          history = got;
+        }
+        if (waitHist) {
+          clearTimeout(waitHist);
+          waitHist = null;
+        }
+        rows.current = history;
+        rebuildSeconds();
       } else if (m.e === "t" && agg) {
         const t = rowTick([m.m, m.b, m.a, m.l, m.v, m.f]);
-        if (!agg.addTicks([t])) {
+        if (secTf) {
+          ticks.push(t);
+          if (!agg.addTicks([t])) {
+            rebuildSeconds();
+          }
+          if (waitHist) {
+            return; // first draw waits for the history
+          }
+        } else if (!agg.addTicks([t])) {
           ticks.push(t);
           agg = createAggregator(tf, align, "bid", { ticks });
         }
@@ -427,6 +503,9 @@ export function useRelayCandles(
     });
     return () => {
       unsub();
+      if (waitHist) {
+        clearTimeout(waitHist);
+      }
       if (retry) {
         clearTimeout(retry);
       }
@@ -439,7 +518,21 @@ export function useRelayCandles(
 
   const loadOlder = useCallback(() => {
     const first = rows.current[0];
-    if (!(symbol && key && key !== "ticks" && first && more.current)) {
+    if (!(symbol && key && first && more.current)) {
+      return;
+    }
+    if (key === "ticks") {
+      // Second timeframes: older candles from the tick database
+      if (tf?.unit === "s") {
+        relay().send({
+          op: "hist",
+          s: symbol,
+          sec: tf.n,
+          before: first.time,
+          limit: 1500,
+          id: "older",
+        });
+      }
       return;
     }
     relay().send({
@@ -449,7 +542,7 @@ export function useRelayCandles(
       before: first.time,
       limit: 2000,
     });
-  }, [symbol, key]);
+  }, [symbol, key, tf]);
 
   return {
     available:

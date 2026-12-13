@@ -1,20 +1,26 @@
 //+------------------------------------------------------------------+
-//| CasaBrasaTickHistory 2.00 — read-only. Dumps the broker's whole   |
+//| CasaBrasaTickHistory 2.10 — read-only. Dumps the broker's whole   |
 //| tick history of every symbol listed in                            |
 //| Common\Files\CasaBrasa\ticks\queue.txt (one per line), month by   |
 //| month, newest first, to ticks\<SYM>\YYYY-MM.bin (time_msc broker  |
 //| time, bid, ask: 24 bytes per tick) + YYYY-MM.done. The tick-store |
 //| service on the server loads them into the database and deletes    |
-//| the .bin. A symbol ends after InpEmptyMonths empty months         |
+//| the .bin. 2.10: each month is posted straight to the database     |
+//| (tick-store /ingest, WebRequest); the file stays only as fallback |
+//| when WebRequest is not allowed. A symbol ends after               |
+//| InpEmptyMonths empty months                                       |
 //| (ticks\<SYM>\FINISHED). No trading.                               |
 //+------------------------------------------------------------------+
 #property copyright "Casa Brasa"
-#property version   "2.00"
+#property version   "2.10"
 #property strict
 
 input int InpEmptyMonths = 3;    // empty months in a row = start of history
 input int InpMaxPending  = 4;    // wait while this many .bin wait for the server
 input int InpStopYear    = 2000;
+input bool   InpDirect   = true;                               // post to the database (else files only)
+input string InpUrl      = "http://127.0.0.1:8795/ingest";     // tick-store (needs 127.0.0.1 in WebRequest list)
+input int    InpChunk    = 200000;                             // ticks per request
 
 const string ROOT = "CasaBrasa\\ticks\\";
 
@@ -148,10 +154,49 @@ long DumpToFile(string tag)
    return n;
 }
 
+bool g_directOk = true;   // false after WebRequest is refused (4014)
+
+// Posts the month file in chunks; true = all stored (then the file goes)
+bool SendMonth(string tag)
+{
+   if(!InpDirect || !g_directOk) return false;
+   string path = Dir(g_sym) + tag + ".bin";
+   int h = FileOpen(path, FILE_READ | FILE_BIN | FILE_COMMON);
+   if(h == INVALID_HANDLE) return false;
+   long size = (long)FileSize(h);
+   int recBytes = 24;
+   int part = 0;
+   bool ok = true;
+   uchar data[], result[];
+   string resHeaders;
+   for(long pos = 0; pos < size || (size == 0 && part == 0); part++)
+   {
+      int n = (int)MathMin((long)InpChunk * recBytes, size - pos);
+      ArrayResize(data, n);
+      if(n > 0) FileReadArray(h, data, 0, n);
+      string url = StringFormat("%s?s=%s&m=%s&part=%d", InpUrl, g_sym, tag, part);
+      ResetLastError();
+      int code = WebRequest("POST", url, "Content-Type: application/octet-stream\r\n", 60000, data, result, resHeaders);
+      if(code != 200)
+      {
+         int err = GetLastError();
+         PrintFormat("[TickHistory] envio direto %s %s parte %d falhou: http %d erro %d", g_sym, tag, part, code, err);
+         if(err == 4014) g_directOk = false;   // not allowed: use files from now on
+         ok = false;
+         break;
+      }
+      pos += n;
+      if(size == 0) break;
+   }
+   FileClose(h);
+   if(ok) FileDelete(path, FILE_COMMON);
+   return ok;
+}
+
 int OnInit()
 {
    EventSetTimer(2);
-   Print("[TickHistory] 2.00 pronto (fila ticks\\queue.txt)");
+   Print("[TickHistory] 2.10 pronto (fila ticks\\queue.txt, envio direto ao banco)");
    return INIT_SUCCEEDED;
 }
 
@@ -182,6 +227,10 @@ void OnTimer()
       n = DumpToFile(tag);
    }
    if(n < 0) { EventSetTimer(10); return; }
+   // Straight to the database; if the server is down, try the month again
+   // later (same chunks = same dedup tokens, nothing doubles); if
+   // WebRequest is not allowed, the file goes to the service instead
+   if(!SendMonth(tag) && g_directOk && InpDirect) { EventSetTimer(30); return; }
    WriteText(Dir(g_sym) + tag + ".done", IntegerToString(n));
    PrintFormat("[TickHistory] %s %s: %I64d ticks", g_sym, tag, n);
    g_empty = n == 0 ? g_empty + 1 : 0;

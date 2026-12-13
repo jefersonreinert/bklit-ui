@@ -5,6 +5,7 @@
 //   before the first live tick of the symbol
 // Writes through the SSH tunnel 127.0.0.1:18123 (tick-tunnel.service).
 import { existsSync, readFileSync, readdirSync, statSync, unlinkSync } from "node:fs";
+import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 import WebSocket from "ws";
 
@@ -41,6 +42,8 @@ function connect() {
     const s = String(raw);
     if (!s.startsWith('{"e":"t"')) return;
     const t = JSON.parse(s);
+    // A tick from the future = broker clock read with a wrong offset
+    if (!(t.m <= Date.now() + 5000)) return;
     if (rows.length < MAX_BUFFER) {
       rows.push(`${t.s}\t${(t.m / 1000).toFixed(3)}\t${t.b}\t${t.a}\t${t.l || 0}\t${t.v || 0}\tlive`);
     }
@@ -93,7 +96,11 @@ async function bounds(sym) {
 // A month already sent (even partly) is refused by ClickHouse through the
 // per-chunk deduplication token, so a retry never doubles ticks.
 async function loadMonth(sym, month, file) {
-  const buf = readFileSync(file);
+  return loadTicks(sym, month, readFileSync(file), 0);
+}
+
+// Raw EA records (time_msc broker, bid, ask: 24 bytes each) → ticks table
+async function loadTicks(sym, month, buf, part) {
   const n = Math.floor(buf.length / 24);
   const { liveMin } = await bounds(sym);
   const out = Buffer.allocUnsafe(n * 24);
@@ -112,7 +119,7 @@ async function loadMonth(sym, month, file) {
     await ch(
       "INSERT INTO market.ticks (symbol, time, bid, ask, src) SELECT {s:String}, time, toDecimal64(toString(round(bid, 7)), 8), toDecimal64(toString(round(ask, 7)), 8), 'hist' FROM input('time DateTime64(3), bid Float64, ask Float64') FORMAT RowBinary",
       out.subarray(p, Math.min(k, p + CHUNK)),
-      { param_s: sym, insert_deduplication_token: `${sym}|${month}|${p}|${k}` }
+      { param_s: sym, insert_deduplication_token: `${sym}|${month}|${part}|${p}|${k}` }
     );
   }
   return { read: n, stored: k / 24 };
@@ -142,6 +149,76 @@ async function scanHistory() {
     scanning = false;
   }
 }
+
+/* ------------------------- bars API (local only) ------------------------ */
+// GET /bars?s=EURUSD&sec=1&before=<ms>&limit=1500 → [[ms, o, h, l, c, ticks], …]
+// (oldest first). Second candles for the app chart, built from the ticks;
+// the window widens over weekends/gaps until `limit` candles are found.
+const WINDOWS_H = [6, 72, 240, 720];
+async function bars(sym, sec, before, limit) {
+  let out = [];
+  for (const h of WINDOWS_H) {
+    const r = await ch(
+      `SELECT toUnixTimestamp64Milli(toDateTime64(toStartOfInterval(time, toIntervalSecond({sec:UInt32})), 3)) AS t,
+              argMin(bid, time), max(bid), min(bid), argMax(bid, time), count()
+       FROM market.ticks
+       WHERE symbol = {s:String} AND time < fromUnixTimestamp64Milli({b:Int64}) AND time >= fromUnixTimestamp64Milli({b:Int64}) - toIntervalHour({h:UInt32})
+       GROUP BY t ORDER BY t DESC LIMIT {n:UInt32} FORMAT JSONCompact`,
+      null,
+      { param_s: sym, param_sec: String(sec), param_b: String(before), param_h: String(h), param_n: String(limit) }
+    );
+    out = JSON.parse(r).data.map((row) => row.map(Number));
+    if (out.length >= limit) break;
+  }
+  return out.reverse();
+}
+
+const SYMBOL = /^[A-Za-z0-9._#&+-]{1,40}$/;
+const MONTH = /^\d{4}-\d{2}$/;
+createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", "http://tick-store");
+  if (url.pathname === "/ingest" && req.method === "POST") {
+    // The CasaBrasaTickHistory EA posts its month chunks here (WebRequest)
+    const s = url.searchParams.get("s") ?? "";
+    const m = url.searchParams.get("m") ?? "";
+    const part = Number(url.searchParams.get("part") ?? 0);
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const body = Buffer.concat(chunks);
+    if (!(SYMBOL.test(s) && MONTH.test(m) && Number.isInteger(part) && body.length % 24 === 0)) {
+      res.writeHead(400).end("bad request");
+      return;
+    }
+    try {
+      const r = await loadTicks(s, m, body, part);
+      log(`direto ${s} ${m} parte ${part}: ${r.stored}/${r.read} ticks gravados`);
+      res.writeHead(200).end(`ok ${r.stored}`);
+    } catch (e) {
+      log("falha no envio direto:", e.message);
+      res.writeHead(502).end("erro");
+    }
+    return;
+  }
+  if (url.pathname !== "/bars") {
+    res.writeHead(404).end();
+    return;
+  }
+  const s = url.searchParams.get("s") ?? "";
+  const sec = Number(url.searchParams.get("sec"));
+  const before = Number(url.searchParams.get("before") ?? Date.now());
+  const limit = Math.min(5000, Number(url.searchParams.get("limit") ?? 1500));
+  if (!(SYMBOL.test(s) && Number.isInteger(sec) && sec >= 1 && sec <= 3600 && Number.isFinite(before) && limit > 0)) {
+    res.writeHead(400).end("bad request");
+    return;
+  }
+  try {
+    const data = await bars(s, sec, Math.floor(before), Math.floor(limit));
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(data));
+  } catch (e) {
+    log("falha em /bars:", e.message);
+    res.writeHead(502).end("[]");
+  }
+}).listen(8795, "127.0.0.1");
 
 connect();
 setInterval(flush, 2000);
