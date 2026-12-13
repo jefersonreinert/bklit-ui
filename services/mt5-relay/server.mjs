@@ -11,7 +11,7 @@
 //   B|sym|TF|time|o|h|l|c|tickvol|realvol|spread  candle (upsert)
 // Browser messages: see README.md.
 
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFile, writeFileSync } from "node:fs";
 import { createServer as createHttp } from "node:http";
 import { createServer as createTcp } from "node:net";
 import { WebSocketServer } from "ws";
@@ -48,7 +48,19 @@ export function barStart(t, tf, offsetMs) {
   return Math.floor(local / ms) * ms - offsetMs;
 }
 
+// Broker clock offset (EA "O|" line). Kept on disk: after a relay restart
+// the tick EA may send ticks before the candle EA tells the offset, and a
+// tick read with offset 0 would be stamped hours off.
+const OFFSET_FILE = new URL("./catalog/offset.json", import.meta.url);
 let offsetMs = 0;
+let offsetKnown = false;
+let lastSavedOffset = Number.NaN;
+try {
+  offsetMs = JSON.parse(readFileSync(OFFSET_FILE, "utf8")).offsetMs;
+  offsetKnown = Number.isFinite(offsetMs);
+} catch {
+  offsetMs = 0;
+}
 let eaSeenAt = 0;
 /** sym → { info, quote, bars: {TF: Row[]}, ticks: Row[] } */
 const symbols = new Map();
@@ -201,6 +213,18 @@ function handleClient(ws, raw) {
     for (const sym of msg.s.slice(0, 100)) {
       if (typeof sym === "string") watch(sym);
     }
+  } else if (msg.op === "hist" && typeof msg.s === "string") {
+    // Second candles from the tick database (tick-store, local only)
+    const q = new URLSearchParams({
+      s: msg.s,
+      sec: String(msg.sec ?? 1),
+      before: String(msg.before ?? Date.now()),
+      limit: String(msg.limit ?? 1500),
+    });
+    fetch(`http://127.0.0.1:8795/bars?${q}`)
+      .then((r) => (r.ok ? r.json() : []))
+      .catch(() => [])
+      .then((bars) => send(ws, { e: "hist", s: msg.s, sec: msg.sec, id: msg.id, bars }));
   } else if (msg.op === "ping") {
     send(ws, { e: "pong", t: msg.t, now: Date.now() });
   }
@@ -317,6 +341,7 @@ function handleLine(line) {
   const f = line.split("|");
   const kind = f[0];
   if (kind === "T" && f.length >= 8) {
+    if (!offsetKnown) return; // broker offset unknown yet: the time would be wrong
     const e = entry(f[1]);
     const tick = [Number(f[2]) - offsetMs, Number(f[3]), Number(f[4]), Number(f[5]), Number(f[6]), Number(f[7])];
     e.quote = tick;
@@ -336,6 +361,11 @@ function handleLine(line) {
     e.info = { symbol: f[1], digits: Number(f[2]), chart: f[3] === "last" ? "last" : "bid", desc: f[4] ?? "", path: f[5] ?? "" };
   } else if (kind === "O") {
     offsetMs = Number(f[1]) * 1000;
+    if (!offsetKnown || offsetMs !== lastSavedOffset) {
+      lastSavedOffset = offsetMs;
+      writeFile(OFFSET_FILE, JSON.stringify({ offsetMs }), () => {});
+    }
+    offsetKnown = true;
     eaSeenAt = Date.now();
   }
 }

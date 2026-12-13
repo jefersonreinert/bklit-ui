@@ -13,6 +13,13 @@ Every MetaTrader tick, stored for backtests, in ClickHouse on the VPS Brasil.
     (GMT+2/+3 following New York DST) converted to UTC, only before the
     symbol's first live tick; per-chunk deduplication token.
 
+Local HTTP (127.0.0.1:8795): `POST /ingest?s=&m=&part=` (EA 2.10 posts
+its month chunks straight here; files only as fallback) and
+`GET /bars?s=&sec=&before=&limit=` (second candles; the relay forwards
+the app's `op: "hist"` requests, so 1 s / 5 s / 15 s… charts have history).
+Cold tier: parts older than 30 days move to Cloudflare R2 (bucket
+`casa-brasa-ticks`, ClickHouse disk `r2` + 3 GiB cache, policy `tiered`).
+
 Tables (`market` database): `ticks` (UTC, src hist/live; prices
 Decimal64(8) with Delta+ZSTD, ~2.8 bytes per tick), `bars_agg` + `bars`
 view (OHLC 15 s / 1 min kept up to date from the ticks, with tick count
