@@ -22,10 +22,14 @@ for f in "$Q"/*/FINISHED; do
   done
 done
 echo "cache de ticks liberado: $((freed / 1048576)) MB"
-# Disk guard: the EAs pause while the Contabo disk has < 3 GB free
+# Guard: the EAs pause while the Contabo disk has < 6 GB free (the app's
+# database lives on this disk) or > 1.5 GB of month files wait for the
+# database server; they resume at >= 8 GB free and < 0.5 GB waiting.
 avail=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
-if [ "$avail" -lt 3 ]; then
-  touch "$Q/PAUSE"; echo "disco baixo (${avail} GB): EAs em pausa"
-elif [ "$avail" -ge 5 ] && [ -e "$Q/PAUSE" ]; then
-  rm -f "$Q/PAUSE"; echo "disco ok (${avail} GB): EAs retomam"
+waiting=$(du -sm "$Q" 2>/dev/null | cut -f1)
+if [ "$avail" -lt 6 ] || [ "$waiting" -gt 1500 ]; then
+  [ -e "$Q/PAUSE" ] || echo "pausa: ${avail} GB livres, ${waiting} MB na fila"
+  touch "$Q/PAUSE"
+elif [ "$avail" -ge 8 ] && [ "$waiting" -lt 500 ] && [ -e "$Q/PAUSE" ]; then
+  rm -f "$Q/PAUSE"; echo "retoma: ${avail} GB livres, ${waiting} MB na fila"
 fi
