@@ -27,3 +27,22 @@ and spread), `bars_from_ticks(s, sec, from, to)` (any timeframe, e.g. 1 s,
 built from the ticks on demand — storing 1 s bars took twice the ticks), `symbols` (broker catalogue + app identity: ticker, kind, group,
 Yahoo symbol, logo key). Times are UTC; read them in any zone with
 `toTimeZone(time, 'America/New_York')`.
+
+## Automation (all symbols, for the backtest platform)
+
+- **History + daily updates** — `CasaBrasaTickHistory` 2.30 on two charts of the
+  collector MT5 (`InpWorker` 0/1 of `InpWorkers` 2) walks the 7,708-symbol
+  queue; a finished symbol gets its new ticks every `InpUpdateHours` (24 h,
+  `ticks\<SYM>\LAST`). The server skips ticks it already has
+  (`histMaxBetween`), so updates and retries never double. `PAUSE` file =
+  wait (disk guard).
+- **Parquet archive in R2** — `bin/ticks-archive` (VPS Brasil, hourly
+  `ticks-archive.timer`) writes `parquet/ticks/symbol=<SYM>/month=<YYYY-MM>.parquet`,
+  `parquet/bars_1m/...` and `parquet/symbols.parquet` to the bucket
+  `casa-brasa-ticks` (ClickHouse named collection `r2_archive`), rewriting a
+  symbol-month when its tick count changed (`market.archive`). Any tool reads
+  them straight from R2 (DuckDB, pandas/pyarrow, ClickHouse `s3()`).
+- **Collector disk** — `bin/mt5b-tick-cache-clean` (Contabo,
+  `mt5b-tick-cache-clean.timer`, 10 min) deletes the MT5 tick cache (`.tkc`)
+  of finished symbols except the current month and writes/removes `PAUSE`
+  below 3 GB / above 5 GB free.

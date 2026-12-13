@@ -1,0 +1,37 @@
+#!/bin/bash
+# Parquet archive of the tick database in Cloudflare R2 (bucket casa-brasa-ticks):
+#   parquet/ticks/symbol=<SYM>/month=<YYYY-MM>.parquet   (time UTC, bid, ask, last, volume)
+#   parquet/bars_1m/symbol=<SYM>/month=<YYYY-MM>.parquet (OHLC 1 min, ticks, spread)
+#   parquet/symbols.parquet                               (asset information)
+# A symbol-month is (re)written when its tick count changed since the last
+# export (market.archive). Runs from ticks-archive.timer; flock = one at a time.
+set -euo pipefail
+exec 9>/run/ticks-archive.lock
+flock -n 9 || exit 0
+C="clickhouse-client --password $(cat /root/.secrets/clickhouse)"
+$C -q "CREATE TABLE IF NOT EXISTS market.archive (symbol String, month UInt32, ticks UInt64, exported DateTime('UTC') DEFAULT now()) ENGINE = ReplacingMergeTree(exported) ORDER BY (symbol, month)"
+# Symbol-months whose count changed (from the 1-minute bars: small and fast)
+$C -q "
+SELECT b.symbol, b.m, b.n FROM
+  (SELECT symbol, toYYYYMM(time) AS m, sum(ticks) AS n FROM market.bars_agg WHERE tf = 60 GROUP BY symbol, m) AS b
+LEFT JOIN (SELECT symbol, month, ticks FROM market.archive FINAL) AS a ON a.symbol = b.symbol AND a.month = b.m
+WHERE a.ticks != b.n OR a.symbol = ''
+ORDER BY b.m DESC, b.symbol
+FORMAT TabSeparated" > /tmp/ticks-archive.todo
+total=$(wc -l < /tmp/ticks-archive.todo); done_n=0
+while IFS=$'\t' read -r sym m n; do
+  ym="${m:0:4}-${m:4:2}"
+  $C --param_s="$sym" --param_m="$m" --s3_truncate_on_insert=1 --output_format_parquet_compression_method=zstd -q "
+    INSERT INTO FUNCTION s3(r2_archive, filename = 'parquet/ticks/symbol=$sym/month=$ym.parquet', format = 'Parquet')
+    SELECT time, toFloat64(bid) AS bid, toFloat64(ask) AS ask, toFloat64(last) AS last, volume
+    FROM market.ticks WHERE symbol = {s:String} AND toYYYYMM(time) = {m:UInt32} ORDER BY time"
+  $C --param_s="$sym" --param_m="$m" --s3_truncate_on_insert=1 --output_format_parquet_compression_method=zstd -q "
+    INSERT INTO FUNCTION s3(r2_archive, filename = 'parquet/bars_1m/symbol=$sym/month=$ym.parquet', format = 'Parquet')
+    SELECT time, toFloat64(open) AS open, toFloat64(high) AS high, toFloat64(low) AS low, toFloat64(close) AS close,
+           tick_count AS ticks, toFloat64(spread_avg) AS spread_avg, toFloat64(spread_max) AS spread_max
+    FROM market.bars WHERE symbol = {s:String} AND tf = 60 AND toYYYYMM(time) = {m:UInt32} ORDER BY time"
+  $C --param_s="$sym" --param_m="$m" --param_n="$n" -q "INSERT INTO market.archive (symbol, month, ticks) SELECT {s:String}, {m:UInt32}, {n:UInt64}"
+  done_n=$((done_n + 1))
+done < /tmp/ticks-archive.todo
+$C --s3_truncate_on_insert=1 -q "INSERT INTO FUNCTION s3(r2_archive, filename = 'parquet/symbols.parquet', format = 'Parquet') SELECT * FROM market.symbols FINAL"
+echo "arquivo R2: $done_n de $total ativo-meses exportados"
