@@ -196,7 +196,7 @@ function useLiveVersion(throttleMs = 0) {
 }
 
 /** Broker symbol of a watchlist row ("mt5:AAPL.NAS", or matched by label). */
-function brokerSymbolOf(
+export function brokerSymbolOf(
   item: WatchItem,
   catalogSymbols: string[] | null
 ): string | null {

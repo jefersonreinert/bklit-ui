@@ -493,6 +493,59 @@
 }
 
 /*
+ * Animated brand logo (BrandLogo animated): the mark breathes and a soft,
+ * neutral light sweeps across the tile. Works on the default mark and on
+ * any uploaded icon.
+ */
+.brand-logo-animated .brand-logo-art {
+  transform-origin: center;
+  animation: brand-breathe 3.2s ease-in-out infinite;
+}
+.brand-logo-sheen {
+  position: absolute;
+  inset: -50%;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 42%,
+    rgb(255 255 255 / 0.38) 50%,
+    transparent 58%
+  );
+  transform: translateX(-100%);
+  animation: brand-sheen 4.8s ease-in-out infinite;
+}
+@keyframes brand-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.07);
+    opacity: 1;
+  }
+}
+@keyframes brand-sheen {
+  0%,
+  55% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-logo-animated .brand-logo-art,
+  .brand-logo-sheen {
+    animation: none;
+  }
+  .brand-logo-sheen {
+    display: none;
+  }
+}
+
+/*
  * Trading journal: brand palette for results. Positive = Kraft (stronger),
  * negative = Manilla (softer). Light themes use deeper shades of the same
  * hues so the numbers stay readable on white and beige.
@@ -576,6 +629,111 @@
   --chart-grid: color-mix(in oklab, var(--foreground) 9%, transparent);
   --chart-crosshair: var(--muted-foreground);
   --chart-label: var(--muted-foreground);
+}
+
+/*
+ * Trading screen chrome (top bar, watchlist): black in every theme, like
+ * TradingView. The chart itself keeps the theme's colours. Desktop only:
+ * on phones the bars stay in the theme.
+ */
+@media (min-width: 768px) {
+  /* The beige theme keeps every bar beige (top bar: below) */
+  html:not(.beige) .trading-chrome,
+  html:not(.beige) .trading-chrome-list {
+    color-scheme: dark;
+    --background: #0a0a0a;
+    --foreground: #f2f2f0;
+    --card: #141414;
+    --card-foreground: #f2f2f0;
+    --popover: #141414;
+    --popover-foreground: #f2f2f0;
+    --primary: #f2f2f0;
+    --primary-foreground: #0a0a0a;
+    --secondary: rgb(255 255 255 / 0.08);
+    --secondary-foreground: #f2f2f0;
+    --muted: rgb(255 255 255 / 0.08);
+    --muted-foreground: #9a9a96;
+    --accent: rgb(255 255 255 / 0.1);
+    --accent-foreground: #f2f2f0;
+    --border: rgb(255 255 255 / 0.1);
+    --input: rgb(255 255 255 / 0.14);
+    --ring: rgb(255 255 255 / 0.35);
+    --draw-accent: #f2f2f0;
+    --draw-border: rgb(255 255 255 / 0.14);
+    --draw-icon: #f2f2f0;
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+}
+
+/* Beige theme: the top bar in the toolbar beige, same as the drawing rail */
+@media (min-width: 768px) {
+  .beige .trading-chrome {
+    background-color: #e8e6dc;
+  }
+}
+
+/* Drawing rail (trading-tools.tsx): black, beige in the beige theme */
+:root {
+  --rail-bg: #0a0a0a;
+  --rail-ink: #f2f2f0;
+}
+.beige {
+  --rail-bg: #e8e6dc;
+  --rail-ink: #141413;
+}
+
+/* App tooltips (components/title-tooltips.tsx): a short fade and slide */
+.title-tip {
+  animation: title-tip-in 120ms ease-out;
+}
+.title-tip[data-side="top"] {
+  animation-name: title-tip-in-top;
+}
+.title-tip[data-side="right"] {
+  animation-name: title-tip-in-right;
+}
+@keyframes title-tip-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(-3px);
+  }
+}
+@keyframes title-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+@keyframes title-tip-in-top {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .title-tip {
+    animation: none;
+  }
+}
+
+/*
+ * Chart menus and toasts (chart-menus.tsx): they open in a portal, outside
+ * the bars, so they take the bars' beige here instead of the near-white
+ * popover of the beige theme.
+ */
+.beige .chart-menu {
+  --popover: #e8e6dc;
+  --popover-foreground: #141413;
+  --border: #cfccc0;
+  --muted: #dedbcf;
+  --muted-foreground: #6b675c;
+  --background: #f0eee6;
+}
+
+/* Watchlist day lines in the beige theme: Anthropic brown (Dashboard's) */
+.beige .trading-chrome-list {
+  --watch-spark: #5c3d2e;
 }
 
 /* Dark theme chart: monochrome OHLC legend / tooltip values */

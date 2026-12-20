@@ -5,8 +5,11 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/dashboard/app-shell";
 import { ConvexSync } from "@/components/dashboard/convex-sync";
+import { GoogleHandoff } from "@/components/dashboard/google-handoff";
+import { NotesDesktopBridge } from "@/components/dashboard/notes-desktop-bridge";
 import { UpdateChecker } from "@/components/dashboard/update-checker";
 import { ThemeProvider } from "@/components/theme-provider";
+import { TitleTooltips } from "@/components/title-tooltips";
 import { PreferencesBoot } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
 
@@ -63,6 +66,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <PreferencesBoot />
           <UpdateChecker />
           <ConvexSync />
+          <NotesDesktopBridge />
+          <GoogleHandoff />
+          <TitleTooltips />
           <div
             aria-hidden="true"
             className="ambient-glow pointer-events-none fixed inset-0 -z-10"

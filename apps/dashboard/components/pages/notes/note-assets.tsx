@@ -18,6 +18,18 @@ import {
   useDarkTheme,
   useLogos,
 } from "@/lib/notes/svgl";
+import {
+  EXCHANGES,
+  loadTextLogos,
+  loadTradingLogos,
+  localAsset,
+  maskLogo,
+  type TextLogo,
+  type TradingLogo,
+  textValue,
+  tradingValue,
+  useLocalLogos,
+} from "@/lib/notes/local-logos";
 import { cn } from "@/lib/utils";
 import { useResolved } from "./note-embeds";
 
@@ -84,7 +96,14 @@ const FAVORITES_KEY = "cb:notes:logo-favorites";
 const PAGE = 90;
 
 type Mode = "icon" | "cover";
-type Tab = "emoji" | "gradient" | "library" | "logos";
+type Tab =
+  | "emoji"
+  | "gradient"
+  | "upload"
+  | "library"
+  | "logos"
+  | "text"
+  | "trading";
 
 function readFavorites(): string[] {
   try {
@@ -103,14 +122,36 @@ export function LogoImage({
   className?: string;
 }) {
   const dark = useDarkTheme();
+  const url = logoUrl(value, dark);
+  const mask = maskLogo(url);
+  if (mask) {
+    // One-color wordmark: painted in the theme's text color
+    return (
+      <span
+        aria-hidden="true"
+        className={cn("inline-block bg-current", className)}
+        style={{
+          aspectRatio: mask.ratio,
+          maskImage: `url("${mask.url}")`,
+          WebkitMaskImage: `url("${mask.url}")`,
+          maskSize: "contain",
+          WebkitMaskSize: "contain",
+          maskRepeat: "no-repeat",
+          WebkitMaskRepeat: "no-repeat",
+          maskPosition: "center",
+          WebkitMaskPosition: "center",
+        }}
+      />
+    );
+  }
   return (
-    // biome-ignore lint/performance/noImgElement: remote SVG logos from svgl.app
+    // biome-ignore lint/performance/noImgElement: SVG logos (svgl.app or the app's own)
     <img
       alt=""
       className={cn("object-contain", className)}
       height={64}
       loading="lazy"
-      src={logoUrl(value, dark)}
+      src={localAsset(url)}
       width={64}
     />
   );
@@ -410,6 +451,155 @@ function LogosTab({
   );
 }
 
+function ShowMore({ left, onMore }: { left: number; onMore: () => void }) {
+  return left > 0 ? (
+    <Button onClick={onMore} size="sm" variant="ghost">
+      Mostrar mais ({left})
+    </Button>
+  ) : null;
+}
+
+function Loading({ error, what }: { error: boolean; what: string }) {
+  return error ? (
+    <p className="py-6 text-center text-destructive text-xs">
+      Não consegui carregar os {what}.
+    </p>
+  ) : (
+    <div className="flex justify-center py-8">
+      <Spinner className="size-5" />
+    </div>
+  );
+}
+
+/** Ticker logos (Nasdaq, NYSE, OTC) shipped with the app. */
+function TradingTab({
+  query,
+  onPick,
+}: {
+  query: string;
+  onPick: (v: string) => void;
+}) {
+  const { list, error } = useLocalLogos<TradingLogo>(loadTradingLogos);
+  const [exchange, setExchange] = useState<string | null>(null);
+  const [limit, setLimit] = useState(PAGE);
+  if (!list) {
+    return <Loading error={error} what="logos de trading" />;
+  }
+  const q = query.trim().toUpperCase();
+  const counts = new Map<string, number>();
+  for (const l of list) {
+    counts.set(l.x, (counts.get(l.x) ?? 0) + 1);
+  }
+  // exact ticker first, then the ones that start with it, then the rest
+  const shown = list
+    .filter((l) => (!exchange || l.x === exchange) && (!q || l.t.includes(q)))
+    .sort((a, b) => {
+      const rank = (l: TradingLogo) =>
+        l.t === q ? 0 : l.t.startsWith(q) ? 1 : 2;
+      return q ? rank(a) - rank(b) : 0;
+    });
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+        {[null, ...counts.keys()].map((x) => (
+          <button
+            className={cn(
+              "shrink-0 rounded-full border px-2.5 py-1 text-xs",
+              exchange === x
+                ? "border-foreground bg-foreground text-background"
+                : "bg-card"
+            )}
+            key={x ?? "all"}
+            onClick={() => {
+              setExchange(x);
+              setLimit(PAGE);
+            }}
+            type="button"
+          >
+            {x ? `${EXCHANGES[x] ?? x} (${counts.get(x)})` : `Todos (${list.length})`}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-5 gap-2">
+        {shown.slice(0, limit).map((l) => (
+          <button
+            className="flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-xl border bg-card p-2 hover:ring-2 hover:ring-foreground/30"
+            key={`${l.x}/${l.t}`}
+            onClick={() => onPick(tradingValue(l))}
+            title={`${l.t} · ${EXCHANGES[l.x] ?? l.x}`}
+            type="button"
+          >
+            <LogoImage className="size-8 rounded-md" value={tradingValue(l)} />
+            <span className="w-full truncate text-center font-medium text-[9px] text-muted-foreground">
+              {l.t}
+            </span>
+          </button>
+        ))}
+      </div>
+      <ShowMore
+        left={shown.length - limit}
+        onMore={() => setLimit((n) => n + PAGE * 2)}
+      />
+      {shown.length === 0 ? (
+        <p className="py-4 text-center text-muted-foreground text-xs">
+          Nenhum ticker encontrado.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Wordmark logos for covers, drawn in the theme's text color. */
+function TextLogosTab({
+  query,
+  onPick,
+}: {
+  query: string;
+  onPick: (v: string) => void;
+}) {
+  const { list, error } = useLocalLogos<TextLogo>(loadTextLogos);
+  const [limit, setLimit] = useState(60);
+  if (!list) {
+    return <Loading error={error} what="logos de texto" />;
+  }
+  const q = query.trim().toLowerCase();
+  const shown = list.filter(
+    (l) => !q || l.t.toLowerCase().includes(q) || l.n.includes(q)
+  );
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {shown.slice(0, limit).map((l) => (
+          <button
+            className="flex h-16 w-full flex-col items-center justify-center gap-1.5 rounded-xl border bg-card px-3 text-foreground hover:ring-2 hover:ring-foreground/30"
+            key={l.n}
+            onClick={() => onPick(textValue(l))}
+            title={l.t}
+            type="button"
+          >
+            <LogoImage className="h-5 max-w-full" value={textValue(l)} />
+            <span className="w-full truncate text-center text-[9px] text-muted-foreground">
+              {l.t}
+            </span>
+          </button>
+        ))}
+      </div>
+      <ShowMore
+        left={shown.length - limit}
+        onMore={() => setLimit((n) => n + 90)}
+      />
+      {shown.length === 0 ? (
+        <p className="py-4 text-center text-muted-foreground text-xs">
+          Nenhum logo encontrado.
+        </p>
+      ) : null}
+      <p className="text-center text-[10px] text-muted-foreground">
+        A cor acompanha o tema (claro, bege ou escuro).
+      </p>
+    </div>
+  );
+}
+
 function EmojiTab({
   query,
   onPick,
@@ -463,18 +653,170 @@ function GradientTab({ onPick }: { onPick: (v: string) => void }) {
   );
 }
 
+/** Upload one image (click, drag & drop or paste): saved to the library and used. */
+function UploadTab({ onPick, mode }: { onPick: (v: string) => void; mode: Mode }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [over, setOver] = useState(false);
+  const [error, setError] = useState("");
+  const send = async (list: FileList | File[] | null) => {
+    const file = [...(list ?? [])].find((f) => f.type.startsWith("image/"));
+    if (!file) {
+      setError("Escolha uma imagem (PNG, JPG, SVG, GIF, WEBP).");
+      return;
+    }
+    setError("");
+    setBusy(true);
+    try {
+      const meta = await addFile(file, { library: true });
+      onPick(`att:${meta.id}`);
+    } catch {
+      setError("Não consegui salvar a imagem.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <button
+        className={cn(
+          "flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
+          over
+            ? "border-foreground/40 bg-muted"
+            : "border-border hover:bg-muted/50"
+        )}
+        onClick={() => input.current?.click()}
+        onDragLeave={() => setOver(false)}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          send(e.dataTransfer.files);
+        }}
+        onPaste={(e) => send([...e.clipboardData.files])}
+        type="button"
+      >
+        {busy ? (
+          <Spinner className="size-6" />
+        ) : (
+          <Icon className="size-7 text-muted-foreground" name="IconCloudUpload" />
+        )}
+        <span className="font-medium text-sm">
+          {busy ? "Enviando…" : "Clique, arraste ou cole uma imagem"}
+        </span>
+        <span className="text-muted-foreground text-xs">
+          {mode === "icon"
+            ? "Quadrada fica melhor · PNG, JPG, SVG, GIF"
+            : "Larga fica melhor (ex.: 1500×600) · PNG, JPG, GIF"}
+        </span>
+      </button>
+      {error ? <p className="text-destructive text-xs">{error}</p> : null}
+      <p className="text-muted-foreground text-xs">
+        A imagem também fica na sua Biblioteca para usar em outras páginas.
+      </p>
+      <input
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          send(e.target.files);
+          e.target.value = "";
+        }}
+        ref={input}
+        type="file"
+      />
+    </div>
+  );
+}
+
 const TABS: Record<Mode, { id: Tab; label: string }[]> = {
   icon: [
     { id: "emoji", label: "Emojis" },
+    { id: "upload", label: "Enviar" },
     { id: "library", label: "Biblioteca" },
     { id: "logos", label: "Logos" },
+    { id: "trading", label: "Trading" },
   ],
   cover: [
     { id: "gradient", label: "Degradês" },
+    { id: "upload", label: "Enviar" },
     { id: "library", label: "Biblioteca" },
     { id: "logos", label: "Logos" },
+    { id: "text", label: "Texto" },
+    { id: "trading", label: "Trading" },
   ],
 };
+
+/** The tabs of the icon/cover picker, without the popover around them. */
+export function AssetPanel({
+  mode,
+  hasValue,
+  onPick,
+  className,
+}: {
+  mode: Mode;
+  hasValue: boolean;
+  onPick: (value: string | undefined) => void;
+  className?: string;
+}) {
+  const [tab, setTab] = useState<Tab>(mode === "icon" ? "emoji" : "gradient");
+  const [query, setQuery] = useState("");
+  return (
+    <div className={cn("flex min-h-0 flex-col gap-3", className)}>
+      <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 overflow-x-auto rounded-full bg-muted p-0.5 text-xs">
+          {TABS[mode].map((t) => (
+            <button
+              className={cn(
+                "flex-1 whitespace-nowrap rounded-full px-2 py-1 transition-colors",
+                tab === t.id ? "bg-card shadow-sm" : "text-muted-foreground"
+              )}
+              key={t.id}
+              onClick={() => {
+                setTab(t.id);
+                setQuery("");
+              }}
+              type="button"
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {hasValue ? (
+          <Button onClick={() => onPick(undefined)} size="sm" variant="ghost">
+            Remover
+          </Button>
+        ) : null}
+      </div>
+      {tab === "gradient" || tab === "upload" ? null : (
+        <Input
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={
+            tab === "emoji"
+              ? "Digite um emoji…"
+              : tab === "trading"
+                ? "Buscar ticker (AAPL, TSLA…)"
+                : "Buscar…"
+          }
+          value={query}
+        />
+      )}
+      <div className="-mx-3 min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-1">
+        {tab === "emoji" ? <EmojiTab onPick={onPick} query={query} /> : null}
+        {tab === "gradient" ? <GradientTab onPick={onPick} /> : null}
+        {tab === "upload" ? <UploadTab mode={mode} onPick={onPick} /> : null}
+        {tab === "library" ? <LibraryTab onPick={onPick} query={query} /> : null}
+        {tab === "logos" ? <LogosTab onPick={onPick} query={query} /> : null}
+        {tab === "text" ? <TextLogosTab onPick={onPick} query={query} /> : null}
+        {tab === "trading" ? (
+          <TradingTab onPick={onPick} query={query} />
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 /** Picker for a page's icon or cover. onPick(undefined) removes it. */
 export function AssetPicker({
@@ -489,64 +831,24 @@ export function AssetPicker({
   children: ReactElement;
 }) {
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<Tab>(mode === "icon" ? "emoji" : "gradient");
-  const [query, setQuery] = useState("");
-  const pick = (v: string | undefined) => {
-    onPick(v);
-    setOpen(false);
-  };
   return (
-    <Popover
-      onOpenChange={(next) => {
-        if (next) {
-          setQuery("");
-        }
-        setOpen(next);
-      }}
-      open={open}
-    >
+    <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger render={children} />
       <PopoverContent
         align={mode === "icon" ? "start" : "end"}
-        className="flex max-h-[min(70vh,560px)] w-[min(92vw,420px)] flex-col gap-3 overflow-hidden p-3"
+        className="flex max-h-[min(70vh,560px)] w-[min(92vw,420px)] flex-col overflow-hidden p-3"
       >
-        <div className="flex items-center gap-2">
-          <div className="flex flex-1 rounded-full bg-muted p-0.5 text-sm">
-            {TABS[mode].map((t) => (
-              <button
-                className={cn(
-                  "flex-1 rounded-full px-2 py-1 transition-colors",
-                  tab === t.id ? "bg-card shadow-sm" : "text-muted-foreground"
-                )}
-                key={t.id}
-                onClick={() => setTab(t.id)}
-                type="button"
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-          {hasValue ? (
-            <Button onClick={() => pick(undefined)} size="sm" variant="ghost">
-              Remover
-            </Button>
-          ) : null}
-        </div>
-        {tab === "gradient" ? null : (
-          <Input
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={tab === "emoji" ? "Digite um emoji…" : "Buscar…"}
-            value={query}
+        {open ? (
+          <AssetPanel
+            className="flex-1"
+            hasValue={hasValue}
+            mode={mode}
+            onPick={(v) => {
+              onPick(v);
+              setOpen(false);
+            }}
           />
-        )}
-        <div className="-mx-3 min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-1">
-          {tab === "emoji" ? <EmojiTab onPick={pick} query={query} /> : null}
-          {tab === "gradient" ? <GradientTab onPick={pick} /> : null}
-          {tab === "library" ? (
-            <LibraryTab onPick={pick} query={query} />
-          ) : null}
-          {tab === "logos" ? <LogosTab onPick={pick} query={query} /> : null}
-        </div>
+        ) : null}
       </PopoverContent>
     </Popover>
   );

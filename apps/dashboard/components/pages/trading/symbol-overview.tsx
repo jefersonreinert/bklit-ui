@@ -51,7 +51,9 @@ import { Deferred } from "./deferred";
 import { sideTexture } from "./order/trade-kit";
 import type { OverviewFocus } from "./overview-focus";
 import { RangeChart } from "./range-chart";
+import { SymbolCot } from "@/components/pages/cot/cot-view";
 import { SymbolAi } from "./symbol-ai";
+import { SymbolBrokerInfo } from "./symbol-broker-info";
 import { SymbolCompare } from "./symbol-compare";
 import { SymbolFundamentals } from "./symbol-fundamentals";
 import { SymbolIcon } from "./symbol-icon";
@@ -606,6 +608,10 @@ function OverviewSections({
         </section>
       </Deferred>
       <SymbolStats digits={digits} points={year.data?.points} price={price} />
+      <Deferred minHeight={420}>
+        <SymbolCot label={item.label} symbol={item.symbol} />
+      </Deferred>
+      <SymbolBrokerInfo label={item.label} symbol={item.symbol} />
       <section className="text-sm">
         <h3 className="mb-2 font-semibold text-lg">Sobre</h3>
         <p className="text-muted-foreground">

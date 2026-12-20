@@ -555,6 +555,85 @@ export async function loadQuotes(list: string): Promise<Answer> {
   return { status: 200, body: { quotes }, maxAge: 10 };
 }
 
+/* ── Market movers (Explore → Mercados) ────────────────────────────── */
+
+/** Yahoo's predefined US stock screeners behind each list. */
+const MOVERS: Record<string, string> = {
+  gainers: "day_gainers",
+  losers: "day_losers",
+  active: "most_actives",
+};
+const MOVERS_TTL_MS = 60_000;
+const moversCache = new Map<string, { at: number; body: unknown }>();
+
+export interface Mover {
+  symbol: string;
+  name: string;
+  price: number;
+  change: number;
+  changePct: number;
+  volume: number | null;
+  marketCap: number | null;
+  currency: string;
+}
+
+interface ScreenerQuote {
+  symbol?: string;
+  shortName?: string;
+  longName?: string;
+  regularMarketPrice?: number;
+  regularMarketChange?: number;
+  regularMarketChangePercent?: number;
+  regularMarketVolume?: number;
+  marketCap?: number;
+  currency?: string;
+}
+
+/** US stocks with the biggest gains / drops / volume today (top 10). */
+export async function loadMovers(kind: string): Promise<Answer> {
+  const id = MOVERS[kind];
+  if (!id) {
+    return fail(400, "Lista desconhecida.");
+  }
+  const hit = moversCache.get(kind);
+  if (hit && Date.now() - hit.at < MOVERS_TTL_MS) {
+    return { status: 200, body: hit.body, maxAge: 60 };
+  }
+  const res = await fetch(
+    `https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=${id}&count=10`,
+    { headers: HEADERS }
+  ).catch(() => null);
+  const json = res?.ok
+    ? ((await res.json().catch(() => null)) as {
+        finance?: { result?: { quotes?: ScreenerQuote[] }[] };
+      } | null)
+    : null;
+  const quotes = json?.finance?.result?.[0]?.quotes;
+  if (!quotes) {
+    return hit
+      ? { status: 200, body: hit.body, maxAge: 30 }
+      : fail(502, "Yahoo indisponível.");
+  }
+  const movers: Mover[] = quotes
+    .filter(
+      (q): q is ScreenerQuote & { symbol: string; regularMarketPrice: number } =>
+        Boolean(q.symbol) && typeof q.regularMarketPrice === "number"
+    )
+    .map((q) => ({
+      symbol: q.symbol,
+      name: q.shortName ?? q.longName ?? q.symbol,
+      price: q.regularMarketPrice,
+      change: q.regularMarketChange ?? 0,
+      changePct: q.regularMarketChangePercent ?? 0,
+      volume: q.regularMarketVolume ?? null,
+      marketCap: q.marketCap ?? null,
+      currency: q.currency ?? "USD",
+    }));
+  const body = { movers };
+  moversCache.set(kind, { at: Date.now(), body });
+  return { status: 200, body, maxAge: 60 };
+}
+
 /* ── Intraday spark lines (Explore cards) ──────────────────────────── */
 
 const SPARK_TTL_MS = 60_000;
@@ -773,6 +852,9 @@ async function calendarEvents(from: string, to: string) {
   return { events, source: "ForexFactory" };
 }
 
+const isEmpty = (data: unknown) =>
+  ((data as { events?: unknown[] }).events?.length ?? 0) === 0;
+
 /** Economic calendar for a date range (YYYY-MM-DD). */
 export async function loadCalendar(from: string, to: string): Promise<Answer> {
   if (!(DAY.test(from) && DAY.test(to))) {
@@ -780,8 +862,10 @@ export async function loadCalendar(from: string, to: string): Promise<Answer> {
   }
   const key = `${from}:${to}`;
   const hit = calendarCache.get(key);
-  if (hit && Date.now() - hit.at < CALENDAR_TTL_MS) {
-    return { status: 200, body: hit.data, maxAge: 120 };
+  // An empty answer (sources refusing for a moment) is retried soon
+  const ttl = hit && isEmpty(hit.data) ? 30_000 : CALENDAR_TTL_MS;
+  if (hit && Date.now() - hit.at < ttl) {
+    return { status: 200, body: hit.data, maxAge: isEmpty(hit.data) ? 30 : 120 };
   }
   const result = await calendarEvents(from, to);
   const data = {
@@ -790,5 +874,5 @@ export async function loadCalendar(from: string, to: string): Promise<Answer> {
     updatedAt: new Date().toISOString(),
   };
   calendarCache.set(key, { at: Date.now(), data });
-  return { status: 200, body: data, maxAge: 120 };
+  return { status: 200, body: data, maxAge: isEmpty(data) ? 30 : 120 };
 }

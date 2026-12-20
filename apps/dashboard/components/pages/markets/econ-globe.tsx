@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
  */
 
 /** Financial center of each currency [lat, lng]. */
-const CENTERS: Record<string, { city: string; at: [number, number] }> = {
+export const CENTERS: Record<string, { city: string; at: [number, number] }> = {
   USD: { city: "Nova York", at: [40.71, -74.01] },
   EUR: { city: "Frankfurt", at: [50.11, 8.68] },
   GBP: { city: "Londres", at: [51.51, -0.13] },

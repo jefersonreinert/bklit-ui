@@ -475,6 +475,43 @@ export function moveInWatchlist(symbol: string, dir: -1 | 1) {
   });
 }
 
+/**
+ * Drag and drop: puts a symbol before or after another one (taking its
+ * section), or at the end of `section` when there is no target.
+ */
+export function moveWatchItem(
+  symbol: string,
+  target: string | null,
+  section: string,
+  before: boolean
+) {
+  updateTrading((d) => {
+    const item = d.watchlist.find((x) => x.symbol === symbol);
+    if (!item || symbol === target) {
+      return d;
+    }
+    const list = d.watchlist.filter((x) => x.symbol !== symbol);
+    let at = list.length;
+    if (target) {
+      const t = list.findIndex((x) => x.symbol === target);
+      if (t < 0) {
+        return d;
+      }
+      at = before ? t : t + 1;
+    } else {
+      let last = -1;
+      list.forEach((x, i) => {
+        if ((x.section ?? SECTION_OTHER) === section) {
+          last = i;
+        }
+      });
+      at = last < 0 ? list.length : last + 1;
+    }
+    list.splice(at, 0, { ...item, section });
+    return { ...d, watchlist: list };
+  });
+}
+
 /** Short ticker from a Yahoo symbol ("EURUSD=X" → "EURUSD", "BTC-USD" → "BTCUSD"). */
 export function labelOf(symbol: string) {
   if (symbol.startsWith("mt5:")) {

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Terminal</title>
+<link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg, #060606); }
+  #term { position: absolute; inset: 10px 6px 6px 14px; }
+  .xterm .xterm-viewport { background: transparent !important; }
+  .xterm-viewport::-webkit-scrollbar { width: 10px; }
+  .xterm-viewport::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--fg, #fafafa) 18%, transparent);
+    border-radius: 6px; border: 3px solid transparent; background-clip: content-box;
+  }
+</style>
+<script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
+<script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+<script src="../node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
+</head>
+<body>
+  <div id="term"></div>
+<script src="terminal.js"></script>
+</body>
+</html>

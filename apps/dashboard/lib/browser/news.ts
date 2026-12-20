@@ -16,8 +16,12 @@ export interface NewsItem {
 
 const API = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api`;
 
-/** Headlines of the active feeds (refreshes every 10 minutes). */
-export function useNews(feeds: NewsFeed[]) {
+/**
+ * Headlines of the active feeds. Refreshes every `refreshMs` (10 minutes by
+ * default) and, with a shorter interval, also when the window regains focus.
+ */
+export function useNews(feeds: NewsFeed[], refreshMs = 600_000) {
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const urls = feeds
     .filter((f) => f.on)
     .map((f) => f.url)
@@ -62,6 +66,7 @@ export function useNews(feeds: NewsFeed[]) {
         })
       );
       setError(null);
+      setUpdatedAt(Date.now());
     } catch {
       setError("Sem conexão.");
     } finally {
@@ -70,10 +75,25 @@ export function useNews(feeds: NewsFeed[]) {
   }, [urls, feeds]);
   useEffect(() => {
     load();
-    const t = setInterval(load, 600_000);
-    return () => clearInterval(t);
-  }, [load]);
-  return { items, error, loading, reload: load };
+    // skip ticks while the tab is hidden; catch up on return
+    const tick = () => {
+      if (document.visibilityState === "visible") {
+        load();
+      }
+    };
+    const t = setInterval(tick, refreshMs);
+    const live = refreshMs < 600_000;
+    if (live) {
+      document.addEventListener("visibilitychange", tick);
+    }
+    return () => {
+      clearInterval(t);
+      if (live) {
+        document.removeEventListener("visibilitychange", tick);
+      }
+    };
+  }, [load, refreshMs]);
+  return { items, error, loading, reload: load, updatedAt };
 }
 
 export function timeAgo(t: number) {

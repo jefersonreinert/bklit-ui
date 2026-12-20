@@ -1,0 +1,375 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18">
+  <g clip-path="url(#a)">
+    <path fill="#1C5C85" d="M0 0h18v18H0V0Z"/>
+    <g clip-path="url(#b)">
+      <path fill="url(#c)" d="m8.603 3.065.326 4.965-.547-4.945.22-.02Z"/>
+      <path fill="url(#d)" fill-rule="evenodd" d="M8.93 8.093c-.027 0-.057-.027-.064-.053L8.33 3.096c0-.02 0-.04.007-.046.01-.01.03-.02.046-.02l.21-.016c.018 0 .038 0 .047.016a.08.08 0 0 1 .017.046l.33 4.954v.02c0 .016-.03.043-.057.043Zm-.475-4.954.227 2.104-.135-2.104h-.092Z" clip-rule="evenodd"/>
+      <path fill="url(#e)" d="m7.572 3.231 1.186 4.826-1.394-4.77.208-.056Z"/>
+      <path fill="url(#f)" fill-rule="evenodd" d="M8.702 8.077 7.308 3.304c-.01-.017 0-.036.01-.046.01-.017.017-.026.036-.026l.208-.056c.02 0 .04 0 .046.01.02.009.03.019.03.036l1.182 4.82c0 .008.01.015.01.025-.01.026-.036.056-.072.056-.03 0-.056-.02-.056-.046ZM7.447 3.33l.59 2.033-.511-2.059-.08.026Z" clip-rule="evenodd"/>
+      <path fill="url(#g)" d="m6.6 3.567 2.003 4.556L6.399 3.66l.201-.093Z"/>
+      <path fill="url(#h)" fill-rule="evenodd" d="M8.603 8.176c-.02 0-.046-.01-.056-.036L6.353 3.676c-.01-.016-.01-.026 0-.042.01-.02.017-.03.027-.036l.19-.093c.02-.01.03-.01.047 0 .02.01.026.017.036.037l2.003 4.546c.01.006.01.016.01.036-.01.026-.036.052-.063.052Zm-2.121-4.49.935 1.895-.856-1.93-.08.035Z" clip-rule="evenodd"/>
+      <path fill="url(#i)" d="m5.688 4.068 2.76 4.137-2.931-4.018.171-.119Z"/>
+      <path fill="url(#j)" fill-rule="evenodd" d="M8.448 8.268c-.02 0-.04-.01-.046-.026L5.461 4.223c-.01-.006-.01-.026-.01-.043 0-.019.01-.029.03-.039l.171-.125c.01-.01.026-.01.046-.01.016 0 .026.01.036.026L8.491 8.16a.06.06 0 0 1 .02.036c0 .046-.026.072-.063.072ZM5.6 4.208 6.844 5.91 5.671 4.15l-.072.056Z" clip-rule="evenodd"/>
+      <path fill="url(#k)" d="M4.878 4.717 8.32 8.314 4.732 4.872l.146-.155Z"/>
+      <path fill="url(#l)" fill-rule="evenodd" d="M8.32 8.377c-.02 0-.027-.01-.046-.017L4.686 4.915c-.01-.007-.016-.027-.016-.043 0-.02.006-.036.016-.046l.156-.155c.01-.01.026-.02.046-.02.016 0 .026.01.046.02l3.432 3.587c.016.01.026.026.026.046-.01.046-.036.073-.072.073ZM4.815 4.872l1.528 1.466-1.465-1.532-.063.066Z" clip-rule="evenodd"/>
+      <path fill="url(#m)" d="M4.195 5.497 8.211 8.44 4.077 5.682l.118-.185Z"/>
+      <path fill="url(#n)" fill-rule="evenodd" d="M8.211 8.505c-.01 0-.03 0-.036-.01L4.04 5.73c-.01-.01-.02-.03-.026-.04 0-.016 0-.036.006-.043l.128-.175c.01-.016.027-.026.037-.026.02 0 .036 0 .046.01l4.005 2.932c.018.009.027.026.027.052.01.037-.017.066-.053.066ZM4.16 5.663l1.757 1.176L4.212 5.59l-.053.072Z" clip-rule="evenodd"/>
+      <path fill="url(#o)" d="m3.668 6.39 4.45 2.197L3.577 6.58l.092-.191Z"/>
+      <path fill="url(#p)" fill-rule="evenodd" d="M8.119 8.65c-.01 0-.016 0-.026-.01L3.54 6.637c-.02-.01-.026-.02-.036-.036-.01-.02-.01-.036 0-.046l.09-.191a.09.09 0 0 1 .038-.036c.017-.01.036 0 .043 0L8.13 8.522c.026.009.036.029.036.055.017.046-.01.073-.046.073Zm-4.46-2.095 1.94.857-1.904-.94-.036.083Z" clip-rule="evenodd"/>
+      <path fill="url(#q)" d="m3.294 7.355 4.769 1.393L3.23 7.566l.063-.21Z"/>
+      <path fill="url(#r)" fill-rule="evenodd" d="M8.063 8.805h-.016L3.22 7.623c-.017 0-.027-.02-.037-.03-.01-.017-.01-.027-.01-.047l.057-.207c0-.02.016-.026.026-.036.02-.01.03-.01.046-.01l4.77 1.394c.03.01.046.026.046.062.01.03-.016.056-.056.056ZM3.313 7.52l2.049.501-2.032-.59-.017.09Z" clip-rule="evenodd"/>
+      <path fill="url(#s)" d="m3.092 8.377 4.945.537-4.96-.327.015-.21Z"/>
+      <path fill="url(#t)" fill-rule="evenodd" d="m8.037 8.98-4.97-.33c-.018 0-.028-.01-.047-.02a.072.072 0 0 1-.017-.043l.017-.21c0-.017.01-.027.02-.047a.066.066 0 0 1 .045-.017l4.942.537c.036 0 .056.027.056.063.01.037-.02.067-.046.067Zm-4.899-.45 2.111.14-2.1-.231-.01.092Z" clip-rule="evenodd"/>
+      <path fill="url(#u)" d="m3.076 9.415 4.96-.326-4.944.537-.016-.21Z"/>
+      <path fill="url(#v)" fill-rule="evenodd" d="M3.056 9.679a.074.074 0 0 1-.017-.043l-.019-.212c0-.019 0-.036.02-.046a.07.07 0 0 1 .045-.016l4.942-.34c.036 0 .066.02.066.057 0 .036-.02.063-.056.063l-4.945.546c-.016 0-.026-.01-.036-.01Zm.082-.209.01.09 2.101-.228-2.11.138Z" clip-rule="evenodd"/>
+      <path fill="url(#w)" d="M3.23 10.435 8.064 9.25l-4.776 1.394-.056-.208Z"/>
+      <path fill="url(#x)" fill-rule="evenodd" d="M3.287 10.709c-.01 0-.02 0-.03-.01-.017-.01-.027-.017-.027-.036l-.056-.212c0-.016 0-.036.01-.043.01-.019.02-.029.036-.029l4.837-1.182c.026-.01.062.01.072.046.01.036-.01.062-.046.072L3.303 10.7c0 .01-.01.01-.016.01Zm.016-.227.027.089 2.032-.59-2.06.5Z" clip-rule="evenodd"/>
+      <path fill="url(#y)" d="M3.566 11.418 8.12 9.416l-4.46 2.196-.093-.194Z"/>
+      <path fill="url(#z)" fill-rule="evenodd" d="M3.66 11.675h-.02c-.018-.01-.027-.02-.037-.026l-.089-.191c-.01-.02-.01-.03 0-.046a.048.048 0 0 1 .036-.036L8.103 9.37c.026-.007.062 0 .079.029.02.026 0 .063-.027.082l-4.46 2.204c-.02-.01-.027-.01-.036-.01Zm-.01-.227.035.082 1.894-.939-1.93.857Z" clip-rule="evenodd"/>
+      <path fill="url(#A)" d="m4.067 12.33 4.134-2.77-4.006 2.94-.128-.171Z"/>
+      <path fill="url(#B)" fill-rule="evenodd" d="M4.195 12.558h-.009c-.017 0-.027-.01-.037-.027l-.128-.175c-.006-.016-.006-.026-.006-.046 0-.016.006-.026.026-.036l4.134-2.766c.026-.02.062-.01.082.016a.06.06 0 0 1-.02.082l-4.015 2.942c-.01.01-.017.01-.027.01Zm-.046-.218.056.072 1.7-1.248L4.15 12.34Z" clip-rule="evenodd"/>
+      <path fill="url(#C)" d="M4.722 13.129 8.31 9.687l-3.442 3.597-.146-.155Z"/>
+      <path fill="url(#D)" fill-rule="evenodd" d="M4.868 13.35c-.017 0-.027-.01-.043-.02l-.155-.155a.066.066 0 0 1-.02-.046c0-.016.01-.026.02-.046l3.604-3.432c.026-.026.062-.016.082 0 .026.027.026.063 0 .082l-3.442 3.588c-.01.019-.026.019-.046.029Zm-.063-.22.063.065 1.465-1.531-1.528 1.465Z" clip-rule="evenodd"/>
+      <path fill="url(#E)" d="m5.497 13.815 2.941-4.008-2.76 4.134-.181-.126Z"/>
+      <path fill="url(#F)" fill-rule="evenodd" d="M5.678 13.997c-.007 0-.026 0-.036-.01l-.171-.129c-.02-.007-.02-.027-.027-.036 0-.017 0-.036.007-.043l2.941-4.008a.059.059 0 0 1 .083-.017c.026.017.036.053.016.079L5.724 13.97c-.01.007-.026.027-.036.027h-.01Zm-.089-.202.072.056 1.173-1.759-1.245 1.703Z" clip-rule="evenodd"/>
+      <path fill="url(#G)" d="M6.39 14.353 8.584 9.89 6.58 14.442l-.191-.089Z"/>
+      <path fill="url(#H)" fill-rule="evenodd" d="M6.58 14.497c-.01 0-.02 0-.026-.01l-.19-.088c-.02-.01-.03-.02-.03-.04-.007-.016-.007-.036 0-.043l2.194-4.463c.019-.027.046-.046.082-.027.029.017.046.043.029.083l-2.002 4.552a.088.088 0 0 1-.037.036h-.02Zm-.108-.174.082.036.853-1.93-.935 1.894Z" clip-rule="evenodd"/>
+      <path fill="url(#I)" d="m7.354 14.724 1.394-4.78-1.186 4.836-.208-.056Z"/>
+      <path fill="url(#J)" fill-rule="evenodd" d="M7.562 14.843h-.016l-.21-.056a.103.103 0 0 1-.038-.027c-.006-.016-.006-.026-.006-.046l1.39-4.77c.01-.03.046-.046.076-.046.026.01.052.047.043.073l-1.183 4.826c0 .019-.016.026-.026.036-.01 0-.02.01-.03.01Zm-.125-.165.089.03.5-2.06-.59 2.03Z" clip-rule="evenodd"/>
+      <path fill="url(#K)" d="m8.372 14.925.54-4.945-.32 4.961-.22-.016Z"/>
+      <path fill="url(#L)" fill-rule="evenodd" d="M8.593 14.998c-.009 0-.009 0 0 0l-.22-.02c-.017 0-.027-.006-.044-.016-.009-.01-.019-.027-.009-.046l.536-4.945c0-.036.037-.056.063-.056.036 0 .056.03.056.066l-.33 4.96c0 .02-.006.03-.015.047-.01.01-.027.01-.037.01Zm-.155-.128.09.01.138-2.113-.228 2.103Z" clip-rule="evenodd"/>
+      <path fill="url(#M)" d="m9.413 14.942-.33-4.96.538 4.944-.208.016Z"/>
+      <path fill="url(#N)" fill-rule="evenodd" d="M9.374 14.978a.07.07 0 0 1-.017-.042l-.33-4.965c0-.036.02-.062.057-.062.036 0 .063.016.063.052l.537 4.945c0 .02 0 .036-.007.046-.01.01-.03.02-.046.02l-.218.026c-.02 0-.029-.01-.039-.02Zm-.043-2.21.135 2.112.093-.01-.228-2.102Z" clip-rule="evenodd"/>
+      <path fill="url(#O)" d="M10.431 14.78 9.25 9.951l1.393 4.773-.21.056Z"/>
+      <path fill="url(#P)" fill-rule="evenodd" d="M10.431 14.844c-.01 0-.016 0-.026-.01-.02-.01-.03-.017-.03-.037L9.193 9.971c-.01-.036.01-.062.046-.072.026-.01.062.01.072.046l1.394 4.77c0 .02 0 .036-.01.046-.01.01-.016.026-.036.026l-.208.056h-.02Zm-.455-2.195.501 2.06.092-.03-.593-2.03Z" clip-rule="evenodd"/>
+      <path fill="url(#Q)" d="M11.416 14.441 9.413 9.89l2.194 4.463-.19.09Z"/>
+      <path fill="url(#R)" fill-rule="evenodd" d="M11.416 14.507h-.02a.079.079 0 0 1-.036-.037L9.357 9.915a.074.074 0 0 1 .027-.082c.03-.017.065 0 .082.03l2.194 4.46c.01.02.01.03 0 .045-.01.02-.017.03-.026.036l-.192.093c-.01.01-.019.01-.026.01Zm-.82-2.079.856 1.93.08-.036-.936-1.894Z" clip-rule="evenodd"/>
+      <path fill="url(#S)" d="M12.325 13.94 9.559 9.808l2.937 4.014-.171.12Z"/>
+      <path fill="url(#T)" fill-rule="evenodd" d="M12.325 14.006h-.01c-.016 0-.026-.01-.036-.03L9.512 9.842c-.02-.026-.01-.063.017-.082a.061.061 0 0 1 .082.02l2.941 4.015c.01.01.01.026.01.046 0 .017-.01.026-.029.036l-.171.13h-.037Zm-1.156-1.904 1.173 1.756.075-.053-1.248-1.703Z" clip-rule="evenodd"/>
+      <path fill="url(#U)" d="M13.126 13.295 9.694 9.698l3.587 3.443-.155.154Z"/>
+      <path fill="url(#V)" fill-rule="evenodd" d="M13.126 13.351a.079.079 0 0 1-.047-.019L9.648 9.744c-.017-.029-.017-.065 0-.082.029-.026.065-.026.082 0l3.587 3.443c.01.01.02.026.02.046 0 .016-.01.026-.02.046l-.155.154h-.037Zm-1.456-1.666 1.456 1.518.063-.062-1.52-1.456Z" clip-rule="evenodd"/>
+      <path fill="url(#W)" d="M13.808 12.51 9.802 9.57l4.134 2.77-.128.17Z"/>
+      <path fill="url(#X)" fill-rule="evenodd" d="M13.808 12.577c-.007 0-.026 0-.036-.01L9.766 9.615c-.026-.016-.036-.056-.017-.082a.06.06 0 0 1 .083-.017l4.13 2.767c.01.01.03.026.03.036 0 .02 0 .036-.01.046l-.128.175a.216.216 0 0 0-.036.027c0 .01 0 .01-.01.01Zm-1.72-1.404 1.703 1.248.053-.075-1.756-1.173Z" clip-rule="evenodd"/>
+      <path fill="url(#Y)" d="m14.345 11.619-4.46-2.194 4.552 2.003-.092.19Z"/>
+      <path fill="url(#Z)" fill-rule="evenodd" d="M14.345 11.684c-.007 0-.017 0-.027-.01L9.858 9.48c-.026-.019-.046-.046-.026-.082.016-.029.042-.046.082-.029l4.549 2.006c.02.006.03.016.036.036.01.016.01.036 0 .046l-.089.191c-.01.017-.02.027-.036.027-.01.01-.02.01-.03.01Zm-1.92-1.077 1.893.94.037-.084-1.93-.856Z" clip-rule="evenodd"/>
+      <path fill="url(#aa)" d="M14.72 10.653 9.95 9.26l4.823 1.186-.053.207Z"/>
+      <path fill="url(#ab)" fill-rule="evenodd" d="M14.72 10.718h-.02L9.93 9.325c-.026-.01-.046-.046-.046-.076.01-.026.046-.052.073-.043l4.826 1.183c.02 0 .026.02.036.026.01.02.01.03.01.046l-.056.21c0 .018-.016.028-.027.038-.01.009-.016.009-.026.009Zm-2.075-.73 2.03.592.025-.093-2.055-.5Z" clip-rule="evenodd"/>
+      <path fill="url(#ac)" d="m14.92 9.635-4.944-.54 4.962.329-.017.21Z"/>
+      <path fill="url(#ad)" fill-rule="evenodd" d="M14.92 9.697 9.967 9.16c-.036 0-.052-.036-.052-.065 0-.037.026-.053.062-.053l4.962.326c.019 0 .026.01.046.02a.07.07 0 0 1 .016.046l-.016.207c0 .02-.01.03-.02.046-.017.01-.036.01-.043.01Zm-2.156-.355 2.1.227.01-.09-2.11-.137Z" clip-rule="evenodd"/>
+      <path fill="url(#ae)" d="m14.938 8.605-4.962.32 4.945-.537.017.217Z"/>
+      <path fill="url(#af)" fill-rule="evenodd" d="M9.914 8.934c0-.037.016-.066.052-.066l4.945-.537c.017 0 .036 0 .046.01a.08.08 0 0 1 .017.046l.02.208c0 .02 0 .036-.02.046a.068.068 0 0 1-.046.02l-4.952.325c-.026 0-.056-.026-.062-.052Zm4.95-.485-2.1.238 2.11-.135-.01-.103Z" clip-rule="evenodd"/>
+      <path fill="url(#ag)" d="M14.773 7.576 9.95 8.758l4.77-1.393.053.21Z"/>
+      <path fill="url(#ah)" fill-rule="evenodd" d="M9.95 8.825c-.03 0-.056-.02-.056-.046-.01-.036.01-.066.046-.073l4.77-1.393c.02-.01.036 0 .046.007.017.009.027.019.027.036l.056.21c0 .02 0 .036-.01.046-.01.017-.02.027-.036.027L9.966 8.825H9.95Zm4.734-1.377-2.032.593 2.058-.5-.027-.093Z" clip-rule="evenodd"/>
+      <path fill="url(#ai)" d="M14.447 6.592 9.894 8.595l4.46-2.195.093.192Z"/>
+      <path fill="url(#aj)" fill-rule="evenodd" d="M9.894 8.66a.059.059 0 0 1-.056-.036c-.016-.03 0-.065.03-.082l4.46-2.194c.017-.01.027-.01.046 0a.088.088 0 0 1 .036.026l.09.192c.01.016.01.036 0 .046-.007.016-.017.026-.037.036L9.914 8.65c-.01.01-.01.01-.02.01Zm4.424-2.176-1.894.938 1.93-.856-.036-.082Z" clip-rule="evenodd"/>
+      <path fill="url(#ak)" d="M13.936 5.69 9.802 8.45l4.016-2.942.118.181Z"/>
+      <path fill="url(#al)" fill-rule="evenodd" d="M9.802 8.515a.046.046 0 0 1-.043-.03c-.02-.026-.01-.062.017-.082l4.006-2.941c.009-.007.026-.017.046-.007.016 0 .026.007.036.027l.128.17c.007.02.007.03.007.047 0 .02-.007.03-.027.036l-4.134 2.77c-.006 0-.016.01-.036.01ZM13.801 5.6l-1.703 1.248 1.756-1.175L13.8 5.6Z" clip-rule="evenodd"/>
+      <path fill="url(#am)" d="M13.29 4.878 9.695 8.321l3.441-3.597.156.154Z"/>
+      <path fill="url(#an)" fill-rule="evenodd" d="M9.694 8.377c-.017 0-.027-.01-.046-.017-.027-.03-.027-.065 0-.082l3.441-3.59a.082.082 0 0 1 .046-.017c.017 0 .037.01.047.017l.155.154c.006.01.016.03.016.046 0 .02-.01.027-.016.046L9.74 8.367c-.01.01-.027.01-.046.01Zm3.441-3.56-1.465 1.53 1.528-1.47-.063-.062Z" clip-rule="evenodd"/>
+      <path fill="url(#ao)" d="M12.506 4.196 9.565 8.212l2.77-4.134.171.118Z"/>
+      <path fill="url(#ap)" fill-rule="evenodd" d="M9.565 8.268c-.006 0-.026 0-.036-.01a.059.059 0 0 1-.017-.082l2.767-4.134c.01-.01.027-.026.037-.026.019 0 .036 0 .046.01l.171.125c.01.01.02.029.03.036 0 .02 0 .036-.01.046L9.62 8.249a.111.111 0 0 1-.056.019Zm2.787-4.107-1.183 1.758 1.248-1.702-.065-.056Z" clip-rule="evenodd"/>
+      <path fill="url(#aq)" d="M11.624 3.66 9.42 8.123l2.003-4.556.2.093Z"/>
+      <path fill="url(#ar)" fill-rule="evenodd" d="M9.42 8.186c-.007 0-.017 0-.027-.01-.026-.016-.046-.046-.026-.082l2.003-4.552c.007-.02.016-.027.036-.037.017-.01.036-.01.046 0l.191.093c.017.006.027.016.027.036.01.016 0 .036 0 .042L9.476 8.14c-.01.036-.027.046-.056.046Zm2.04-4.536-.854 1.94.935-1.894-.082-.046Z" clip-rule="evenodd"/>
+      <path fill="url(#as)" d="m10.649 3.287-1.384 4.78 1.186-4.836.198.056Z"/>
+      <path fill="url(#at)" fill-rule="evenodd" d="M9.265 8.123H9.25c-.03-.01-.056-.046-.046-.073l1.182-4.838c.01-.007.02-.026.03-.026.016-.01.026-.01.042-.01l.212.056c.016 0 .026.02.036.026.01.02.01.03.01.046L9.32 8.087c-.01.026-.026.036-.056.036Zm1.222-4.819-.5 2.059.59-2.033-.09-.026Z" clip-rule="evenodd"/>
+      <path fill="url(#au)" d="m9.64 3.097-.546 4.935.326-4.965.22.03Z"/>
+      <path fill="url(#av)" fill-rule="evenodd" d="M9.094 8.094c-.036 0-.066-.036-.066-.062l.33-4.965c0-.016.01-.026.016-.046a.1.1 0 0 1 .046-.016l.22.016c.017 0 .027.01.044.02.01.01.019.026.01.046l-.537 4.945c-.01.046-.027.062-.063.062Zm.382-4.954-.139 2.114.228-2.105-.089-.009Z" clip-rule="evenodd"/>
+    </g>
+  </g>
+  <defs>
+    <radialGradient id="c" cx="0" cy="0" r="1" gradientTransform="translate(8.656 5.55) scale(1.76543)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="d" cx="0" cy="0" r="1" gradientTransform="translate(8.656 5.553) scale(1.81152)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="e" cx="0" cy="0" r="1" gradientTransform="translate(8.063 5.645) scale(1.77542)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="f" cx="0" cy="0" r="1" gradientTransform="translate(8.063 5.646) scale(1.8315)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="g" cx="0" cy="0" r="1" gradientTransform="translate(7.5 5.844) scale(1.7854)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="h" cx="0" cy="0" r="1" gradientTransform="translate(7.5 5.844) scale(1.84456)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="i" cx="0" cy="0" r="1" gradientTransform="translate(6.98 6.136) scale(1.79155)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="j" cx="0" cy="0" r="1" gradientTransform="translate(6.983 6.137) scale(1.85455)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="k" cx="0" cy="0" r="1" gradientTransform="translate(6.525 6.515) scale(1.79539)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="l" cx="0" cy="0" r="1" gradientTransform="translate(6.525 6.515) scale(1.85455)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="m" cx="0" cy="0" r="1" gradientTransform="translate(6.142 6.97) scale(1.79155)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="n" cx="0" cy="0" r="1" gradientTransform="translate(6.142 6.97) scale(1.85455)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="o" cx="0" cy="0" r="1" gradientTransform="translate(5.85 7.49) scale(1.7854)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="p" cx="0" cy="0" r="1" gradientTransform="translate(5.85 7.49) scale(1.84456)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="q" cx="0" cy="0" r="1" gradientTransform="translate(5.648 8.054) scale(1.77542)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="r" cx="0" cy="0" r="1" gradientTransform="translate(5.648 8.054) scale(1.8315)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="s" cx="0" cy="0" r="1" gradientTransform="translate(5.553 8.647) scale(1.76543)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="t" cx="0" cy="0" r="1" gradientTransform="translate(5.553 8.647) scale(1.81152)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="u" cx="0" cy="0" r="1" gradientTransform="translate(5.553 9.355) scale(1.76543)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="v" cx="0" cy="0" r="1" gradientTransform="translate(5.553 9.355) scale(1.81152)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="w" cx="0" cy="0" r="1" gradientTransform="translate(5.645 9.947) scale(1.77542)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="x" cx="0" cy="0" r="1" gradientTransform="translate(5.645 9.948) scale(1.8315)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="y" cx="0" cy="0" r="1" gradientTransform="translate(5.843 10.512) scale(1.7854)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="z" cx="0" cy="0" r="1" gradientTransform="translate(5.843 10.512) scale(1.84456)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="A" cx="0" cy="0" r="1" gradientTransform="translate(6.136 11.032) scale(1.79155)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="B" cx="0" cy="0" r="1" gradientTransform="translate(6.136 11.033) scale(1.85147)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="C" cx="0" cy="0" r="1" gradientTransform="translate(6.515 11.489) scale(1.79539)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="D" cx="0" cy="0" r="1" gradientTransform="translate(6.515 11.49) scale(1.85455)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="E" cx="0" cy="0" r="1" gradientTransform="translate(6.973 11.869) scale(1.79155)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="F" cx="0" cy="0" r="1" gradientTransform="translate(6.973 11.869) scale(1.85147)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="G" cx="0" cy="0" r="1" gradientTransform="translate(7.49 12.166) scale(1.7854)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="H" cx="0" cy="0" r="1" gradientTransform="translate(7.49 12.165) scale(1.84456)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="I" cx="0" cy="0" r="1" gradientTransform="translate(8.053 12.362) scale(1.77542)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="J" cx="0" cy="0" r="1" gradientTransform="translate(8.053 12.362) scale(1.8315)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="K" cx="0" cy="0" r="1" gradientTransform="translate(8.643 12.457) scale(1.76543)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="L" cx="0" cy="0" r="1" gradientTransform="translate(8.646 12.458) scale(1.81152)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="M" cx="0" cy="0" r="1" gradientTransform="translate(9.354 12.462) scale(1.76543)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="N" cx="0" cy="0" r="1" gradientTransform="translate(9.354 12.462) scale(1.81152)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="O" cx="0" cy="0" r="1" gradientTransform="translate(9.947 12.366) scale(1.77542)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="P" cx="0" cy="0" r="1" gradientTransform="translate(9.947 12.366) scale(1.8315)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="Q" cx="0" cy="0" r="1" gradientTransform="translate(10.51 12.168) scale(1.7854)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="R" cx="0" cy="0" r="1" gradientTransform="translate(10.51 12.168) scale(1.84456)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="S" cx="0" cy="0" r="1" gradientTransform="translate(11.03 11.875) scale(1.79155)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="T" cx="0" cy="0" r="1" gradientTransform="translate(11.03 11.874) scale(1.85455)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="U" cx="0" cy="0" r="1" gradientTransform="translate(11.485 11.497) scale(1.79539)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="V" cx="0" cy="0" r="1" gradientTransform="translate(11.485 11.497) scale(1.85455)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="W" cx="0" cy="0" r="1" gradientTransform="translate(11.867 11.042) scale(1.79155)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="X" cx="0" cy="0" r="1" gradientTransform="translate(11.867 11.042) scale(1.85455)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="Y" cx="0" cy="0" r="1" gradientTransform="translate(12.16 10.525) scale(1.7854)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="Z" cx="0" cy="0" r="1" gradientTransform="translate(12.16 10.524) scale(1.84456)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="aa" cx="0" cy="0" r="1" gradientTransform="translate(12.362 9.961) scale(1.77542)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="ab" cx="0" cy="0" r="1" gradientTransform="translate(12.362 9.96) scale(1.8315)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="ac" cx="0" cy="0" r="1" gradientTransform="translate(12.457 9.368) scale(1.76543)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="ad" cx="0" cy="0" r="1" gradientTransform="translate(12.457 9.368) scale(1.81152)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="ae" cx="0" cy="0" r="1" gradientTransform="translate(12.457 8.657) scale(1.76543)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="af" cx="0" cy="0" r="1" gradientTransform="translate(12.457 8.657) scale(1.81152)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="ag" cx="0" cy="0" r="1" gradientTransform="translate(12.362 8.064) scale(1.77542)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="ah" cx="0" cy="0" r="1" gradientTransform="translate(12.362 8.064) scale(1.8315)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="ai" cx="0" cy="0" r="1" gradientTransform="translate(12.168 7.5) scale(1.7854)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="aj" cx="0" cy="0" r="1" gradientTransform="translate(12.168 7.5) scale(1.84456)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="ak" cx="0" cy="0" r="1" gradientTransform="translate(11.874 6.98) scale(1.79155)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="al" cx="0" cy="0" r="1" gradientTransform="translate(11.874 6.98) scale(1.85455)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="am" cx="0" cy="0" r="1" gradientTransform="translate(11.495 6.525) scale(1.79539)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="an" cx="0" cy="0" r="1" gradientTransform="translate(11.495 6.525) scale(1.85455)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="ao" cx="0" cy="0" r="1" gradientTransform="translate(11.037 6.143) scale(1.79155)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="ap" cx="0" cy="0" r="1" gradientTransform="translate(11.037 6.144) scale(1.85147)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="aq" cx="0" cy="0" r="1" gradientTransform="translate(10.52 5.847) scale(1.7854)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="ar" cx="0" cy="0" r="1" gradientTransform="translate(10.52 5.847) scale(1.84456)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="as" cx="0" cy="0" r="1" gradientTransform="translate(9.957 5.65) scale(1.77542)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="at" cx="0" cy="0" r="1" gradientTransform="translate(9.957 5.65) scale(1.8315)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="au" cx="0" cy="0" r="1" gradientTransform="translate(9.367 5.554) scale(1.76543)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <radialGradient id="av" cx="0" cy="0" r="1" gradientTransform="translate(9.367 5.554) scale(1.81152)" gradientUnits="userSpaceOnUse">
+      <stop offset=".1" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </radialGradient>
+    <clipPath id="a">
+      <path fill="#fff" d="M0 0h18v18H0z"/>
+    </clipPath>
+    <clipPath id="b">
+      <path fill="#fff" d="M3 3h12v12H3z"/>
+    </clipPath>
+  </defs>
+</svg>

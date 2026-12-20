@@ -308,6 +308,31 @@ export function JournalConnector({ settings }: { settings: Settings }) {
               Baixar CasaBrasaJournal.mq5
             </Button>
           </details>
+          <details className="text-muted-foreground">
+            <summary className="cursor-pointer">
+              Tudo num EA só (Diário + velas dos gráficos)
+            </summary>
+            <p className="mt-2">
+              O CasaBrasaMT5.mq5 junta este diário com o exportador de velas e
+              ticks (CasaBrasaOHLCExport) num único EA: anexe a um gráfico e
+              preencha <b>InpJournalUrl</b> com o InpUrl acima e{" "}
+              <b>InpUrl</b> com a URL de velas (.../ohlc/mt5). Pode desligar
+              uma das partes (InpJournal / InpOhlc). Não rode junto com os EAs
+              separados — os envios ficariam duplicados.
+            </p>
+            <Button
+              className="mt-2"
+              nativeButton={false}
+              render={
+                <a download href={`${BASE_PATH}/journal/CasaBrasaMT5.mq5`} />
+              }
+              size="sm"
+              variant="outline"
+            >
+              <Icon className="size-4" name="IconArrowDown" />
+              Baixar CasaBrasaMT5.mq5
+            </Button>
+          </details>
         </Step>
         <Step n={2} title="TradingView → Diário (alertas e sinais)">
           <p className="text-muted-foreground">

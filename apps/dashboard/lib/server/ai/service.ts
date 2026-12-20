@@ -23,6 +23,7 @@ import {
   parseRecognition,
   recognitionRequest,
 } from "./recognize";
+import { localAiDb } from "./local-store";
 import { ADAPTERS } from "./registry";
 import { type RouterProvider, route } from "./router";
 import { AiError, type VisionRequest } from "./types";
@@ -41,6 +42,13 @@ const TEST_TIMEOUT_MS = 20_000;
 type ProviderDoc = Doc<"aiProviders">;
 
 async function db() {
+  // The desktop app's local server keeps the providers (and their keys) in a
+  // local file, even when it can sign Convex tokens: the keys never leave
+  // this computer, and startup never waits on Convex (whose auth check calls
+  // back into this same server)
+  if (!process.env.VERCEL) {
+    return localAiDb;
+  }
   const url = convexUrl();
   const signed = await signPanelToken(SUBJECT);
   if (!(url && signed)) {
@@ -418,4 +426,42 @@ export async function providerKey(id: AiProviderId) {
   return key
     ? { key, model: doc?.model || AI_PROVIDERS[id].suggested[0] || "" }
     : null;
+}
+
+/* ------------------------- whole app uses the keys ------------------------ */
+
+const ENV_OF: Record<AiProviderId, string> = {
+  anthropic: "ANTHROPIC_API_KEY",
+  openai: "OPENAI_API_KEY",
+  xai: "XAI_API_KEY",
+};
+
+/** Env vars this process filled from saved keys (never ones set by hand). */
+const filled: Set<string> = ((globalThis as { __cbAiFilledEnv?: Set<string> }).__cbAiFilledEnv ??=
+  new Set());
+
+/**
+ * Local server only (the desktop app): a key saved in Conectores becomes
+ * ANTHROPIC_API_KEY / OPENAI_API_KEY / XAI_API_KEY for this process, so the
+ * assistant, agents and every other feature use it. A variable already set
+ * in .env.local always wins and is never touched.
+ */
+export async function applySavedKeysToEnv() {
+  if (process.env.VERCEL) {
+    return;
+  }
+  for (const id of AI_PROVIDER_IDS) {
+    const name = ENV_OF[id];
+    if (process.env[name] && !filled.has(name)) {
+      continue;
+    }
+    const saved = await providerKey(id).catch(() => null);
+    if (saved) {
+      process.env[name] = saved.key;
+      filled.add(name);
+    } else if (filled.has(name)) {
+      delete process.env[name];
+      filled.delete(name);
+    }
+  }
 }

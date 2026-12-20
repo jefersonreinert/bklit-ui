@@ -74,8 +74,17 @@ import { PineEditor } from "./pine/pine-editor";
 import { PineSync } from "./pine/pine-sync";
 import { SymbolIcon } from "./symbol-icon";
 import { SymbolOverview } from "./symbol-overview";
+import { ChartsLogoutButton } from "./charts-login";
+import { useChartKeys, useChartMenu } from "./chart-context-menu";
+import { ChartGrid } from "./chart-grid";
+import { AlertsSheet, useAlertWatcher } from "./price-alerts";
+import { LayoutsSheet, useLayoutActions } from "./layout-manager";
+import { useAlerts, useGrid } from "@/lib/markets/chart-extras";
+import type { ChartPointer } from "./mt5/tv/drawing-layer";
+import { DesktopTopBar } from "./desktop-top-bar";
+import { ResizableAside } from "./resizable-aside";
 import { SymbolSearch } from "./symbol-search";
-import { ToolRail, toolLabel } from "./trading-tools";
+import { FavoritesBar, ToolRail, toolLabel } from "./trading-tools";
 import { changeClass, pct, Watchlist } from "./trading-watchlist";
 
 type Panel = "watchlist" | "search" | "settings" | "goto" | null;
@@ -209,6 +218,7 @@ function useDrawingState(symbol: string, drawings: Drawing[]) {
     setSelectedId,
     selected,
     hidden,
+    setHidden,
     askClear,
     setAskClear,
     clearAll,
@@ -455,7 +465,7 @@ function TradingWithEa() {
   return (
     <>
       <PineSync />
-      <TradingScreen eaQuotes={eaQuotes} feed={feed} />
+      <TradingScreen convex eaQuotes={eaQuotes} feed={feed} />
     </>
   );
 }
@@ -508,9 +518,12 @@ const nameOf = (
 function TradingScreen({
   feed,
   eaQuotes = NO_EA_QUOTES,
+  convex = false,
 }: {
   feed: ChartFeed;
   eaQuotes?: EaQuote[];
+  /** Under the Convex provider (extra chart panes can read the EA) */
+  convex?: boolean;
 }) {
   const data = useTrading();
   useLockPageScroll();
@@ -567,6 +580,10 @@ function TradingScreen({
   const drawings = data.drawings[symbol] ?? [];
   const draw = useDrawingState(symbol, drawings);
   const { tool, selected } = draw;
+  // Drawings undone with the top bar's undo, for redo (per symbol)
+  const [redo, setRedo] = useState<Drawing[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the symbol changes
+  useEffect(() => setRedo([]), [symbol]);
 
   const item = watchlist.find((w) => w.symbol === symbol);
   const quote = quotes[symbol];
@@ -603,6 +620,62 @@ function TradingScreen({
       ? replay.stop()
       : replay.start(Math.max(0, candles.length - REPLAY_BARS));
 
+  // Chart extras: right-click menus, alerts, layouts, keyboard
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [layoutsOpen, setLayoutsOpen] = useState(false);
+  const [resetKey, setResetKey] = useState(0);
+  const chartBox = useRef<HTMLDivElement>(null);
+  const layouts = useLayoutActions();
+  const allAlerts = useAlerts();
+  const chartAlerts = useMemo(
+    () =>
+      allAlerts
+        .filter((a) => a.symbol === symbol && !a.firedAt)
+        .map((a) => ({ id: a.id, price: a.price, label: a.note })),
+    [allAlerts, symbol]
+  );
+  const alertPrices = useMemo(() => {
+    const out: Record<string, number | undefined> = {};
+    for (const [s, q] of Object.entries(quotes)) {
+      out[s] = q?.price;
+    }
+    if (price !== undefined) {
+      out[symbol] = price;
+    }
+    return out;
+  }, [quotes, price, symbol]);
+  useAlertWatcher(alertPrices, pickSymbol);
+  const menu = useChartMenu({
+    symbol,
+    label,
+    digits,
+    price,
+    drawings,
+    change: draw.change,
+    select: draw.setSelectedId,
+    hidden: draw.hidden,
+    setHidden: draw.setHidden,
+    onDrawSettings: () => setDrawSettings(true),
+    onChartSettings: () => setPanel("settings"),
+    onGoTo: () => setPanel("goto"),
+    onResetView: () => {
+      setGoTo(null);
+      setResetKey((k) => k + 1);
+    },
+    onAlerts: () => setAlertsOpen(true),
+    onPickTool: draw.actions.onPick,
+    box: chartBox,
+  });
+  const typedTf = useChartKeys({
+    menu: menu.ref,
+    selected,
+    onTf: setTimeframe,
+  });
+  const suggestions = useMemo(
+    () => watchlist.map((w) => w.symbol).filter((s) => s !== symbol),
+    [watchlist, symbol]
+  );
+
   if (feed.error === "locked" || locked) {
     return (
       <UnlockCard
@@ -614,7 +687,29 @@ function TradingScreen({
     );
   }
 
-  const toolActions = draw.actions;
+  const toolActions = {
+    ...draw.actions,
+    locked: drawings.length > 0 && drawings.every((d) => d.locked),
+    onToggleLock: () => {
+      const lock = !drawings.every((d) => d.locked);
+      draw.change(drawings.map((d) => ({ ...d, locked: lock })));
+    },
+  };
+  // Desktop undo / redo of drawings (top bar)
+  const undoDrawing = () => {
+    const last = drawings.at(-1);
+    if (last) {
+      setRedo((r) => [...r, last]);
+      draw.change(drawings.slice(0, -1));
+    }
+  };
+  const redoDrawing = () => {
+    const back = redo.at(-1);
+    if (back) {
+      setRedo((r) => r.slice(0, -1));
+      draw.change([...drawings, back]);
+    }
+  };
 
   const shown = visibleDrawings(drawings, draw.hidden);
 
@@ -646,13 +741,54 @@ function TradingScreen({
       ) : null}
       <div
         className={cn(
-          "flex min-w-0 flex-1",
+          "relative flex min-w-0 flex-1",
           view === "list" && "max-md:hidden",
           sidePanel && "hidden"
         )}
       >
-        <ToolRail {...toolActions} />
+        <ToolRail {...toolActions} movable />
         <div className="flex min-w-0 flex-1 flex-col">
+          <DesktopTopBar
+            canRedo={redo.length > 0}
+            canUndo={drawings.length > 0}
+            change={quote}
+            digits={digits}
+            label={label}
+            name={chartName}
+            onConnector={() => {
+              setJournalTab("connector");
+              setView("journal");
+            }}
+            onExplore={() => setView("explore")}
+            onGoTo={() => setPanel("goto")}
+            onGuard={() => setView("guard")}
+            onIndicators={() => setIndicators(true)}
+            onJournal={() => {
+              setJournalTab("summary");
+              setView("journal");
+            }}
+            onOverview={() => setOverview(symbol)}
+            onPine={() => openPine(null)}
+            onRedo={redoDrawing}
+            onReplay={toggleReplay}
+            onSearch={() => setPanel("search")}
+            onSettings={() => setPanel("settings")}
+            onTf={setTimeframe}
+            onTrade={() => setView("trade")}
+            onUndo={undoDrawing}
+            onWatchlist={() => setPanel("watchlist")}
+            onAlerts={() => setAlertsOpen(true)}
+            onLayouts={() => setLayoutsOpen(true)}
+            onSnapshot={() => menu.ref.current.snapshot("download")}
+            price={price}
+            replayActive={replay.active}
+            suggestions={suggestions}
+            symbol={symbol}
+            tf={tf}
+            timezone={settings.timezone}
+          >
+            <ChartsLogoutButton className="ml-1" />
+          </DesktopTopBar>
           <TopBar
             change={quote}
             digits={digits}
@@ -675,23 +811,35 @@ function TradingScreen({
             replayActive={replay.active}
             symbol={symbol}
           />
-          <ChartViewport
-            candles={candles}
-            digits={digits}
-            draw={draw}
-            drawings={shown}
-            feed={feed}
-            goTo={goTo}
-            label={label}
-            name={chartName}
-            onDrawSettings={() => setDrawSettings(true)}
-            rail={rail}
-            replay={replay}
-            settings={settings}
-            settingsOpen={drawSettings || panel !== null}
-            symbol={symbol}
-            tf={tf}
+          <ChartGrid
+            ea={convex}
+            main={
+              <ChartViewport
+                alerts={chartAlerts}
+                boxRef={chartBox}
+                candles={candles}
+                digits={digits}
+                draw={draw}
+                drawings={shown}
+                feed={feed}
+                goTo={goTo}
+                label={label}
+                name={chartName}
+                onContextMenu={menu.onContextMenu}
+                onDrawSettings={() => setDrawSettings(true)}
+                overlay={typedTf}
+                rail={rail}
+                replay={replay}
+                resetKey={resetKey}
+                settings={settings}
+                settingsOpen={drawSettings || panel !== null}
+                symbol={symbol}
+                tf={tf}
+              />
+            }
+            watchlist={watchlist}
           />
+          {menu.node}
           <ChartToolbar
             canUndo={drawings.length > 0}
             drawing={rail || tool !== null}
@@ -707,6 +855,11 @@ function TradingScreen({
               onReplay: toggleReplay,
               onIndicators: () => setIndicators(true),
               onPine: () => openPine(null),
+              onAlerts: () => setAlertsOpen(true),
+              onLayouts: () => setLayoutsOpen(true),
+              onSave: layouts.save,
+              onNewLayout: layouts.fresh,
+              onSnapshot: () => menu.ref.current.snapshot("download"),
               onJournal: (tab) => {
                 setJournalTab(tab);
                 setView("journal");
@@ -725,9 +878,9 @@ function TradingScreen({
           <TabBar onView={setView} view="chart" />
         </div>
       </div>
-      <aside
+      <ResizableAside
         className={cn(
-          "hidden w-72 shrink-0 flex-col border-l lg:flex",
+          "trading-chrome-list hidden shrink-0 flex-col border-l lg:flex",
           sidePanel && "lg:hidden"
         )}
       >
@@ -740,7 +893,7 @@ function TradingScreen({
           quotes={quotes}
           sections={sections}
         />
-      </aside>
+      </ResizableAside>
 
       <WatchlistSheet
         active={symbol}
@@ -795,6 +948,16 @@ function TradingScreen({
         }}
         open={panel === "goto"}
       />
+      <AlertsSheet
+        digits={digits}
+        label={label}
+        onClose={() => setAlertsOpen(false)}
+        onOpenSymbol={pickSymbol}
+        open={alertsOpen}
+        price={price}
+        symbol={symbol}
+      />
+      <LayoutsSheet onClose={() => setLayoutsOpen(false)} open={layoutsOpen} />
       {drawSettings && selected ? (
         <DrawingSettingsDialog
           drawing={selected}
@@ -847,7 +1010,8 @@ function TopBar({
   const diff = price !== undefined && change ? price - change.prevClose : 0;
   const diffPct = change?.prevClose ? (diff / change.prevClose) * 100 : 0;
   return (
-    <div className="flex shrink-0 flex-col bg-background md:flex-row md:items-center md:border-b">
+    // Phones only: desktop has DesktopTopBar
+    <div className="flex shrink-0 flex-col bg-background md:hidden">
       <div className="flex min-w-0 items-center gap-0.5 px-1.5 pt-1 md:gap-2 md:px-3 md:py-1.5">
         <button
           aria-label="Ativo anterior"
@@ -895,6 +1059,7 @@ function TopBar({
               : ""}
           </span>
         </span>
+        <ChartsLogoutButton className="ml-1 size-7 md:hidden" />
       </div>
       <div className="hidden items-center px-2 md:flex md:flex-1">
         <div className="ml-auto hidden items-center gap-0.5 md:flex">
@@ -1001,7 +1166,17 @@ function moreActions({
   onReplay,
   onIndicators,
   onPine,
+  onAlerts,
+  onLayouts,
+  onSave,
+  onNewLayout,
+  onSnapshot,
 }: {
+  onAlerts: () => void;
+  onLayouts: () => void;
+  onSave: () => void;
+  onNewLayout: () => void;
+  onSnapshot: () => void;
   setPanel: (p: Panel) => void;
   setOverview: (s: string, focus?: OverviewFocus) => void;
   setView: (v: View) => void;
@@ -1022,8 +1197,8 @@ function moreActions({
       cols: 3,
       look: "outline",
       items: [
-        soon("Layout", "layout"),
-        soon("Gerenciar layout", "manage"),
+        { label: "Layout", icon: "layout", onClick: onLayouts },
+        { label: "Gerenciar layout", icon: "manage", onClick: onLayouts },
         {
           label: "Configurações do gráfico",
           icon: "settings",
@@ -1036,9 +1211,9 @@ function moreActions({
       look: "outline",
       divider: true,
       items: [
-        soon("Novo", "new"),
-        soon("Salvar", "save"),
-        soon("Abrir", "open"),
+        { label: "Novo", icon: "new", onClick: onNewLayout },
+        { label: "Salvar", icon: "save", onClick: onSave },
+        { label: "Abrir", icon: "open", onClick: onLayouts },
       ],
     },
     {
@@ -1058,7 +1233,7 @@ function moreActions({
       items: [
         { label: "Indicadores", icon: "indicators", onClick: onIndicators },
         soon("Comparar", "compare"),
-        soon("Alertas", "alerts"),
+        { label: "Alertas", icon: "alerts", onClick: onAlerts },
         { label: "Replay de barras", icon: "replay", onClick: onReplay },
       ],
     },
@@ -1146,6 +1321,7 @@ function moreActions({
       cols: 2,
       items: [
         { label: "Pine Editor", icon: "pine", onClick: onPine },
+        { label: "Imagem do gráfico", icon: "IconCamera1", onClick: onSnapshot },
         soon("Atalho de voz", "voice"),
       ],
     },
@@ -1172,7 +1348,17 @@ function ChartViewport({
   settingsOpen,
   onDrawSettings,
   name,
+  alerts,
+  boxRef,
+  onContextMenu,
+  overlay,
+  resetKey,
 }: {
+  alerts: { id: string; price: number; label?: string }[];
+  boxRef: React.RefObject<HTMLDivElement | null>;
+  onContextMenu: (at: ChartPointer) => void;
+  overlay: React.ReactNode;
+  resetKey: number;
   symbol: string;
   name: string;
   tf: string;
@@ -1193,8 +1379,11 @@ function ChartViewport({
   const orderOpen = useDraft().open && !replay.active;
   const chartData = replay.active ? replay.replayData : candles;
   const pine = usePineOutputs(chartData);
+  const grid = useGrid();
+  const linked = grid.layout !== "1" && grid.syncCrosshair;
   return (
     <div
+      ref={boxRef}
       className={cn(
         "relative min-h-0 flex-1 overflow-hidden",
         replay.active && "pt-9"
@@ -1204,6 +1393,7 @@ function ChartViewport({
         <div
           className={cn(
             "absolute inset-x-0 top-0 bottom-0",
+            "[&_svg]:select-none",
             // Phones: the chart stays above the order sheet (lines visible)
             orderOpen && "max-md:bottom-[46%]"
           )}
@@ -1217,10 +1407,14 @@ function ChartViewport({
               onDrawingsChange: draw.change,
               onSelectedChange: draw.setSelectedId,
               onToolDone: () => draw.setTool(null),
+              onContextMenu,
+              alerts,
+              shareCrosshair: linked,
+              showSharedCrosshair: linked,
             }}
             followLast={replay.active && replay.playing}
             goToDate={replay.active ? undefined : goTo}
-            key={`${symbol}-${tf}`}
+            key={`${symbol}-${tf}-${resetKey}`}
             onReachStart={replay.active ? undefined : feed.loadOlder}
             pine={pine}
             settings={{ ...settings, precision: digits }}
@@ -1228,6 +1422,8 @@ function ChartViewport({
         </div>
       ) : null}
       <FloatingTimeframes onTf={setTimeframe} tf={tf} />
+      <FavoritesBar active={tool} onPick={draw.actions.onPick} />
+      {overlay}
       <ChartStatus
         candles={candles}
         ea={feed.ea}

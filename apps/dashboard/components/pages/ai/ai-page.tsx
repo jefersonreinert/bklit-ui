@@ -64,6 +64,8 @@ const CLAY = "#d97757";
 const API_URL = `${BASE_PATH}/api/chat/`;
 /** "1" when the person chose to test without the API (no credits used). */
 const DEMO_KEY = "casa-brasa-ai-demo";
+/** "1" when the conversations panel is folded into a rail (desktop). */
+const RAIL_KEY = "casa-brasa-ai-rail";
 
 function saveDemo(on: boolean) {
   try {
@@ -479,62 +481,522 @@ function MessageActions({
   );
 }
 
+const DAY_MS = 86_400_000;
+/** The panel's own icon, uploaded by the person (kept on this device). */
+const ICON_KEY = "casa-brasa-ai-icon";
+const ICON_EVENT = "casa-brasa-ai-icon";
+
+function useAiIcon() {
+  const [icon, setIcon] = useState<string | null>(null);
+  useEffect(() => {
+    const read = () => {
+      try {
+        setIcon(localStorage.getItem(ICON_KEY));
+      } catch {
+        // storage unavailable
+      }
+    };
+    read();
+    window.addEventListener(ICON_EVENT, read);
+    return () => window.removeEventListener(ICON_EVENT, read);
+  }, []);
+  const save = (value: string | null) => {
+    try {
+      if (value) {
+        localStorage.setItem(ICON_KEY, value);
+      } else {
+        localStorage.removeItem(ICON_KEY);
+      }
+    } catch {
+      // storage full / unavailable: keep it for this visit only
+    }
+    setIcon(value);
+    window.dispatchEvent(new Event(ICON_EVENT));
+  };
+  return [icon, save] as const;
+}
+
+/** Any image file -> a 128px square PNG (cropped to the centre). */
+function squareIcon(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const size = 128;
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext("2d");
+      if (!ctx) {
+        reject(new Error("canvas"));
+        return;
+      }
+      const s = Math.min(img.naturalWidth, img.naturalHeight);
+      ctx.drawImage(
+        img,
+        (img.naturalWidth - s) / 2,
+        (img.naturalHeight - s) / 2,
+        s,
+        s,
+        0,
+        0,
+        size,
+        size
+      );
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/png"));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("image"));
+    };
+    img.src = url;
+  });
+}
+
+/** The panel icon: click to upload your own image, × to go back. */
+function AiIcon({ size = "md" }: { size?: "md" | "lg" }) {
+  const [icon, setIcon] = useAiIcon();
+  const input = useRef<HTMLInputElement>(null);
+  const box = size === "lg" ? "size-10 rounded-xl" : "size-8 rounded-xl";
+  return (
+    <span className="group/icon relative shrink-0">
+      <button
+        aria-label={icon ? "Trocar ícone" : "Enviar um ícone"}
+        className={cn(
+          "flex items-center justify-center overflow-hidden transition-opacity hover:opacity-85",
+          box,
+          icon ? "bg-foreground/[0.05]" : "bg-foreground text-background"
+        )}
+        onClick={() => input.current?.click()}
+        title={icon ? "Trocar ícone" : "Enviar um ícone"}
+        type="button"
+      >
+        {icon ? (
+          // biome-ignore lint/performance/noImgElement: local data URL
+          <img alt="" className="size-full object-cover" src={icon} />
+        ) : (
+          <Icon className="size-4" name="IconSparklesSoft" />
+        )}
+        <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/45 text-white opacity-0 transition-opacity group-hover/icon:opacity-100">
+          <Icon className="size-3.5" name="IconPencil" />
+        </span>
+      </button>
+      {icon ? (
+        <button
+          aria-label="Remover ícone"
+          className="absolute -top-1.5 -right-1.5 hidden size-4 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm hover:text-foreground group-hover/icon:flex"
+          onClick={() => setIcon(null)}
+          type="button"
+        >
+          <Icon className="size-2.5" name="IconCrossSmall" />
+        </button>
+      ) : null}
+      <input
+        accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+        className="hidden"
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (!file) {
+            return;
+          }
+          try {
+            setIcon(await squareIcon(file));
+          } catch {
+            // not an image the browser can read: keep the current icon
+          }
+        }}
+        ref={input}
+        type="file"
+      />
+    </span>
+  );
+}
+
+/** Hoje / Ontem / Últimos 7 dias / Últimos 30 dias / Mais antigas */
+function dayGroup(t: number) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const d = today.getTime();
+  if (t >= d) {
+    return "Hoje";
+  }
+  if (t >= d - DAY_MS) {
+    return "Ontem";
+  }
+  if (t >= d - 7 * DAY_MS) {
+    return "Últimos 7 dias";
+  }
+  if (t >= d - 30 * DAY_MS) {
+    return "Últimos 30 dias";
+  }
+  return "Mais antigas";
+}
+
+function shortTime(t: number) {
+  const d = new Date(t);
+  return dayGroup(t) === "Hoje"
+    ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
+}
+
+/** First line of the last message, without Markdown marks. */
+function preview(c: Conversation) {
+  const last = c.messages.at(-1)?.content ?? "";
+  return last
+    .replace(/```[\s\S]*?```/g, " código ")
+    .replace(/[#>*_`~[\]()!|-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 90);
+}
+
+function HistoryItem({
+  c,
+  active,
+  onSelect,
+  onDelete,
+  onRename,
+}: {
+  c: Conversation;
+  active: boolean;
+  onSelect: () => void;
+  onDelete: () => void;
+  onRename: (title: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [name, setName] = useState(c.title);
+  const text = preview(c);
+  if (editing) {
+    return (
+      <form
+        className="px-1 py-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const t = name.trim();
+          if (t) {
+            onRename(t.slice(0, 80));
+          }
+          setEditing(false);
+        }}
+      >
+        <input
+          aria-label="Nome da conversa"
+          // biome-ignore lint/a11y/noAutofocus: opened on purpose to rename
+          autoFocus
+          className="h-9 w-full rounded-lg border bg-background px-2.5 text-sm outline-none focus:ring-2 focus:ring-foreground/10"
+          onBlur={() => setEditing(false)}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setEditing(false);
+            }
+          }}
+          value={name}
+        />
+      </form>
+    );
+  }
+  return (
+    <li className="group relative">
+      <button
+        className={cn(
+          "relative flex w-full flex-col gap-0.5 rounded-xl px-3 py-2 pr-16 text-left transition-colors",
+          active
+            ? "bg-foreground/[0.07] text-foreground"
+            : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
+        )}
+        onClick={onSelect}
+        onDoubleClick={() => {
+          setName(c.title);
+          setEditing(true);
+        }}
+        type="button"
+      >
+        {active ? (
+          <span className="absolute top-2.5 bottom-2.5 left-0 w-[3px] rounded-full bg-foreground" />
+        ) : null}
+        <span className="flex w-full items-baseline gap-2">
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate text-[13.5px]",
+              active ? "font-semibold" : "font-medium"
+            )}
+          >
+            {c.title}
+          </span>
+          <span className="shrink-0 text-[10.5px] text-muted-foreground/80 tabular-nums group-hover:opacity-0">
+            {shortTime(c.updatedAt)}
+          </span>
+        </span>
+        {text ? (
+          <span className="line-clamp-1 text-[12px] text-muted-foreground/80">
+            {text}
+          </span>
+        ) : null}
+      </button>
+      <div className="absolute top-1.5 right-1.5 hidden items-center gap-0.5 group-focus-within:flex group-hover:flex">
+        {confirm ? (
+          <>
+            <button
+              className="h-6 rounded-md bg-destructive px-2 font-medium text-[11px] text-white"
+              onClick={onDelete}
+              type="button"
+            >
+              Apagar
+            </button>
+            <button
+              aria-label="Cancelar"
+              className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-background"
+              onClick={() => setConfirm(false)}
+              type="button"
+            >
+              <Icon className="size-3.5" name="IconCrossSmall" />
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              aria-label={`Renomear ${c.title}`}
+              className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground"
+              onClick={() => {
+                setName(c.title);
+                setEditing(true);
+              }}
+              type="button"
+            >
+              <Icon className="size-3.5" name="IconPencil" />
+            </button>
+            <button
+              aria-label={`Apagar conversa ${c.title}`}
+              className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground"
+              onClick={() => setConfirm(true)}
+              type="button"
+            >
+              <Icon className="size-3.5" name="IconTrashCan" />
+            </button>
+          </>
+        )}
+      </div>
+    </li>
+  );
+}
+
 function HistoryList({
   conversations,
   activeId,
   onSelect,
   onNew,
   onDelete,
+  onRename,
+  onCollapse,
 }: {
   conversations: Conversation[];
   activeId: string | null;
   onSelect: (id: string) => void;
   onNew: () => void;
   onDelete: (id: string) => void;
+  onRename: (id: string, title: string) => void;
+  /** desktop only: fold the panel into a thin rail */
+  onCollapse?: () => void;
 }) {
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const list = q
+    ? conversations.filter(
+        (c) =>
+          c.title.toLowerCase().includes(q) ||
+          c.messages.some((m) => m.content.toLowerCase().includes(q))
+      )
+    : conversations;
+  const groups: { label: string; items: Conversation[] }[] = [];
+  for (const c of list) {
+    const label = dayGroup(c.updatedAt);
+    const g = groups.at(-1);
+    if (g?.label === label) {
+      g.items.push(c);
+    } else {
+      groups.push({ label, items: [c] });
+    }
+  }
+
   return (
-    <div className="flex h-full flex-col gap-3">
-      <Button className="justify-start gap-2" onClick={onNew} variant="ghost">
-        <span
-          className="flex size-6 items-center justify-center rounded-full text-white"
-          style={{ backgroundColor: CLAY }}
-        >
-          <Icon className="size-3.5" name="IconPlusLarge" />
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-2 px-1 pb-3">
+        <AiIcon />
+        <span className="flex min-w-0 flex-1 flex-col leading-tight">
+          <span className="font-semibold text-sm">Conversas</span>
+          <span className="text-[11px] text-muted-foreground">
+            {conversations.length === 1
+              ? "1 conversa"
+              : `${conversations.length} conversas`}
+          </span>
         </span>
-        Nova conversa
-      </Button>
-      <p className="px-3 font-medium text-muted-foreground text-xs">Recentes</p>
-      <ul className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
-        {conversations.length === 0 ? (
-          <li className="px-3 text-muted-foreground text-xs">
-            Nenhuma conversa ainda.
-          </li>
+        {onCollapse ? (
+          <button
+            aria-label="Recolher painel"
+            className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground"
+            onClick={onCollapse}
+            type="button"
+          >
+            <Icon className="size-4" name="IconLayoutAlignLeft" />
+          </button>
         ) : null}
-        {conversations.map((c) => (
-          <li className="group relative" key={c.id}>
-            <button
-              className={cn(
-                "w-full truncate rounded-lg px-3 py-2 pr-8 text-left text-sm transition-colors",
-                c.id === activeId
-                  ? "bg-muted font-medium"
-                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-              )}
-              onClick={() => onSelect(c.id)}
-              type="button"
-            >
-              {c.title}
-            </button>
-            <button
-              aria-label={`Apagar conversa ${c.title}`}
-              className="absolute top-1/2 right-1.5 hidden size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground group-hover:flex"
-              onClick={() => onDelete(c.id)}
-              type="button"
-            >
-              <Icon className="size-3.5" name="IconTrashCan" />
-            </button>
-          </li>
+      </div>
+
+      <button
+        className="group flex h-10 items-center gap-2.5 rounded-xl border bg-card px-3 font-medium text-sm shadow-xs transition-colors hover:bg-foreground/[0.04]"
+        onClick={onNew}
+        type="button"
+      >
+        <Icon className="size-4" name="IconEditBig" />
+        Nova conversa
+      </button>
+
+      <label className="relative mt-2 block">
+        <Icon
+          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          name="IconMagnifyingGlass"
+        />
+        <input
+          aria-label="Buscar conversas"
+          className="h-9 w-full rounded-xl bg-foreground/[0.04] pr-8 pl-9 text-sm outline-none placeholder:text-muted-foreground/70 focus:bg-background focus:ring-1 focus:ring-border"
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Buscar conversas"
+          value={query}
+        />
+        {query ? (
+          <button
+            aria-label="Limpar busca"
+            className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+            onClick={() => setQuery("")}
+            type="button"
+          >
+            <Icon className="size-3.5" name="IconCrossSmall" />
+          </button>
+        ) : null}
+      </label>
+
+      <div className="-mx-1 mt-3 min-h-0 flex-1 overflow-y-auto px-1">
+        {conversations.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+            <span className="flex size-10 items-center justify-center rounded-full bg-foreground/[0.05]">
+              <Icon
+                className="size-5 text-muted-foreground"
+                name="IconBubbleText"
+              />
+            </span>
+            <p className="font-medium text-sm">Nenhuma conversa ainda</p>
+            <p className="text-muted-foreground text-xs">
+              Suas conversas com o assistente aparecem aqui.
+            </p>
+          </div>
+        ) : null}
+        {conversations.length > 0 && list.length === 0 ? (
+          <p className="px-3 py-6 text-center text-muted-foreground text-xs">
+            Nada encontrado para “{query}”.
+          </p>
+        ) : null}
+        {groups.map((g) => (
+          <section className="mb-3" key={g.label}>
+            <p className="sticky top-0 z-10 bg-inherit px-3 pt-1 pb-1.5 font-medium text-[11px] text-muted-foreground/80 uppercase tracking-wider">
+              {g.label}
+            </p>
+            <ul className="flex flex-col gap-0.5">
+              {g.items.map((c) => (
+                <HistoryItem
+                  active={c.id === activeId}
+                  c={c}
+                  key={c.id}
+                  onDelete={() => onDelete(c.id)}
+                  onRename={(t) => onRename(c.id, t)}
+                  onSelect={() => onSelect(c.id)}
+                />
+              ))}
+            </ul>
+          </section>
         ))}
-      </ul>
+      </div>
+
+      <div className="mt-2 flex flex-col gap-0.5 border-t pt-2">
+        <a
+          className="flex h-9 items-center gap-2.5 rounded-lg px-3 text-muted-foreground text-sm hover:bg-foreground/[0.04] hover:text-foreground"
+          href={`${BASE_PATH}/voz/`}
+        >
+          <Icon className="size-4" name="IconVoiceMid" />
+          Modo voz
+        </a>
+        <a
+          className="flex h-9 items-center gap-2.5 rounded-lg px-3 text-muted-foreground text-sm hover:bg-foreground/[0.04] hover:text-foreground"
+          href={`${BASE_PATH}/conectores/`}
+        >
+          <Icon className="size-4" name="IconConnectors1" />
+          Conectores
+        </a>
+      </div>
+    </div>
+  );
+}
+
+/** The panel folded: new chat, search and the latest chats as initials. */
+function HistoryRail({
+  conversations,
+  activeId,
+  onSelect,
+  onNew,
+  onExpand,
+}: {
+  conversations: Conversation[];
+  activeId: string | null;
+  onSelect: (id: string) => void;
+  onNew: () => void;
+  onExpand: () => void;
+}) {
+  const btn =
+    "flex size-10 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground";
+  return (
+    <div className="flex h-full flex-col items-center gap-1">
+      <span className="mb-1">
+        <AiIcon />
+      </span>
+      <button
+        aria-label="Abrir painel"
+        className={btn}
+        onClick={onExpand}
+        title="Abrir painel"
+        type="button"
+      >
+        <Icon className="size-[18px]" name="IconLayoutAlignLeft" />
+      </button>
+      <button
+        aria-label="Nova conversa"
+        className={cn(btn, "border bg-card text-foreground")}
+        onClick={onNew}
+        title="Nova conversa"
+        type="button"
+      >
+        <Icon className="size-[18px]" name="IconEditBig" />
+      </button>
+      <span className="my-2 h-px w-6 bg-border" />
+      {conversations.slice(0, 8).map((c) => (
+        <button
+          aria-label={c.title}
+          className={cn(
+            "flex size-9 items-center justify-center rounded-xl font-semibold text-xs uppercase transition-colors",
+            c.id === activeId
+              ? "bg-foreground text-background"
+              : "bg-foreground/[0.05] text-muted-foreground hover:text-foreground"
+          )}
+          key={c.id}
+          onClick={() => onSelect(c.id)}
+          title={c.title}
+          type="button"
+        >
+          {c.title.trim().slice(0, 2)}
+        </button>
+      ))}
     </div>
   );
 }
@@ -554,6 +1016,23 @@ export function AiPage() {
   const [streaming, setStreaming] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // desktop: the conversations panel folded into a rail (remembered)
+  const [railed, setRailed] = useState(false);
+  useEffect(() => {
+    try {
+      setRailed(localStorage.getItem(RAIL_KEY) === "1");
+    } catch {
+      // storage unavailable
+    }
+  }, []);
+  const setRail = (on: boolean) => {
+    setRailed(on);
+    try {
+      localStorage.setItem(RAIL_KEY, on ? "1" : "0");
+    } catch {
+      // storage unavailable
+    }
+  };
   const profile = usePreferences();
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -849,32 +1328,56 @@ export function AiPage() {
   const composerExtras = kit.extras;
   const composerPreview = kit.preview;
 
-  const history = (
-    <HistoryList
-      activeId={activeId}
-      conversations={conversations}
-      onDelete={deleteChat}
-      onNew={newChat}
-      onSelect={(id) => {
-        setActiveId(id);
-        setHistoryOpen(false);
-      }}
-    />
-  );
+  const renameChat = (id: string, title: string) => {
+    setConversations((prev) => {
+      const next = prev.map((c) => (c.id === id ? { ...c, title } : c));
+      saveConversations(next);
+      return next;
+    });
+  };
+
+  const selectChat = (id: string) => {
+    setActiveId(id);
+    setHistoryOpen(false);
+  };
+
+  const historyProps = {
+    activeId,
+    conversations,
+    onDelete: deleteChat,
+    onNew: newChat,
+    onRename: renameChat,
+    onSelect: selectChat,
+  };
 
   return (
     <div className="-m-4 flex h-[calc(100dvh-var(--header-h)-env(safe-area-inset-bottom))] md:-m-6">
       {kit.camera}
-      {/* Histórico (desktop) */}
-      <aside className="hidden w-64 shrink-0 border-r p-3 xl:block">
-        {history}
+      {/* Histórico (desktop): painel completo ou recolhido */}
+      <aside
+        className={cn(
+          "hidden shrink-0 border-r bg-foreground/[0.015] transition-[width] duration-200 xl:block",
+          railed ? "w-16 px-3 py-3" : "w-72 p-3"
+        )}
+      >
+        {railed ? (
+          <HistoryRail
+            activeId={activeId}
+            conversations={conversations}
+            onExpand={() => setRail(false)}
+            onNew={newChat}
+            onSelect={selectChat}
+          />
+        ) : (
+          <HistoryList {...historyProps} onCollapse={() => setRail(true)} />
+        )}
       </aside>
 
       {/* Histórico (mobile/tablet) */}
       <Sheet onOpenChange={setHistoryOpen} open={historyOpen}>
-        <SheetContent className="acrylic w-72! bg-sidebar p-3" side="left">
+        <SheetContent className="acrylic w-80! bg-sidebar p-3" side="left">
           <SheetTitle className="sr-only">Conversas</SheetTitle>
-          {history}
+          <HistoryList {...historyProps} />
         </SheetContent>
       </Sheet>
 

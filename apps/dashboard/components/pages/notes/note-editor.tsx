@@ -6,6 +6,8 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
+  useCallback,
+  useEffect,
   useRef,
   useState,
 } from "react";
@@ -301,16 +303,62 @@ export function NoteEditor({
   /** Where the custom block goes (the textarea loses focus meanwhile). */
   const caret = useRef<{ start: number; end: number } | null>(null);
 
+  /*
+   * Typing stays inside the editor: the text box shows its own draft and
+   * the note is saved after a short pause (and at once on toolbar actions,
+   * on leaving the field, on switching notes and on closing). Saving every
+   * key re-drew the whole notes screen and was slow.
+   */
+  const [draft, setDraft] = useState(note.content);
+  const draftRef = useRef(note.content);
+  const sent = useRef(note.content);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const push = useRef(onChange);
+  push.current = onChange;
+  const flush = useCallback(() => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    if (draftRef.current !== sent.current) {
+      sent.current = draftRef.current;
+      push.current(draftRef.current);
+    }
+  }, []);
+  // Changes from elsewhere (AI writing, another device, a task ticked)
+  useEffect(() => {
+    if (note.content !== sent.current && !timer.current) {
+      sent.current = note.content;
+      draftRef.current = note.content;
+      setDraft(note.content);
+    }
+  }, [note.content]);
+  // Save what is pending when the editor closes
+  useEffect(() => flush, [flush]);
+  const edit = (value: string, now = false) => {
+    draftRef.current = value;
+    setDraft(value);
+    if (now) {
+      flush();
+      return;
+    }
+    if (timer.current) {
+      clearTimeout(timer.current);
+    }
+    timer.current = setTimeout(flush, 300);
+  };
+
   const current = (): Edit => {
     const el = ref.current;
+    const value = draftRef.current;
     return {
-      value: note.content,
-      start: el?.selectionStart ?? note.content.length,
-      end: el?.selectionEnd ?? note.content.length,
+      value,
+      start: el?.selectionStart ?? value.length,
+      end: el?.selectionEnd ?? value.length,
     };
   };
   const apply = (next: Edit) => {
-    onChange(next.value);
+    edit(next.value, true);
     requestAnimationFrame(() => {
       ref.current?.focus();
       ref.current?.setSelectionRange(next.start, next.end);
@@ -333,7 +381,7 @@ export function NoteEditor({
   };
 
   const onInput = (value: string, caret: number) => {
-    onChange(value);
+    edit(value);
     const open = OPEN_LINK.exec(value.slice(0, caret));
     setSuggest(open ? (open[1] ?? "") : null);
   };
@@ -472,6 +520,7 @@ export function NoteEditor({
             "mx-auto block min-h-[60vh] w-full resize-none bg-transparent px-5 py-4 font-mono text-[14px] leading-7 outline-none placeholder:text-muted-foreground md:px-12",
             wide ? "max-w-none" : "max-w-3xl"
           )}
+          onBlur={flush}
           onChange={(e) => onInput(e.target.value, e.target.selectionStart)}
           onDragLeave={() => setOver(false)}
           onDragOver={(e) => {
@@ -486,7 +535,7 @@ export function NoteEditor({
           }
           ref={ref}
           spellCheck
-          value={note.content}
+          value={draft}
         />
         {suggestions.length > 0 ? (
           <div className="sticky bottom-3 mx-4 rounded-xl border bg-popover p-1 shadow-lg">

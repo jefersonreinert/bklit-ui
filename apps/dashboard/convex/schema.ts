@@ -2843,4 +2843,28 @@ export default defineSchema({
     ),
     at: v.number(),
   }).index("by_sku", ["company", "sku"]),
+
+  /**
+   * Commitments of Traders (convex/cot.ts): one document per market,
+   * report and year with its weekly rows (lib/cot/reports.ts CotWeek),
+   * read from the CFTC by the "cot sync" cron.
+   */
+  cotYears: defineTable({
+    /** Market key (lib/cot/instruments.ts: EUR, GOLD…) */
+    key: v.string(),
+    /** "legacy" | "tff" | "disagg" */
+    report: v.string(),
+    year: v.number(),
+    rows: v.array(
+      v.object({
+        t: v.number(),
+        oi: v.number(),
+        l: v.array(v.number()),
+        s: v.array(v.number()),
+      })
+    ),
+    fetchedAt: v.number(),
+  })
+    .index("by_key", ["key", "report", "year"])
+    .index("by_report_year", ["report", "year"]),
 });

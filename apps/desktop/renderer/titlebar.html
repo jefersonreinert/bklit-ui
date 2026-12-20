@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<style>
+  :root {
+    --bg: #060606; --fg: #fafafa; --muted: #a1a1a1;
+    --border: rgba(255,255,255,.1); --ember1: #f97316; --ember2: #fbbf24;
+  }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--fg);
+    font: 12px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  .bar {
+    height: 36px; box-sizing: border-box;
+    display: flex; align-items: center; gap: 9px;
+    padding: 0 316px 0 12px;              /* right side: our buttons + window buttons */
+    border-bottom: 1px solid var(--border);
+    -webkit-app-region: drag; user-select: none;
+  }
+  .logo {
+    width: 18px; height: 18px; flex: none; overflow: visible;
+    animation: glow 2s ease-in-out infinite;
+  }
+  .logo .base { fill: var(--fg); animation: breathe 2s ease-in-out infinite; }
+  /* ---------- tabs */
+  .tabs {
+    display: flex; align-items: center; gap: 2px;
+    min-width: 0; flex: 0 1 auto; height: 36px;
+    -webkit-app-region: no-drag;
+  }
+  .tab {
+    position: relative; height: 28px; box-sizing: border-box;
+    display: flex; align-items: center; gap: 7px;
+    padding: 0 6px 0 9px; border-radius: 8px;
+    flex: 0 1 190px; min-width: 44px; max-width: 190px;
+    color: var(--fg); opacity: .62; cursor: default;
+    transition: background .12s, opacity .12s;
+  }
+  .tab:hover { opacity: .9; background: color-mix(in srgb, var(--fg) 6%, transparent); }
+  .tab.active { opacity: 1; background: color-mix(in srgb, var(--fg) 11%, transparent); }
+  .tab.pinned { flex: none; width: 34px; min-width: 34px; padding: 0; justify-content: center; }
+  .tab .ico { width: 15px; height: 15px; flex: none; color: currentColor; }
+  .tab .label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, #000 80%, transparent); }
+  .tab.pinned .label, .tab.pinned .x { display: none; }
+  .tab .x {
+    width: 18px; height: 18px; flex: none; border: 0; padding: 0; border-radius: 5px;
+    display: flex; align-items: center; justify-content: center;
+    background: transparent; color: inherit; opacity: 0; cursor: pointer;
+  }
+  .tab:hover .x, .tab.active .x { opacity: .7; }
+  .tab .x:hover { opacity: 1; background: color-mix(in srgb, var(--fg) 14%, transparent); }
+  .tab .x svg, .newtab svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  /* pinned tabs: a dot under the icon marks the active one */
+  .tab.pinned.active::after {
+    content: ""; position: absolute; bottom: 2px; left: 50%; width: 4px; height: 4px;
+    margin-left: -2px; border-radius: 50%; background: currentColor; opacity: .7;
+  }
+  .pin-sep { width: 1px; height: 16px; margin: 0 4px; flex: none;
+    background: color-mix(in srgb, var(--fg) 18%, transparent); }
+  .tab.dragging { opacity: .35; }
+  .drop-mark { position: absolute; top: 7px; width: 2px; height: 22px; border-radius: 1px;
+    background: var(--fg); pointer-events: none; display: none; }
+  .spin { width: 13px; height: 13px; flex: none; border-radius: 50%;
+    border: 1.6px solid color-mix(in srgb, var(--fg) 25%, transparent); border-top-color: var(--fg);
+    animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  .newtab {
+    width: 28px; height: 28px; flex: none; border: 0; border-radius: 8px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: transparent; color: var(--fg); opacity: .65; cursor: pointer;
+    -webkit-app-region: no-drag;
+  }
+  .newtab:hover { opacity: 1; background: color-mix(in srgb, var(--fg) 10%, transparent); }
+  .newtab svg { width: 14px; height: 14px; }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } .tab { transition: none; } }
+
+  /* our buttons, left of the native window controls (~138px wide) */
+  .tools {
+    position: fixed; top: 0; right: 146px; height: 36px;
+    display: flex; align-items: center; gap: 2px;
+    -webkit-app-region: no-drag;
+  }
+  .tools button {
+    height: 28px; min-width: 30px; padding: 0 7px; box-sizing: border-box;
+    display: flex; align-items: center; gap: 6px;
+    border: 0; border-radius: 7px; background: transparent; color: var(--fg);
+    font: inherit; cursor: pointer; opacity: .78;
+  }
+  .tools button:hover, .tools button[aria-expanded="true"] {
+    opacity: 1; background: color-mix(in srgb, var(--fg) 10%, transparent);
+  }
+  .tools button:focus-visible { outline: 2px solid var(--ember1); outline-offset: 1px; }
+  .tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .tools .chev { width: 12px; height: 12px; margin-left: -3px; opacity: .7; transition: transform .15s; }
+  .tools button[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  .tools kbd { font: 10px "Segoe UI", system-ui; padding: 1px 5px; border-radius: 4px; opacity: .7;
+    border: 1px solid color-mix(in srgb, var(--fg) 25%, transparent); }
+  /* tooltips like the app's (inverted ink), beside the button: the bar is
+     only 36px tall, so one below it would be cut off */
+  .tools button { position: relative; }
+  .tools button[data-tip]::after {
+    content: attr(data-tip);
+    position: absolute; right: calc(100% + 8px); top: 50%;
+    transform: translate(3px, -50%);
+    padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+    background: var(--fg); color: var(--bg);
+    font: 500 12px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    box-shadow: 0 6px 20px rgba(0,0,0,.25);
+    opacity: 0; pointer-events: none;
+    transition: opacity .12s ease-out, transform .12s ease-out;
+  }
+  .tools button[data-tip]:hover::after {
+    opacity: 1; transform: translate(0, -50%); transition-delay: .45s;
+  }
+  .tools button[aria-expanded="true"]::after { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .tools button[data-tip]::after { transition: none; }
+  }
+  .tools .divider { width: 1px; height: 16px; margin: 0 4px; background: color-mix(in srgb, var(--fg) 18%, transparent); }
+
+  /* monochrome: the mark breathes in the theme's text colour */
+  @keyframes breathe { 0%, 100% { opacity: .55 } 50% { opacity: 1 } }
+  @keyframes glow {
+    0%, 100% { filter: drop-shadow(0 0 0 transparent) }
+    50% { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--fg) 45%, transparent)) }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .logo, .logo .base { animation: none; }
+  }
+</style>
+<script src="logo.js"></script>
+<script src="icon-draw.js"></script>
+<script src="pages.js"></script>
+</head>
+<body>
+  <div class="bar">
+    <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
+      <path data-logo class="base"/>
+    </svg>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Abas"></div>
+    <button class="newtab" id="btnNewTab" aria-label="Nova aba (Ctrl+T)">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <span class="drop-mark" id="dropMark"></span>
+  </div>
+  <div class="tools">
+    <button id="btnTui" data-tip="Assistente no terminal (TUI) · Ctrl+Shift+A" aria-label="Abrir o Assistente Casa Brasa no terminal">
+      <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="m7.5 10 2.5 2-2.5 2M12.5 14.5h3"/><path d="M17 2.5v2M16 3.5h2"/></svg>
+    </button>
+    <button id="btnTerminal"data-tip="Terminal · botão direito: escolher" aria-label="Novo terminal (Ctrl+')">
+      <svg viewBox="0 0 24 24"><path d="m8 9-3 3 3 3M16 9l3 3-3 3M13.5 6.5l-3 11"/></svg>
+    </button>
+    <button id="btnSearch" data-tip="Buscar" aria-label="Buscar" aria-expanded="false">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <kbd>Ctrl K</kbd>
+    </button>
+    <span class="divider"></span>
+    <button id="btnSettings" data-tip="Configurações" aria-label="Configurações" aria-haspopup="menu" aria-expanded="false">
+      <svg viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+      <svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+  </div>
+<script src="titlebar.js"></script>
+</body>
+</html>

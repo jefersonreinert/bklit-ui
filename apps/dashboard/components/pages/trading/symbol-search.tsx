@@ -1,7 +1,16 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
@@ -25,9 +34,10 @@ import { SymbolIcon } from "./symbol-icon";
 
 /**
  * Find any asset: every symbol of the MetaTrader broker (7,000+, with
- * logos) first, then Yahoo Finance. Full-height panel that slides up from
- * the bottom with the search field at the top (stays clear of the phone
- * keyboard). Shows how many symbols the EA sends (its Market Watch).
+ * logos) first, then Yahoo Finance. Same look as the desktop app's quick
+ * search: a square, borderless dialog centred on the screen (a full-height
+ * sheet on phones, clear of the keyboard), the brand mark and magnifier in
+ * the field, ↑ ↓ ↵ to move and open, and each row with its ticker's logo.
  */
 
 const PAGE = 60;
@@ -40,11 +50,69 @@ const toWatch = (i: BrokerItem): WatchItem => ({
   section: i.group,
 });
 
+const fold = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
+
+/** The first match of the query in text, in the brand colour. */
+function Hl({ text, q }: { text: string; q: string }) {
+  const t = fold(q.trim());
+  const chars = [...text];
+  const flat = chars.map(fold);
+  if (!t || flat.some((c) => c.length !== 1)) {
+    return <>{text}</>;
+  }
+  const i = flat.join("").indexOf(t);
+  if (i < 0) {
+    return <>{text}</>;
+  }
+  return (
+    <>
+      {chars.slice(0, i).join("")}
+      <mark className="bg-transparent font-bold text-foreground underline decoration-foreground/35 underline-offset-[3px]">
+        {chars.slice(i, i + t.length).join("")}
+      </mark>
+      {chars.slice(i + t.length).join("")}
+    </>
+  );
+}
+
+function Kbd({ children }: { children: ReactNode }) {
+  return (
+    <kbd className="min-w-[18px] border border-foreground/15 bg-foreground/5 px-1.5 text-center font-sans text-[11px] text-muted-foreground">
+      {children}
+    </kbd>
+  );
+}
+
+function BrandMark({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="currentColor"
+      viewBox="0 0 24 24"
+    >
+      <path d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23" />
+    </svg>
+  );
+}
+
+function SectionTitle({ children }: { children: ReactNode }) {
+  return (
+    <h3 className="sticky top-0 z-10 flex items-center gap-2 bg-background px-4 pt-3 pb-1.5 font-semibold text-[11px] text-muted-foreground uppercase tracking-[.06em]">
+      {children}
+    </h3>
+  );
+}
+
 function AddButton({ on, onAdd }: { on: boolean; onAdd: () => void }) {
   return (
     <button
       aria-label={on ? "Já está na lista" : "Adicionar à lista"}
-      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted disabled:opacity-40"
+      className="flex size-8 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent"
       disabled={on}
       onClick={onAdd}
       type="button"
@@ -57,38 +125,86 @@ function AddButton({ on, onAdd }: { on: boolean; onAdd: () => void }) {
   );
 }
 
+/** One result: ticker logo, name, "Abrir ↵" when active, add to list. */
+function Row({
+  symbol,
+  label,
+  title,
+  code,
+  desc,
+  q,
+  inList,
+  onPick,
+  onAdd,
+}: {
+  symbol: string;
+  label: string;
+  title: string;
+  code?: string;
+  desc: string;
+  q: string;
+  inList: boolean;
+  onPick: () => void;
+  onAdd: () => void;
+}) {
+  return (
+    <div
+      className="group/row relative flex items-center gap-3 px-4 data-[active=true]:bg-foreground/[0.06] data-[active=true]:before:absolute data-[active=true]:before:inset-y-0 data-[active=true]:before:left-0 data-[active=true]:before:w-0.5 data-[active=true]:before:bg-foreground"
+      data-row
+    >
+      <SymbolIcon className="size-9" label={label} symbol={symbol} />
+      <button
+        className="min-w-0 flex-1 py-2.5 text-left"
+        data-pick
+        onClick={onPick}
+        type="button"
+      >
+        <span className="flex items-baseline gap-2">
+          <span className="font-semibold text-[15px]">
+            <Hl q={q} text={title} />
+          </span>
+          {code ? (
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {code}
+            </span>
+          ) : null}
+        </span>
+        <span className="block truncate text-muted-foreground text-xs">
+          <Hl q={q} text={desc} />
+        </span>
+      </button>
+      <span className="hidden items-center gap-1.5 text-muted-foreground text-xs md:group-data-[active=true]/row:flex">
+        Abrir <Kbd>↵</Kbd>
+      </span>
+      <AddButton on={inList} onAdd={onAdd} />
+    </div>
+  );
+}
+
 function BrokerRow({
   item,
   inList,
   onPick,
+  q = "",
 }: {
   item: BrokerItem;
   inList: boolean;
   onPick: (symbol: string) => void;
+  q?: string;
 }) {
   const w = toWatch(item);
   return (
-    <div className="flex items-center gap-3 border-border/50 border-b px-4">
-      <SymbolIcon className="size-9" label={item.ticker} symbol={w.symbol} />
-      <button
-        className="min-w-0 flex-1 py-2.5 text-left"
-        onClick={() => onPick(w.symbol)}
-        type="button"
-      >
-        <span className="flex items-baseline gap-2">
-          <span className="font-semibold text-[15px]">{item.ticker}</span>
-          {item.s === item.ticker ? null : (
-            <span className="font-mono text-[11px] text-muted-foreground">
-              {item.s}
-            </span>
-          )}
-        </span>
-        <span className="block truncate text-muted-foreground text-xs">
-          {[item.name, item.group].filter(Boolean).join(" · ")}
-        </span>
-      </button>
-      <AddButton on={inList} onAdd={() => addToWatchlist(w)} />
-    </div>
+    <Row
+      code={item.s === item.ticker ? undefined : item.s}
+      desc={[item.name, item.group].filter(Boolean).join(" · ")}
+      inList={inList}
+      label={item.ticker}
+      onAdd={() => addToWatchlist(w)}
+      onPick={() => onPick(w.symbol)}
+      q={q}
+      symbol={w.symbol}
+      title={item.ticker}
+    />
   );
 }
 
@@ -136,9 +252,7 @@ function RobotSymbols({
       )}
       {showList && items.length > 0 ? (
         <section>
-          <h3 className="sticky top-0 z-10 bg-background px-4 py-2 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
-            Enviados pelo robô · {items.length}
-          </h3>
+          <SectionTitle>Enviados pelo robô · {items.length}</SectionTitle>
           {items.map((i) => (
             <BrokerRow
               inList={inList.has(`mt5:${i.s}`)}
@@ -168,47 +282,28 @@ function YahooResults({
   }
   return (
     <section>
-      <h3 className="sticky top-0 z-10 flex items-center gap-2 bg-background px-4 py-2 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
+      <SectionTitle>
         Yahoo Finance
         {loading ? <Spinner className="size-3" /> : null}
-      </h3>
+      </SectionTitle>
       {results.map((r) => (
-        <div
-          className="flex items-center gap-3 border-border/50 border-b px-4"
+        <Row
+          code={r.symbol}
+          desc={`${r.name} · ${r.type} · ${r.exchange}`}
+          inList={inList.has(r.symbol)}
           key={r.symbol}
-        >
-          <SymbolIcon
-            className="size-9"
-            label={labelOf(r.symbol)}
-            symbol={r.symbol}
-          />
-          <button
-            className="min-w-0 flex-1 py-2.5 text-left"
-            onClick={() => onPick(r.symbol)}
-            type="button"
-          >
-            <span className="flex items-baseline gap-2">
-              <span className="font-semibold text-[15px]">
-                {labelOf(r.symbol)}
-              </span>
-              <span className="text-[11px] text-muted-foreground">
-                {r.symbol}
-              </span>
-            </span>
-            <span className="block truncate text-muted-foreground text-xs">
-              {r.name} · {r.type} · {r.exchange}
-            </span>
-          </button>
-          <AddButton
-            on={inList.has(r.symbol)}
-            onAdd={() =>
-              addToWatchlist(
-                { symbol: r.symbol, label: labelOf(r.symbol), name: r.name },
-                r.type
-              )
-            }
-          />
-        </div>
+          label={labelOf(r.symbol)}
+          onAdd={() =>
+            addToWatchlist(
+              { symbol: r.symbol, label: labelOf(r.symbol), name: r.name },
+              r.type
+            )
+          }
+          onPick={() => onPick(r.symbol)}
+          q={q}
+          symbol={r.symbol}
+          title={labelOf(r.symbol)}
+        />
       ))}
       {!loading && results.length === 0 ? (
         <p className="px-4 py-4 text-muted-foreground text-sm">
@@ -262,7 +357,7 @@ function CatalogLine({
   catalog: BrokerCatalog | null | undefined;
 }) {
   return (
-    <p className="shrink-0 px-4 pb-1 text-muted-foreground text-xs">
+    <p className="shrink-0 px-4 pt-2.5 pb-1 text-muted-foreground text-xs">
       {catalog === undefined ? "A carregar ativos do MetaTrader…" : null}
       {catalog === null ? "Catálogo do MetaTrader indisponível." : null}
       {catalog ? (
@@ -287,27 +382,27 @@ function GroupChips({
   if (groups.length === 0) {
     return null;
   }
-  const setGroup = onGroup;
+  const chip = (on: boolean) =>
+    cn(
+      "shrink-0 px-3 py-1.5 text-xs transition-colors",
+      on
+        ? "bg-foreground text-background"
+        : "bg-foreground/[0.06] text-muted-foreground hover:text-foreground"
+    );
   return (
-    <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto px-4 pb-2">
+    <div className="no-scrollbar flex shrink-0 gap-1 overflow-x-auto px-4 pb-2.5">
       <button
-        className={cn(
-          "shrink-0 rounded-full px-3 py-1.5 text-xs",
-          group === null ? "bg-foreground text-background" : "bg-muted"
-        )}
-        onClick={() => setGroup(null)}
+        className={chip(group === null)}
+        onClick={() => onGroup(null)}
         type="button"
       >
         Todos
       </button>
       {groups.map((g) => (
         <button
-          className={cn(
-            "shrink-0 rounded-full px-3 py-1.5 text-xs",
-            group === g.name ? "bg-foreground text-background" : "bg-muted"
-          )}
+          className={chip(group === g.name)}
           key={g.name}
-          onClick={() => setGroup(group === g.name ? null : g.name)}
+          onClick={() => onGroup(group === g.name ? null : g.name)}
           type="button"
         >
           {g.name} · {fmt(g.items.length)}
@@ -315,6 +410,63 @@ function GroupChips({
       ))}
     </div>
   );
+}
+
+/** ↑ ↓ moves a highlight over the rows on screen, ↵ opens it. */
+function useRowNav() {
+  const list = useRef<HTMLDivElement>(null);
+  const active = useRef(0);
+  const rows = useCallback(
+    () =>
+      Array.from(
+        list.current?.querySelectorAll<HTMLElement>("[data-row]") ?? []
+      ),
+    []
+  );
+  const setActive = useCallback(
+    (i: number, scroll = true) => {
+      const all = rows();
+      if (all.length === 0) {
+        return;
+      }
+      const n = (i + all.length) % all.length;
+      active.current = n;
+      all.forEach((el, k) => {
+        el.dataset.active = String(k === n);
+      });
+      if (scroll) {
+        all[n]?.scrollIntoView({ block: "nearest" });
+      }
+    },
+    [rows]
+  );
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    const all = rows();
+    const has = all.some((el) => el.dataset.active === "true");
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (has) {
+        setActive(active.current + (e.key === "ArrowDown" ? 1 : -1));
+      } else {
+        setActive(0);
+      }
+    } else if (e.key === "Enter" && has) {
+      e.preventDefault();
+      all[active.current]
+        ?.querySelector<HTMLButtonElement>("[data-pick]")
+        ?.click();
+    }
+  };
+  const onMouseMove = (e: ReactMouseEvent) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>("[data-row]");
+    if (row) {
+      const i = rows().indexOf(row);
+      if (i !== -1 && i !== active.current) {
+        setActive(i, false);
+      }
+    }
+  };
+  return { list, setActive, onKeyDown, onMouseMove };
 }
 
 export function SymbolSearch({
@@ -334,6 +486,7 @@ export function SymbolSearch({
   const input = useRef<HTMLInputElement>(null);
   const catalog = useBrokerCatalog();
   const { mounted, shown } = useSlide(open);
+  const nav = useRowNav();
   const inList = useMemo(
     () => new Set(watchlist.map((w) => w.symbol)),
     [watchlist]
@@ -347,11 +500,12 @@ export function SymbolSearch({
     [catalog, q, group]
   );
 
+  // The input only exists once mounted: focus it when the dialog shows
   useEffect(() => {
-    if (open) {
+    if (open && shown) {
       input.current?.focus({ preventScroll: true });
     }
-  }, [open]);
+  }, [open, shown]);
   useEffect(() => {
     if (!open) {
       return;
@@ -367,6 +521,9 @@ export function SymbolSearch({
   // A new search or group starts at the top of the list
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on change
   useEffect(() => setShownCount(PAGE), [q, group]);
+  // …with its first row highlighted
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on change
+  useEffect(() => nav.setActive(0, false), [matches, mounted, nav.setActive]);
 
   if (!mounted || typeof document === "undefined") {
     return null;
@@ -378,13 +535,14 @@ export function SymbolSearch({
     onClose();
   };
   const idle = !(q.trim() || group);
+  const term = q.trim();
 
   return createPortal(
     <div className="fixed inset-0 z-[80]">
       <button
         aria-label="Fechar busca"
         className={cn(
-          "absolute inset-0 bg-black/40 transition-opacity duration-300",
+          "absolute inset-0 bg-black/40 transition-opacity duration-300 md:bg-[radial-gradient(120%_90%_at_50%_45%,rgba(0,0,0,.22),rgba(0,0,0,.5))]",
           shown ? "opacity-100" : "opacity-0"
         )}
         onClick={onClose}
@@ -394,49 +552,54 @@ export function SymbolSearch({
         aria-label="Buscar ativo"
         aria-modal="true"
         className={cn(
-          "absolute inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-[28px] border-t bg-background text-foreground shadow-2xl transition-transform duration-300 ease-out md:mx-auto md:max-w-xl",
-          "top-[calc(env(safe-area-inset-top)+0.5rem)]",
-          shown ? "translate-y-0" : "translate-y-full"
+          // phone: full-height sheet from the bottom
+          "absolute inset-x-0 bottom-0 top-[calc(env(safe-area-inset-top)+0.5rem)] flex flex-col overflow-hidden bg-background text-foreground shadow-[0_32px_80px_rgba(0,0,0,.45),0_8px_24px_rgba(0,0,0,.25)] transition-all duration-300 ease-out",
+          // desktop: square, borderless, centred; the top stays put
+          "md:inset-x-auto md:bottom-auto md:left-1/2 md:top-[max(20px,calc(50%-290px))] md:h-[min(580px,calc(100%-40px))] md:w-[min(680px,calc(100%-40px))] md:-translate-x-1/2 md:duration-200",
+          shown
+            ? "translate-y-0 md:opacity-100"
+            : "translate-y-full md:translate-y-2 md:opacity-0"
         )}
         role="dialog"
       >
-        <div className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-muted-foreground/30" />
-        <div className="flex shrink-0 items-center gap-2 px-4 pt-3 pb-2">
-          <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl bg-muted px-3">
-            <Icon
-              className="size-5 shrink-0 text-muted-foreground"
-              name="IconMagnifyingGlass"
-            />
-            <input
-              aria-label="Buscar ativo"
-              autoCapitalize="characters"
-              autoComplete="off"
-              autoCorrect="off"
-              className="min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
-              enterKeyHint="search"
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Ticker ou nome: EURUSD, Apple, ouro…"
-              ref={input}
-              spellCheck={false}
-              type="search"
-              value={q}
-            />
-            {q ? (
-              <button
-                aria-label="Limpar"
-                className="text-muted-foreground"
-                onClick={() => {
-                  setQ("");
-                  input.current?.focus();
-                }}
-                type="button"
-              >
-                <Icon className="size-4" name="IconCrossMedium" />
-              </button>
-            ) : null}
-          </label>
+        <div className="mx-auto mt-2 h-1 w-10 shrink-0 bg-muted-foreground/30 md:hidden" />
+        <div className="flex h-14 shrink-0 items-center gap-3 border-foreground/[0.09] border-b px-4 md:h-[68px] md:px-[18px]">
+          <BrandMark className="size-5 shrink-0 animate-pulse text-foreground motion-reduce:animate-none" />
+          <span className="h-[18px] w-px shrink-0 bg-foreground/15" />
+          <Icon
+            className="size-[18px] shrink-0 text-muted-foreground"
+            name="IconMagnifyingGlass"
+          />
+          <input
+            aria-label="Buscar ativo"
+            autoCapitalize="characters"
+            autoComplete="off"
+            autoCorrect="off"
+            className="min-w-0 flex-1 bg-transparent text-[16px] caret-foreground outline-none placeholder:text-muted-foreground md:text-[17px] [&::-webkit-search-cancel-button]:appearance-none"
+            enterKeyHint="search"
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={nav.onKeyDown}
+            placeholder="Ticker ou nome: EURUSD, Apple, ouro…"
+            ref={input}
+            spellCheck={false}
+            type="search"
+            value={q}
+          />
+          {q ? (
+            <button
+              aria-label="Limpar"
+              className="grid p-1 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+              onClick={() => {
+                setQ("");
+                input.current?.focus();
+              }}
+              type="button"
+            >
+              <Icon className="size-4" name="IconCrossMedium" />
+            </button>
+          ) : null}
           <button
-            className="shrink-0 px-1 font-medium text-[15px]"
+            className="shrink-0 px-1 font-medium text-[15px] md:hidden"
             onClick={onClose}
             type="button"
           >
@@ -453,7 +616,11 @@ export function SymbolSearch({
           />
         </TelegramProvider>
         <GroupChips group={group} groups={groups} onGroup={setGroup} />
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+        <div
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-foreground/[0.09] border-t pb-[calc(env(safe-area-inset-bottom)+1rem)] md:pb-2"
+          onMouseMove={nav.onMouseMove}
+          ref={nav.list}
+        >
           {idle ? (
             <TelegramProvider fallback={null}>
               <RobotSymbols
@@ -465,21 +632,22 @@ export function SymbolSearch({
             </TelegramProvider>
           ) : (
             <section>
-              <h3 className="sticky top-0 z-10 bg-background px-4 py-2 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
+              <SectionTitle>
                 MetaTrader · {fmt(matches.length)}
                 {matches.length >= 400 ? "+" : ""}
-              </h3>
+              </SectionTitle>
               {matches.slice(0, shownCount).map((i) => (
                 <BrokerRow
                   inList={inList.has(`mt5:${i.s}`)}
                   item={i}
                   key={i.s}
                   onPick={pick}
+                  q={term}
                 />
               ))}
               {matches.length > shownCount ? (
                 <button
-                  className="w-full py-3 text-center font-medium text-sm"
+                  className="w-full py-3 text-center font-medium text-sm hover:bg-foreground/[0.04]"
                   onClick={() => setShownCount((n) => n + PAGE)}
                   type="button"
                 >
@@ -494,8 +662,27 @@ export function SymbolSearch({
             </section>
           )}
           {group ? null : (
-            <YahooResults inList={inList} onPick={pick} q={q.trim()} />
+            <YahooResults inList={inList} onPick={pick} q={term} />
           )}
+        </div>
+        <div className="hidden h-[42px] shrink-0 items-center gap-4 border-foreground/[0.09] border-t bg-foreground/[0.03] px-[18px] text-muted-foreground text-xs md:flex">
+          <span className="flex items-center gap-1">
+            <Kbd>↑</Kbd>
+            <Kbd>↓</Kbd> navegar
+          </span>
+          <span className="flex items-center gap-1">
+            <Kbd>↵</Kbd> abrir
+          </span>
+          <span className="flex items-center gap-1">
+            <Kbd>Esc</Kbd> fechar
+          </span>
+          <span className="ml-auto">
+            {idle
+              ? catalog
+                ? `${fmt(catalog.items.length)} ativos`
+                : ""
+              : `${fmt(matches.length)}${matches.length >= 400 ? "+" : ""} no MetaTrader`}
+          </span>
         </div>
       </div>
     </div>,

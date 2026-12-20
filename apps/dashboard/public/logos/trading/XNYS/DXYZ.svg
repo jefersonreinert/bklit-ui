@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18">
+  <g clip-path="url(#a)">
+    <path fill="url(#b)" d="M0 0h18v18H0V0Z"/>
+    <path fill="#333" d="M14.25 5.75v6.417L9 14.5v-7l5.25-1.75Z"/>
+    <path fill="#1A1A1A" d="M3.75 5.75v6.417L9 14.5v-7L3.75 5.75Z"/>
+    <path fill="#4D4D4D" d="M9 4 3.75 5.75 9 7.5l5.25-1.75L9 4Z"/>
+  </g>
+  <defs>
+    <linearGradient id="b" x1="9" x2="9" y1="0" y2="18" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E05C56"/>
+      <stop offset="1" stop-color="#E64971"/>
+    </linearGradient>
+    <clipPath id="a">
+      <path fill="#fff" d="M0 0h18v18H0z"/>
+    </clipPath>
+  </defs>
+</svg>

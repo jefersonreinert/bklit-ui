@@ -62,6 +62,13 @@ export const CURRENCY_FLAGS: Record<string, string> = {
   EGP: "eg",
   NGN: "ng",
   KES: "ke",
+  BWP: "bw",
+  MWK: "mw",
+  GHS: "gh",
+  OMR: "om",
+  AOA: "ao",
+  UAH: "ua",
+  PKR: "pk",
 };
 
 const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -88,6 +95,53 @@ function Flag({ code, className }: { code: string; className?: string }) {
         />
       ) : (
         code
+      )}
+    </span>
+  );
+}
+
+/**
+ * Round mark of a region: the flag of a currency (EUR → EU flag) or of a
+ * country (ISO code, "br"), or the logo/badge of a ticker. Letters when
+ * there is no flag for it.
+ */
+export function RegionIcon({
+  currency,
+  country,
+  symbol,
+  className,
+}: {
+  currency?: string;
+  country?: string;
+  symbol?: string;
+  className?: string;
+}) {
+  if (symbol) {
+    return (
+      <SymbolIcon className={className} label={symbol} symbol={symbol} />
+    );
+  }
+  const code = country?.toLowerCase() ?? (currency ? CURRENCY_FLAGS[currency] : undefined);
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "relative inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted font-semibold text-[8px] ring-1 ring-border",
+        className
+      )}
+    >
+      {code ? (
+        // biome-ignore lint/performance/noImgElement: static SVG flag
+        <img
+          alt=""
+          className="size-full"
+          decoding="async"
+          height={32}
+          src={`${BASE_PATH}/flags/${code}.svg`}
+          width={32}
+        />
+      ) : (
+        (currency ?? "").slice(0, 3)
       )}
     </span>
   );

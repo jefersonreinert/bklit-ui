@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<script src="logo.js"></script>
+<script src="icon-draw.js"></script>
+<script>
+  // Used by scripts/make-icon.js to export the installer icon
+  window.exportIcon = (size) => {
+    const c = document.createElement("canvas");
+    c.width = c.height = size;
+    drawIconFrame(c.getContext("2d"), size, { name: "dark", bgHex: "#141413", fgHex: "#fafafa" }, 0.75);
+    return c.toDataURL("image/png");
+  };
+</script>
+</head>
+<body></body>
+</html>

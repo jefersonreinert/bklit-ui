@@ -448,7 +448,7 @@ export function HomePage() {
           className="flex items-center gap-2 rounded-full bg-black/25 py-1.5 pr-3 pl-1.5 ring-1 ring-white/15 backdrop-blur-xl"
           href="/dashboard"
         >
-          <BrandLogo className="size-7" />
+          <BrandLogo animated className="size-7" />
           <span className="font-medium text-sm">Abrir painel</span>
         </Link>
         <div className="flex items-center gap-2">

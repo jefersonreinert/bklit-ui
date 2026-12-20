@@ -534,7 +534,9 @@ export function usePineOutputs(candles: Candle[]): PineOutput[] {
         st.pending = false;
         const { candles: data, active: list } = latest.current;
         if (list.length === 0 || data.length === 0) {
-          setOutputs([]);
+          // Same array when already empty: a new [] re-rendered the chart,
+          // which ran this effect again ("Maximum update depth exceeded")
+          setOutputs((prev) => (prev.length === 0 ? prev : []));
           continue;
         }
         const next: PineOutput[] = [];

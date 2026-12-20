@@ -1,3 +1,5 @@
+import { evaluateFormula, type FormulaValue } from "./formula";
+
 /**
  * Notion-style databases inside a note: a ```database fenced block whose
  * body is JSON (columns with types, rows linked to their sub-pages and the
@@ -22,7 +24,8 @@ export type ColumnType =
   | "checkbox"
   | "files"
   | "place"
-  | "secret";
+  | "secret"
+  | "formula";
 
 export const OPTION_COLORS = [
   "gray",
@@ -51,6 +54,8 @@ export interface DbColumn {
   options?: DbOption[];
   /** Numbers: how they were written ("$1,000.00", "12%"). */
   format?: NumberFormat;
+  /** Formula columns: the expression (prop("Coluna") * 2…), computed per row. */
+  formula?: string;
   /** Legacy (v1): hidden in the only view. */
   hidden?: boolean;
   width?: number;
@@ -699,6 +704,73 @@ export function withView(db: Database, patch: Partial<DbView>): Database {
   };
 }
 
+/** A column's value as a formula sees it (numbers, dates, checkboxes typed). */
+function formulaInput(col: DbColumn, v: string): FormulaValue {
+  if (!v) {
+    return col.type === "checkbox" ? false : null;
+  }
+  switch (col.type) {
+    case "number": {
+      const n = numberValue(v);
+      return Number.isNaN(n) ? null : n;
+    }
+    case "checkbox":
+      return isChecked(v);
+    case "date": {
+      const t = dateValue(v);
+      return Number.isNaN(t) ? v : new Date(t);
+    }
+    case "formula": {
+      const n = Number(v);
+      return v !== "" && !Number.isNaN(n) ? n : v;
+    }
+    default:
+      return v;
+  }
+}
+
+/** Fills the formula columns of every row (formulas may use other formulas). */
+export function withFormulas(db: Database): Database {
+  const formulas = db.columns.filter((c) => c.type === "formula" && c.formula);
+  if (formulas.length === 0) {
+    return db;
+  }
+  const byName = new Map(db.columns.map((c) => [c.name.toLowerCase(), c]));
+  const rows = db.rows.map((r) => {
+    const cells = { ...r.cells };
+    const get = (name: string) => {
+      const col = byName.get(name.toLowerCase());
+      return col ? formulaInput(col, cells[col.id] ?? "") : null;
+    };
+    // two passes so a formula can use one defined after it
+    for (let pass = 0; pass < 2; pass++) {
+      for (const c of formulas) {
+        cells[c.id] = evaluateFormula(c.formula ?? "", get);
+      }
+    }
+    return { ...r, cells };
+  });
+  return { ...db, rows };
+}
+
+/** Drops computed formula values before saving (they are recomputed). */
+export function stripFormulas(db: Database): Database {
+  const ids = db.columns.filter((c) => c.type === "formula").map((c) => c.id);
+  if (ids.length === 0) {
+    return db;
+  }
+  return {
+    ...db,
+    rows: db.rows.map((r) => {
+      const cells = { ...r.cells };
+      for (const id of ids) {
+        delete cells[id];
+      }
+      return { ...r, cells };
+    }),
+  };
+}
+
 export function databaseBlock(db: Database) {
   return `\`\`\`${DATABASE_LANG}\n${JSON.stringify(db)}\n\`\`\``;
 }
@@ -847,6 +919,9 @@ export function compareCells(type: ColumnType, a: string, b: string) {
   }
   if (type === "number") {
     return numberValue(a) - numberValue(b);
+  }
+  if (type === "formula" && !Number.isNaN(Number(a)) && !Number.isNaN(Number(b))) {
+    return Number(a) - Number(b);
   }
   if (type === "date") {
     return dateValue(a) - dateValue(b);

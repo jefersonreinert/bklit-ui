@@ -120,6 +120,13 @@ export const navItems: NavItem[] = [
     icon: "IconTradingViewCandles",
   },
   {
+    href: "/cot",
+    label: "COT (CFTC)",
+    description:
+      "Posicionamento semanal de fundos e hedgers: moedas, ouro, índices, petróleo",
+    icon: "IconUserGroup",
+  },
+  {
     href: "/ict",
     label: "The Inner Circle Trader",
     description:

@@ -144,7 +144,8 @@ export function FloatingTimeframes({
 
   return (
     <div
-      className="absolute z-20 flex items-center gap-px"
+      // Phones only: desktop picks the timeframe in the top bar
+      className="absolute z-20 flex items-center gap-px md:hidden"
       ref={box}
       style={{
         // left/top x% of the chart minus x% of the chip keeps it inside.

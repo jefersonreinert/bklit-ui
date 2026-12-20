@@ -3,10 +3,9 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { AGENT_COLORS } from "@/lib/agents/catalog";
 import { deleteAgent, duplicateAgent, saveAgent } from "@/lib/agents/store";
 import type { Agent } from "@/lib/agents/types";
-import { Icon } from "@/lib/icons";
+import { Icon, type IconName } from "@/lib/icons";
 import { isLogo } from "@/lib/notes/svgl";
 import { cn } from "@/lib/utils";
 import { AssetPicker } from "../notes/note-assets";
@@ -29,9 +28,72 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "code", label: "Código do SDK" },
 ];
 
-const DEFAULT_ICON = "🤖";
+/** Neutral, monochrome icons for agents (no emoji). Stored as "ico:<name>". */
+export const AGENT_ICONS: IconName[] = [
+  "IconRobot",
+  "IconAgents",
+  "IconBrain",
+  "IconChart1",
+  "IconLineChart2",
+  "IconMagnifyingGlass",
+  "IconNotebook",
+  "IconEmail1",
+  "IconBubbleText",
+  "IconNewspaper",
+  "IconCalendarClock",
+  "IconLightning",
+  "IconShieldCheck",
+  "IconFolders",
+  "IconCode",
+  "IconConsole",
+  "IconGlobe",
+  "IconTarget",
+  "IconRocket",
+  "IconCoins",
+  "IconToolbox",
+  "IconBook",
+  "IconForkKnife",
+  "IconStore1",
+];
 
-/** Agent icon: emoji on its color, or a library image / svgl logo. */
+const DEFAULT_ICON = "ico:IconRobot";
+
+/** Older agents and templates saved an emoji: show a neutral icon instead. */
+const EMOJI_ICON: Record<string, IconName> = {
+  "🤖": "IconRobot",
+  "📊": "IconChart1",
+  "📈": "IconLineChart2",
+  "🧠": "IconBrain",
+  "🔎": "IconMagnifyingGlass",
+  "🔍": "IconMagnifyingGlass",
+  "📝": "IconNotebook",
+  "🗒️": "IconNotebook",
+  "📬": "IconEmail1",
+  "✉️": "IconEmail1",
+  "💬": "IconBubbleText",
+  "📰": "IconNewspaper",
+  "⚡": "IconLightning",
+  "🛡️": "IconShieldCheck",
+  "🗂️": "IconFolders",
+  "💻": "IconCode",
+  "🧑‍💻": "IconCode",
+  "🌐": "IconGlobe",
+  "🎯": "IconTarget",
+  "🚀": "IconRocket",
+  "💰": "IconCoins",
+  "🛠️": "IconToolbox",
+  "📚": "IconBook",
+  "🍽️": "IconForkKnife",
+};
+
+export function agentIconName(icon: string): IconName {
+  if (icon.startsWith("ico:")) {
+    return icon.slice(4) as IconName;
+  }
+  return EMOJI_ICON[icon] ?? "IconRobot";
+}
+
+/** Agent icon: a neutral line icon, or a library image / svgl logo. */
 export function AgentAvatar({
   agent,
   className,
@@ -39,22 +101,50 @@ export function AgentAvatar({
   agent: Pick<Agent, "icon" | "color">;
   className?: string;
 }) {
-  const emoji = !(agent.icon.startsWith("att:") || isLogo(agent.icon));
+  const image = agent.icon.startsWith("att:") || isLogo(agent.icon);
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center justify-center overflow-hidden rounded-xl",
-        emoji
-          ? AGENT_COLORS[agent.color % AGENT_COLORS.length]
-          : "border bg-background",
+        "flex shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-foreground/[0.04] text-foreground",
         className
       )}
     >
-      <NoteIcon
-        className={emoji ? undefined : "size-[0.95em]"}
-        icon={agent.icon || DEFAULT_ICON}
-      />
+      {image ? (
+        <NoteIcon className="size-[0.95em]" icon={agent.icon} />
+      ) : (
+        <Icon className="size-[0.95em]" name={agentIconName(agent.icon || DEFAULT_ICON)} />
+      )}
     </span>
+  );
+}
+
+/** Grid of the neutral icons (editor header and creation dialog). */
+export function AgentIconGrid({
+  value,
+  onPick,
+}: {
+  value: string;
+  onPick: (icon: string) => void;
+}) {
+  const current = value.startsWith("att:") || isLogo(value) ? null : agentIconName(value);
+  return (
+    <div className="grid grid-cols-8 gap-1">
+      {AGENT_ICONS.map((n) => (
+        <button
+          aria-label={n.replace("Icon", "")}
+          aria-pressed={current === n}
+          className={cn(
+            "flex size-9 items-center justify-center rounded-lg text-foreground/75 transition-colors hover:bg-foreground/[0.07] hover:text-foreground",
+            current === n && "bg-foreground text-background hover:bg-foreground hover:text-background"
+          )}
+          key={n}
+          onClick={() => onPick(`ico:${n}`)}
+          type="button"
+        >
+          <Icon className="size-[18px]" name={n} />
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -65,51 +155,51 @@ function LookPicker({
   agent: Agent;
   onChange: (patch: Partial<Agent>) => void;
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <AssetPicker
-      hasValue={agent.icon !== DEFAULT_ICON}
-      mode="icon"
-      onPick={(icon) => onChange({ icon: icon ?? DEFAULT_ICON })}
-    >
+    <div className="relative">
       <button
+        aria-expanded={open}
         aria-label="Trocar ícone do agente"
         className="rounded-xl transition-transform hover:scale-105"
+        onClick={() => setOpen((o) => !o)}
         type="button"
       >
         <AgentAvatar agent={agent} className="size-12 text-2xl" />
       </button>
-    </AssetPicker>
-  );
-}
-
-/** Background tint behind emoji icons. */
-function ColorPicker({
-  agent,
-  onChange,
-}: {
-  agent: Agent;
-  onChange: (patch: Partial<Agent>) => void;
-}) {
-  return (
-    <fieldset
-      aria-label="Cor do ícone"
-      className="m-0 flex items-center gap-1.5 border-0 p-0"
-    >
-      {AGENT_COLORS.map((c, i) => (
-        <button
-          aria-label={`Cor ${i + 1}`}
-          aria-pressed={agent.color === i}
-          className={cn(
-            "size-5 rounded-full ring-offset-2 ring-offset-background",
-            c,
-            agent.color === i && "ring-2 ring-foreground/50"
-          )}
-          key={c}
-          onClick={() => onChange({ color: i })}
-          type="button"
-        />
-      ))}
-    </fieldset>
+      {open ? (
+        <div className="chart-menu absolute top-14 left-0 z-50 flex w-[328px] flex-col gap-2 rounded-2xl border bg-popover p-2 shadow-xl">
+          <AgentIconGrid
+            onPick={(icon) => {
+              onChange({ icon });
+              setOpen(false);
+            }}
+            value={agent.icon}
+          />
+          <div className="flex items-center justify-between border-t px-1 pt-2">
+            <AssetPicker
+              hasValue={agent.icon !== DEFAULT_ICON}
+              mode="icon"
+              onPick={(icon) => {
+                onChange({ icon: icon ?? DEFAULT_ICON });
+                setOpen(false);
+              }}
+            >
+              <button className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground" type="button">
+                Usar imagem ou logo…
+              </button>
+            </AssetPicker>
+            <button
+              className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground"
+              onClick={() => setOpen(false)}
+              type="button"
+            >
+              Fechar
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -127,7 +217,7 @@ function Header({
   const [confirm, setConfirm] = useState(false);
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-2 md:hidden">
+      <div className="flex items-center gap-2">
         <Button onClick={onBack} size="sm" type="button" variant="ghost">
           <Icon name="IconChevronLeft" />
           Agentes
@@ -150,11 +240,6 @@ function Header({
             placeholder="Para que serve este agente?"
             value={agent.description}
           />
-          {agent.icon.startsWith("att:") || isLogo(agent.icon) ? null : (
-            <div className="mt-2">
-              <ColorPicker agent={agent} onChange={onChange} />
-            </div>
-          )}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">

@@ -199,17 +199,42 @@ const FF_CURRENCY_COUNTRY: Record<string, string> = {
   CHF: "Switzerland",
 };
 
-export async function forexFactoryCalendar(week: "thisweek" | "nextweek") {
-  const res = await fetch(
-    `https://nfs.faireconomy.media/ff_calendar_${week}.json`,
-    {
-      headers: { "User-Agent": UA },
-    }
-  );
-  if (!res.ok) {
-    throw new Error(`ForexFactory HTTP ${res.status}`);
+/**
+ * The ForexFactory feed refuses frequent requests (a few per 5 minutes):
+ * each week is downloaded once and shared by every date range for 15
+ * minutes, and the last good copy is used when a request is refused.
+ */
+const FF_TTL_MS = 15 * 60_000;
+const ffCache = new Map<string, { at: number; list: FfEvent[] }>();
+
+async function ffWeek(week: "thisweek" | "nextweek"): Promise<FfEvent[]> {
+  const hit = ffCache.get(week);
+  if (hit && Date.now() - hit.at < FF_TTL_MS) {
+    return hit.list;
   }
-  const list = (await res.json()) as FfEvent[];
+  try {
+    const res = await fetch(
+      `https://nfs.faireconomy.media/ff_calendar_${week}.json`,
+      {
+        headers: { "User-Agent": UA },
+      }
+    );
+    if (!res.ok) {
+      throw new Error(`ForexFactory HTTP ${res.status}`);
+    }
+    const list = (await res.json()) as FfEvent[];
+    ffCache.set(week, { at: Date.now(), list });
+    return list;
+  } catch (err) {
+    if (hit) {
+      return hit.list;
+    }
+    throw err;
+  }
+}
+
+export async function forexFactoryCalendar(week: "thisweek" | "nextweek") {
+  const list = await ffWeek(week);
   return list.map((e, i): EconEvent => {
     const impact = e.impact.toLowerCase();
     return {

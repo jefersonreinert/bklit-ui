@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { type AssetIdentity, brokerAsset } from "./broker-asset";
-import { siteUrl } from "./site-url";
+import { relayUrl } from "./site-url";
 
 /**
  * Every symbol of the broker the MT5 collector is logged into, from the
@@ -150,7 +150,7 @@ let loading: Promise<BrokerCatalog | null> | null = null;
 
 async function fetchCatalog(): Promise<Raw | null> {
   try {
-    const res = await fetch(`${siteUrl()}/mt5/catalog?compact=1`);
+    const res = await fetch(`${relayUrl()}/catalog?compact=1`);
     if (!res.ok) {
       return null;
     }

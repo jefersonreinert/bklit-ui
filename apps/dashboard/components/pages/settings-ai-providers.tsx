@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -97,7 +97,11 @@ function Pill({
   );
 }
 
-export function AiProvidersCard() {
+/**
+ * `only`: just that provider (the Connectors page has one card per AI);
+ * the priority order, fallback rules and log stay in Settings.
+ */
+export function AiProvidersCard({ only }: { only?: AiProviderId } = {}) {
   const [config, setConfig] = useState<AiConfigView | null>(null);
   const [log, setLog] = useState<AiLogEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -203,9 +207,9 @@ export function AiProvidersCard() {
             </div>
 
             <section aria-label="Provedores" className="flex flex-col gap-3">
-              <h3 className="font-semibold text-sm">Provedores e prioridade</h3>
+              {only ? null : <h3 className="font-semibold text-sm">Provedores e prioridade</h3>}
               <ol className="flex flex-col gap-3">
-                {config.providers.map((p, i) => (
+                {config.providers.map((p, i) => only && p.id !== only ? null : (
                   <ProviderCard
                     first={i === 0}
                     index={i}
@@ -221,8 +225,16 @@ export function AiProvidersCard() {
               </ol>
             </section>
 
-            <RouterSettings onChange={saveRouter} router={config.router} />
-            <RequestLog log={log} onRefresh={load} />
+            {only ? (
+              <p className="text-muted-foreground text-xs">
+                Ordem de prioridade, reserva automática e histórico de uso ficam em Configurações → AI Providers.
+              </p>
+            ) : (
+              <>
+                <RouterSettings onChange={saveRouter} router={config.router} />
+                <RequestLog log={log} onRefresh={load} />
+              </>
+            )}
           </>
         ) : null}
       </CardContent>
@@ -398,28 +410,20 @@ function ProviderCard({
               placeholder="id do modelo"
               value={customModel}
             />
+          ) : null}
+          {custom ? (
+            <Button className="h-10" onClick={() => setCustom(false)} type="button" variant="ghost">
+              Lista
+            </Button>
           ) : (
-            <select
-              className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-3 text-base sm:text-sm"
+            <ModelPicker
               id={`model-${p.id}`}
-              onChange={(e) => {
-                if (e.target.value === CUSTOM) {
-                  setCustom(true);
-                  return;
-                }
-                run({ action: "provider", provider: p.id, model: e.target.value });
-              }}
-              value={known ? p.model : CUSTOM}
-            >
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id}
-                  {m.vision === false ? " — sem imagem" : ""}
-                </option>
-              ))}
-              {known ? null : <option value={CUSTOM}>{p.model || "Outro…"}</option>}
-              {known ? <option value={CUSTOM}>Outro modelo…</option> : null}
-            </select>
+              models={models}
+              onCustom={() => setCustom(true)}
+              onPick={(model) => run({ action: "provider", provider: p.id, model })}
+              recommended={meta.suggested[0]}
+              value={p.model}
+            />
           )}
           <Button
             aria-label="Carregar modelos do provedor"
@@ -469,6 +473,199 @@ function ProviderCard({
         </p>
       ) : null}
     </li>
+  );
+}
+
+interface ModelOption {
+  id: string;
+  name?: string;
+  vision?: boolean;
+}
+
+/** Model chooser: searchable list with name, id and image support. */
+function ModelPicker({
+  id,
+  models,
+  value,
+  recommended,
+  onPick,
+  onCustom,
+}: {
+  id: string;
+  models: ModelOption[];
+  value: string;
+  recommended?: string;
+  onPick: (model: string) => void;
+  onCustom: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [cursor, setCursor] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const current = models.find((m) => m.id === value);
+  const query = q.trim().toLowerCase();
+  const list = models.filter(
+    (m) => !query || m.id.toLowerCase().includes(query) || m.name?.toLowerCase().includes(query)
+  );
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const onDown = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  const pick = (m: string) => {
+    setOpen(false);
+    setQ("");
+    if (m !== value) {
+      onPick(m);
+    }
+  };
+
+  return (
+    <div className="relative min-w-0 flex-1" ref={box}>
+      <button
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        className={cn(
+          "flex h-10 w-full items-center gap-2.5 rounded-lg border bg-background px-3 text-left text-sm transition-colors hover:border-foreground/25",
+          open && "border-foreground/30 ring-2 ring-ring/30"
+        )}
+        id={id}
+        onClick={() => {
+          setOpen(!open);
+          setCursor(Math.max(0, models.findIndex((m) => m.id === value)));
+        }}
+        type="button"
+      >
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-foreground/[0.06]">
+          <Icon className="size-3.5" name="IconSparkle" />
+        </span>
+        <span className="min-w-0 flex-1 truncate">
+          <span className="font-medium">{current?.name && current.name !== current.id ? current.name : value || "Escolha um modelo"}</span>
+          {current?.name && current.name !== current.id ? (
+            <span className="ml-1.5 font-mono text-muted-foreground text-xs">{current.id}</span>
+          ) : null}
+        </span>
+        {value === recommended ? <Tag>Recomendado</Tag> : null}
+        <Icon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} name="IconChevronDownSmall" />
+      </button>
+      {open ? (
+        <div
+          className="chart-menu absolute top-full right-0 left-0 z-50 mt-1.5 overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-xl"
+          role="listbox"
+        >
+          <label className="flex items-center gap-2 border-b px-3">
+            <Icon className="size-4 text-muted-foreground" name="IconMagnifyingGlass" />
+            <input
+              autoFocus
+              className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              onChange={(e) => {
+                setQ(e.target.value);
+                setCursor(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  setCursor((c) => Math.min(c + 1, list.length - 1));
+                } else if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setCursor((c) => Math.max(c - 1, 0));
+                } else if (e.key === "Enter") {
+                  e.preventDefault();
+                  const m = list[cursor];
+                  if (m) {
+                    pick(m.id);
+                  } else if (q.trim()) {
+                    pick(q.trim());
+                  }
+                } else if (e.key === "Escape") {
+                  setOpen(false);
+                }
+              }}
+              placeholder="Buscar modelo…"
+              value={q}
+            />
+            <span className="text-[11px] text-muted-foreground tabular-nums">{list.length}</span>
+          </label>
+          <ul className="max-h-72 overflow-y-auto p-1">
+            {list.map((m, i) => {
+              const selected = m.id === value;
+              return (
+                <li key={m.id}>
+                  <button
+                    aria-selected={selected}
+                    className={cn(
+                      "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm",
+                      i === cursor ? "bg-foreground/[0.07]" : "hover:bg-foreground/[0.04]"
+                    )}
+                    onClick={() => pick(m.id)}
+                    onMouseEnter={() => setCursor(i)}
+                    role="option"
+                    type="button"
+                  >
+                    <span className="flex size-4 shrink-0 items-center justify-center">
+                      {selected ? <Icon className="size-4" name="IconCheckmark1Small" /> : null}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{m.name && m.name !== m.id ? m.name : m.id}</span>
+                      {m.name && m.name !== m.id ? (
+                        <span className="block truncate font-mono text-[11px] text-muted-foreground">{m.id}</span>
+                      ) : null}
+                    </span>
+                    {m.id === recommended ? <Tag>Recomendado</Tag> : null}
+                    {m.vision === true ? <Tag>Imagem</Tag> : null}
+                    {m.vision === false ? <Tag muted>Sem imagem</Tag> : null}
+                  </button>
+                </li>
+              );
+            })}
+            {list.length === 0 ? (
+              <li className="px-3 py-4 text-center text-muted-foreground text-sm">
+                {q.trim() ? (
+                  <button className="underline-offset-4 hover:underline" onClick={() => pick(q.trim())} type="button">
+                    Usar “{q.trim()}”
+                  </button>
+                ) : (
+                  "Nenhum modelo."
+                )}
+              </li>
+            ) : null}
+          </ul>
+          <button
+            className="flex w-full items-center gap-2 border-t px-3.5 py-2.5 text-left text-muted-foreground text-sm hover:bg-foreground/[0.04] hover:text-foreground"
+            onClick={() => {
+              setOpen(false);
+              onCustom();
+            }}
+            type="button"
+          >
+            <Icon className="size-4" name="IconPencil" />
+            Digitar outro id de modelo…
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Tag({ children, muted }: { children: React.ReactNode; muted?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "shrink-0 rounded-full border px-1.5 py-px text-[10.5px]",
+        muted ? "text-muted-foreground/70" : "text-muted-foreground"
+      )}
+    >
+      {children}
+    </span>
   );
 }
 

@@ -17,6 +17,14 @@ crons.interval("ict monitor", { minutes: 5 }, internal.ict.tick, {});
 crons.interval("ohlc compact", { minutes: 10 }, internal.ohlc.compact, {});
 
 /**
+ * Commitments of Traders (convex/cot.ts): CFTC reports of every market the
+ * app follows, kept on the platform. Hourly; `sync` only reads the CFTC
+ * when a report is due (Friday) or every 6 h, plus a few past years until
+ * the history is complete.
+ */
+crons.interval("cot sync", { hours: 1 }, internal.cotSync.sync, {});
+
+/**
  * Lightspeed mode (convex/lightspeed.ts): menu, floor plans, open checks
  * and sales of the linked locations. Does nothing until connected.
  */

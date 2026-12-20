@@ -28,7 +28,7 @@ export function SidebarBrand({ onNavigate }: { onNavigate?: () => void }) {
       onClick={onNavigate}
       title="Editar nome e ícone"
     >
-      <BrandLogo className="size-9" />
+      <BrandLogo animated className="size-9" />
       <div className="flex min-w-0 flex-col leading-tight">
         <span className="truncate font-semibold">
           {appName || RESTAURANT_NAME}
@@ -200,7 +200,7 @@ export function AppSidebar() {
           href="/configuracoes"
           title="Editar nome e ícone"
         >
-          <BrandLogo className="size-9" />
+          <BrandLogo animated className="size-9" />
         </Link>
         <CollapseButton collapsed />
         <div className="flex min-h-0 w-full flex-1 flex-col">

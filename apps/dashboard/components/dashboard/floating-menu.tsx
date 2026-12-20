@@ -34,7 +34,7 @@ export function FloatingMenu() {
         size={44}
         storageKey="cb:fab:menu"
       >
-        <BrandLogo className="pointer-events-none size-8 rounded-full" />
+        <BrandLogo animated className="pointer-events-none size-8 rounded-full" />
       </FloatingButton>
       <Sheet onOpenChange={setOpen} open={open}>
         <SheetContent

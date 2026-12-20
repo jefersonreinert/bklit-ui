@@ -7,6 +7,7 @@ import {
 } from "@/lib/ai/providers-meta";
 import { aiAccess } from "@/lib/server/ai/access";
 import {
+  applySavedKeysToEnv,
   getConfig,
   getLog,
   loadModels,
@@ -113,6 +114,8 @@ export async function POST(request: NextRequest) {
       default:
         break;
     }
+    // The rest of the app (assistant, agents…) uses the saved keys too
+    await applySavedKeysToEnv();
     return NextResponse.json({ config: await getConfig() });
   } catch (err) {
     return failure(err);

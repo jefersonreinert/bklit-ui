@@ -436,6 +436,20 @@ const http = createHttp((req, res) => {
     }));
     res.setHeader("cache-control", "public, max-age=300");
     res.end(JSON.stringify(out));
+  } else if (url.pathname === "/catalog/info") {
+    // Every field the scan EA sends for one symbol (spread, swaps, margins, sessions…)
+    const sym = url.searchParams.get("s") ?? "";
+    let info = null;
+    for (const c of catalogs.values()) {
+      const x = c.symbols.get(sym);
+      if (x) {
+        info = { server: c.server, company: c.company, time: c.time, ...x };
+        break;
+      }
+    }
+    res.setHeader("cache-control", "public, max-age=300");
+    res.statusCode = info ? 200 : 404;
+    res.end(JSON.stringify(info ?? { ok: false }));
   } else if (url.pathname === "/catalog") {
     const server = url.searchParams.get("server");
     const list = [...catalogs.values()].filter((c) => !server || c.server === server);

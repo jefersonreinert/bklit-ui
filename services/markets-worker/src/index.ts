@@ -11,6 +11,7 @@
  *   GET /dividends?symbol=KO   (dividend payments, 10 years)
  *   GET /quotes?symbols=A,B    (watchlist / Explore prices)
  *   GET /spark?symbols=A,B     (Explore intraday lines)
+ *   GET /movers?kind=gainers   (Explore: US gainers / losers / active)
  *   GET /candles?symbol=A&tf=1h[&live=1]  (big chart OHLC)
  *   GET /search?q=apple        (symbol search)
  *   GET /calendar?from=YYYY-MM-DD&to=YYYY-MM-DD  (economic calendar)
@@ -24,6 +25,7 @@ import {
   loadCandles,
   loadDividends,
   loadHistory,
+  loadMovers,
   loadNews,
   loadQuotes,
   loadSearch,
@@ -104,6 +106,9 @@ function answer(url: URL): Promise<Answer> {
   }
   if (url.pathname === "/news") {
     return loadNews(symbol);
+  }
+  if (url.pathname === "/movers") {
+    return loadMovers(url.searchParams.get("kind") ?? "");
   }
   if (url.pathname === "/dividends") {
     return loadDividends(symbol);

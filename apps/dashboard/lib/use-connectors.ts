@@ -46,6 +46,8 @@ export interface ConnectorsStatus {
     connected: boolean;
     name?: string;
   };
+  /** Which AI providers have a key saved (only when the panel is unlocked). */
+  aiKeys?: Partial<Record<"openai" | "anthropic" | "xai", boolean>>;
 }
 
 const OFFLINE: ConnectorsStatus = {

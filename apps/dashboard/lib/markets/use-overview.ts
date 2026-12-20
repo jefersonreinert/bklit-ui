@@ -5,6 +5,7 @@ import type { Spark } from "./explore";
 import type { Fundamentals } from "./fundamentals";
 import type { History, RangeId } from "./history";
 import { fetchMarkets } from "./markets-api";
+import type { Mover } from "./yahoo-api";
 
 /** Data for the symbol overview sheet (history per range, news). */
 
@@ -172,6 +173,21 @@ function useCached<T>(
     };
   }, [url, freshMs, refreshMs, persist]);
   return state;
+}
+
+export type MoversKind = "gainers" | "losers" | "active";
+
+/** US stocks with the biggest gains / drops / volume today (Explore). */
+export function useMovers(kind: MoversKind) {
+  const res = useCached<{ movers?: Mover[] }>(
+    `${API}/markets/movers/?kind=${kind}`,
+    { freshMs: 60_000, refreshMs: 60_000, persist: true }
+  );
+  return {
+    movers: res.data?.movers ?? null,
+    error: res.error,
+    loading: res.loading,
+  };
 }
 
 const historyUrl = (symbol: string, range: RangeId) =>

@@ -7,3 +7,9 @@ next-env.d.ts
 
 .env.local
 public/vendor/zxing/
+
+# local stack (Convex on this PC, tunnels)
+.convex
+.convex-dev*.log
+.tunnel/
+.env.local.backup-*

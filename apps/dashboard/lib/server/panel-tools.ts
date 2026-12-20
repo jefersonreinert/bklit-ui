@@ -185,9 +185,26 @@ async function runNotesTool(
       trecho: n.content.slice(0, 600),
     }));
   }
-  const all = ((await c.query(api.notes.list, {})) ?? []).filter(
-    (n) => !n.deleted
-  );
+  // page through notes.since (a few MB per page) instead of notes.list,
+  // which reads every note at once and nears Convex's 16 MB limit
+  const all: { title: string; folder: string; updatedAt: number; content: string }[] = [];
+  let after = -1;
+  for (let i = 0; i < 100; i++) {
+    const page = await c.query(api.notes.since, { after });
+    if (!page) {
+      break;
+    }
+    for (const n of page.docs) {
+      if (!n.deleted) {
+        all.push({ title: n.title, folder: n.folder, updatedAt: n.updatedAt, content: n.content });
+      }
+    }
+    const last = page.docs.at(-1);
+    if (!(page.more && last?.syncedAt !== undefined)) {
+      break;
+    }
+    after = last.syncedAt;
+  }
   if (name === "painel_listar_notas") {
     return all.map((n) => ({
       titulo: n.title,

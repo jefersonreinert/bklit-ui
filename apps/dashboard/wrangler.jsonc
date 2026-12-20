@@ -16,6 +16,6 @@
   // Non-secret settings; secrets are set in the Cloudflare dashboard
   "vars": {
     "WHATSAPP_BRIDGE_URL": "https://casa-brasa-wa.onrender.com",
-    "CONVEX_URL": "https://api.reinert1996.duckdns.org"
+    "CONVEX_URL": "https://casa-brasa-api.casabrasa.workers.dev"
   }
 }

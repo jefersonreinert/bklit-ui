@@ -8,9 +8,11 @@ import {
   type DbRow,
   type DbView,
   parseDatabase,
+  stripFormulas,
   titleColumn,
   viewColumns,
   visibleRows,
+  withFormulas,
 } from "@/lib/notes/database";
 import { fileBlob, replaceFile } from "@/lib/notes/db";
 import { cn } from "@/lib/utils";
@@ -149,7 +151,8 @@ export function DatabaseBlock({
     );
   }
   const act = actions ?? NOOP;
-  const change = (next: Database) => {
+  const change = (computed: Database) => {
+    const next = stripFormulas(computed);
     setDb(next);
     if (next.rowsRef) {
       // rows go back to their attachment only when they changed
@@ -196,13 +199,14 @@ export function DatabaseBlock({
     change({ ...db, rows: [...db.rows, { id: page, page, cells }] });
     act.open(page);
   };
-  const all = visibleRows(db, query, view);
+  const calc = withFormulas(db);
+  const all = visibleRows(calc, query, view);
   // long lists render in pages; calendar, timeline, chart and map use all
   const paged = PAGED.has(view.type) && all.length > limit;
   const rows = paged ? all.slice(0, limit) : all;
   const columns = viewColumns(db, view);
   const props: ViewProps = {
-    db,
+    db: calc,
     view,
     rows,
     columns,

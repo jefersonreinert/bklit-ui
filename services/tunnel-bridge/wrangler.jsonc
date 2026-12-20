@@ -1,0 +1,11 @@
+{
+  // Fixed public URL for the Convex backend on the owner's PC (see src/index.ts).
+  // KV namespace created with `wrangler kv namespace create BRIDGE`.
+  "$schema": "../../apps/dashboard/node_modules/wrangler/config-schema.json",
+  "name": "casa-brasa-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "kv_namespaces": [{ "binding": "BRIDGE", "id": "218e6b6f0c9e4692ae807729928249a9" }]
+}

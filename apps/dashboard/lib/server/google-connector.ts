@@ -74,6 +74,8 @@ interface PendingAuth {
   verifier: string;
   redirectUri: string;
   returnTo: string;
+  /** One-time code of the desktop app (login done in the system browser). */
+  handoff?: string;
 }
 
 interface TokenResponse {
@@ -117,7 +119,8 @@ export function googleCallbackUri(request: NextRequest) {
 
 export async function startGoogleAuthorization(
   request: NextRequest,
-  returnTo: string
+  returnTo: string,
+  handoff?: string
 ) {
   const { clientId } = requireConfig();
   const redirectUri = googleCallbackUri(request);
@@ -136,7 +139,7 @@ export async function startGoogleAuthorization(
   url.searchParams.set("prompt", "consent");
   url.searchParams.set("include_granted_scopes", "true");
 
-  const pending: PendingAuth = { state, verifier, redirectUri, returnTo };
+  const pending: PendingAuth = { state, verifier, redirectUri, returnTo, handoff };
   return {
     authorizeUrl: url.toString(),
     pendingCookie: await seal(pending),
@@ -211,7 +214,7 @@ export async function finishGoogleAuthorization(request: NextRequest) {
     connectedAt: Date.now(),
     scopes,
   };
-  return { connection, returnTo: pending.returnTo };
+  return { connection, returnTo: pending.returnTo, handoff: pending.handoff };
 }
 
 export function readGoogleConnection(request: NextRequest) {

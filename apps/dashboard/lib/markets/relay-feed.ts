@@ -10,7 +10,7 @@ import {
 } from "./aggregate";
 import { useBrokerCatalog } from "./broker-catalog";
 import { matchFeedSymbol, rowCandle, rowTick } from "./mt5-candles";
-import { siteUrl } from "./site-url";
+import { relayUrl } from "./site-url";
 import { type CustomTf, parseTimeframe, sourceFor } from "./timeframe";
 
 /**
@@ -21,7 +21,7 @@ import { type CustomTf, parseTimeframe, sourceFor } from "./timeframe";
  * hours / days built from them, seconds and tick charts from the ticks.
  */
 
-const base = () => `${siteUrl()}/mt5`;
+const base = () => relayUrl();
 const wsUrl = () => `${base().replace(/^http/, "ws")}/ws`;
 
 export interface RelaySymbol {

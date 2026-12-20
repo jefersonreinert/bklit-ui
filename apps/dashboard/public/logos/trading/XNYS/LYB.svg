@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18">
+  <g clip-path="url(#a)">
+    <path fill="#fff" d="M0 0h18v18H0V0Z"/>
+    <g clip-path="url(#b)">
+      <path fill="#1D5FB5" d="M12.93 6.036 8.993 3.759 5.058 6.036l-.33-.572L8.993 3l4.265 2.464-.328.572Z"/>
+      <mask id="c" width="6" height="8" x="9" y="7" maskUnits="userSpaceOnUse" style="mask-type:luminance">
+        <path fill="#fff" d="M9.731 7.574h4.799v7.406h-4.8V7.574Z"/>
+      </mask>
+      <g mask="url(#c)">
+        <path fill="#26B247" d="m10.218 14.979-.328-.57 3.935-2.273v-4.55h.659v4.928l-4.266 2.465Z"/>
+      </g>
+      <mask id="d" width="6" height="8" x="3" y="7" maskUnits="userSpaceOnUse" style="mask-type:luminance">
+        <path fill="#fff" d="M3.504 7.574H8.13v7.406H3.504V7.574Z"/>
+      </mask>
+      <g mask="url(#d)">
+        <path fill="#ED0A65" d="m7.77 14.979-4.265-2.465V7.586h.658v4.55l3.935 2.274-.328.569Z"/>
+      </g>
+      <path fill="#1D5FB5" fill-rule="evenodd" d="M11.542 7.87c.576 0 .909.332.909.782 0 .298-.19.546-.427.624a.684.684 0 0 1 .516.683c0 .478-.36.826-.91.826h-1.178V7.87h1.09Zm-.103 1.167c.227 0 .374-.12.374-.317 0-.19-.126-.312-.38-.312h-.347v.629h.353Zm.055 1.218c.25 0 .402-.133.402-.341 0-.202-.147-.342-.402-.342h-.408v.683h.408ZM7.412 7.87h.762l.597 1.08.603-1.08h.723L9.073 9.567v1.218h-.649V9.567L7.412 7.869Zm-1.746 2.919v-2.92h.65v2.297h1.257v.622H5.666Z" clip-rule="evenodd"/>
+    </g>
+  </g>
+  <defs>
+    <clipPath id="a">
+      <path fill="#fff" d="M0 0h18v18H0z"/>
+    </clipPath>
+    <clipPath id="b">
+      <path fill="#fff" d="M3 3h12v12H3z"/>
+    </clipPath>
+  </defs>
+</svg>

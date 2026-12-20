@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "node scripts/gen-icons.mjs && node scripts/copy-zxing.mjs && next dev --turbopack -p 3004",
     "build": "node scripts/gen-icons.mjs && node scripts/copy-zxing.mjs && next build",
+    "local": "pnpm run build && next start -p 3004",
+    "local:start": "next start -p 3004",
     "i18n:extract": "node scripts/i18n-extract.mjs",
     "lint": "eslint . --max-warnings 0",
     "check-types": "tsc --noEmit",

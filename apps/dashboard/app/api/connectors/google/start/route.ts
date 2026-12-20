@@ -5,6 +5,7 @@ import {
   startGoogleAuthorization,
 } from "@/lib/server/google-connector";
 import { basePath, cookieOptions } from "@/lib/server/notion-connector";
+import { HANDOFF_CODE } from "@/lib/server/google-handoff";
 import { safeReturnTo } from "@/lib/server/return-to";
 import { connectorsSecret } from "@/lib/server/sealed-cookie";
 
@@ -24,7 +25,8 @@ export async function GET(request: NextRequest) {
   const { authorizeUrl, pendingCookie, pendingMaxAge } =
     await startGoogleAuthorization(
       request,
-      safeReturnTo(request.nextUrl.searchParams.get("returnTo"), back.pathname)
+      safeReturnTo(request.nextUrl.searchParams.get("returnTo"), back.pathname),
+      handoffCode(request)
     );
   const res = NextResponse.redirect(authorizeUrl);
   res.cookies.set(
@@ -33,4 +35,10 @@ export async function GET(request: NextRequest) {
     cookieOptions(request, pendingMaxAge)
   );
   return res;
+}
+
+/** The desktop app's one-time code (login in the system browser). */
+function handoffCode(request: NextRequest) {
+  const code = request.nextUrl.searchParams.get("handoff") ?? "";
+  return HANDOFF_CODE.test(code) ? code : undefined;
 }

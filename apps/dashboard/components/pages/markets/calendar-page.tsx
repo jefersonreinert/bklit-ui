@@ -410,7 +410,7 @@ export function CalendarPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-8">
+    <div className="flex w-full flex-col gap-4 pb-8">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex gap-1 rounded-full bg-muted p-1">
           {RANGES.map((r) => (

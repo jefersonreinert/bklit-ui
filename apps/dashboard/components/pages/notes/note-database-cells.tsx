@@ -130,6 +130,7 @@ export const TYPE_ICON: Record<ColumnType, IconName> = {
   files: "IconPaperclip1",
   place: "IconMapPin",
   secret: "IconKey1",
+  formula: "IconCalculator",
 };
 export const TYPE_LABEL: Record<ColumnType, string> = {
   title: "Título",
@@ -147,6 +148,7 @@ export const TYPE_LABEL: Record<ColumnType, string> = {
   files: "Arquivos e mídia",
   place: "Local",
   secret: "Credencial (oculta)",
+  formula: "Fórmula",
 };
 export const VIEW_ICON: Record<ViewType, IconName> = {
   table: "IconTable",
@@ -454,6 +456,16 @@ export function CellView({ col, value }: { col: DbColumn; value: string }) {
       return <NumberCell col={col} value={value} />;
     case "secret":
       return <SecretCell value={value} />;
+    case "formula":
+      return value.startsWith("⚠") ? (
+        <span className="truncate text-destructive text-xs" title={value}>
+          {value}
+        </span>
+      ) : Number.isNaN(Number(value)) ? (
+        <span className="line-clamp-2 break-words">{value}</span>
+      ) : (
+        <NumberCell col={col} value={value} />
+      );
     default:
       return <span className="line-clamp-2 break-words">{value}</span>;
   }
@@ -471,6 +483,19 @@ export function CellEditor({
 }) {
   const [draft, setDraft] = useState(value);
   const [search, setSearch] = useState("");
+  if (col.type === "formula") {
+    return (
+      <div className="flex w-64 flex-col gap-1.5 p-1 text-sm">
+        <span className="text-muted-foreground text-xs">Calculado pela fórmula</span>
+        <code className="break-words rounded-md bg-muted/60 px-2 py-1 font-mono text-xs">
+          {col.formula || "(sem fórmula)"}
+        </code>
+        <span className="text-muted-foreground text-xs">
+          Peça à IA da página para mudar a fórmula.
+        </span>
+      </div>
+    );
+  }
   if (OPTION_TYPES.has(col.type)) {
     const multi = MULTI_TYPES.has(col.type);
     const chosen = cellValues(col, draft);

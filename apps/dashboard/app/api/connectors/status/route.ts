@@ -13,6 +13,7 @@ import { readConnection } from "@/lib/server/notion-connector";
 import { panelAuthConfigured } from "@/lib/server/panel-jwt";
 import { connectorsSecret } from "@/lib/server/sealed-cookie";
 import { telegramSummary } from "@/lib/server/telegram-tools";
+import { getConfig } from "@/lib/server/ai/service";
 import { geminiKey } from "@/lib/server/transcript";
 import { hasAccess, whatsappConfig } from "@/lib/server/whatsapp";
 import { youtubeKey } from "@/lib/server/youtube";
@@ -30,10 +31,17 @@ export async function GET(request: NextRequest) {
     unlocked && panelAuthConfigured() ? await telegramSummary() : null;
   const metatrader =
     unlocked && panelAuthConfigured() ? await metatraderSummary() : null;
+  // Only whether a key exists, never the key itself
+  const aiKeys = unlocked
+    ? await getConfig()
+        .then((c) => Object.fromEntries(c.providers.map((p) => [p.id, p.hasKey])))
+        .catch(() => null)
+    : null;
   return NextResponse.json(
     {
       configured,
       ai: Boolean(process.env.ANTHROPIC_API_KEY),
+      ...(aiKeys ? { aiKeys } : {}),
       notion: notion
         ? { connected: true, connectedAt: notion.connectedAt }
         : { connected: false },

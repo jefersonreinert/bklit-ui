@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18">
+  <g clip-path="url(#a)">
+    <path d="M0 0h18v18H0V0Z"/>
+    <path fill="url(#b)" d="M8.464 10.405v-.29h1.072v.29h-.383v1.183h-.306v-1.183h-.383Z"/>
+    <path fill="url(#c)" d="M8.847 6.412h.306v1.473h-.306V6.412Z"/>
+    <path fill="url(#d)" d="M12.414 10.975v.324h.622v.29h-.928v-1.473h.92v.289h-.614v.28h.562v.29h-.562Z"/>
+    <path fill="url(#e)" d="m5.552 7.025-.017-.009c-.196-.068-.273-.102-.273-.204 0-.077.086-.136.188-.136.102.008.204.06.264.145l.017.025.213-.204-.018-.017a.64.64 0 0 0-.485-.239c-.306 0-.494.222-.494.435 0 .28.247.4.46.476.179.06.239.103.239.188s-.12.136-.205.136c-.196 0-.306-.196-.306-.196l-.017-.034-.23.196.008.017a.65.65 0 0 0 .545.306c.315 0 .52-.17.52-.425.008-.29-.196-.383-.41-.46Z"/>
+    <path fill="url(#f)" fill-rule="evenodd" d="M3.5 9.145h3.576v3.704H14.5V8.854h-3.567V5.152H3.5v3.993Zm7.143 3.423V9.145H7.357v3.423h3.286Zm0-7.135v3.422H7.357V5.433h3.286Zm3.576 7.135h-3.286V9.145h3.286v3.423ZM3.781 8.855h3.295V5.433H3.78v3.422Z" clip-rule="evenodd"/>
+  </g>
+  <defs>
+    <linearGradient id="b" x1="3.5" x2="14.483" y1="6.812" y2="6.812" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D64641"/>
+      <stop offset="1" stop-color="#B041C1"/>
+    </linearGradient>
+    <linearGradient id="c" x1="3.5" x2="14.483" y1="6.812" y2="6.812" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D64641"/>
+      <stop offset="1" stop-color="#B041C1"/>
+    </linearGradient>
+    <linearGradient id="d" x1="3.5" x2="14.483" y1="6.812" y2="6.812" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D64641"/>
+      <stop offset="1" stop-color="#B041C1"/>
+    </linearGradient>
+    <linearGradient id="e" x1="3.5" x2="14.483" y1="6.812" y2="6.812" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D64641"/>
+      <stop offset="1" stop-color="#B041C1"/>
+    </linearGradient>
+    <linearGradient id="f" x1="3.5" x2="14.483" y1="6.812" y2="6.812" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D64641"/>
+      <stop offset="1" stop-color="#B041C1"/>
+    </linearGradient>
+    <clipPath id="a">
+      <path fill="#fff" d="M0 0h18v18H0z"/>
+    </clipPath>
+  </defs>
+</svg>

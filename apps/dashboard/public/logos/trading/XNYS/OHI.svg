@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18">
+  <g clip-path="url(#a)">
+    <path fill="#263586" d="M0 0h18v18H0V0Z"/>
+    <path fill="url(#b)" d="M6.952 8.35c0-1.562 1.026-2.809 2.048-3.462-.505-.324-1.01-.503-1.388-.503C6.466 4.385 4 5.663 4 8.35c0 2.18 1.625 3.335 2.745 3.87a7.47 7.47 0 0 1-1.19.095v1.299h3.076v-2.396c-1.02-.7-1.68-1.695-1.68-2.87v.002Z"/>
+    <path fill="url(#c)" d="M14 8.35c0-2.687-2.466-3.965-3.612-3.965H7.612c1.145 0 3.436 1.63 3.436 3.965 0 1.17-.655 2.164-1.671 2.864v2.401h3.066v-1.299c-.404 0-.803-.032-1.19-.093C12.374 11.686 14 10.533 14 8.35Z"/>
+    <path fill="#fff" d="M14 8.35c0-2.687-2.466-3.965-3.612-3.965H7.612c1.145 0 3.436 1.63 3.436 3.965 0 1.17-.655 2.164-1.671 2.864v2.401h3.066v-1.299c-.404 0-.803-.032-1.19-.093C12.374 11.686 14 10.533 14 8.35Z"/>
+  </g>
+  <defs>
+    <linearGradient id="b" x1="6.5" x2="6.5" y1="4.385" y2="13.614" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#858585"/>
+      <stop offset=".266" stop-color="#CECECE"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <linearGradient id="c" x1="8.605" x2="13.003" y1="3.923" y2="13.354" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B1AFAF"/>
+      <stop offset=".07" stop-color="#BCBAB9"/>
+      <stop offset=".2" stop-color="#DAD8D5"/>
+      <stop offset=".21" stop-color="#DDDAD7"/>
+      <stop offset=".24" stop-color="#D0CDCB"/>
+      <stop offset=".39" stop-color="#9F9B9F"/>
+      <stop offset=".47" stop-color="#8C888E"/>
+      <stop offset=".66" stop-color="#B6B4BB"/>
+      <stop offset=".71" stop-color="#AAA7AE"/>
+      <stop offset=".79" stop-color="#8B878C"/>
+      <stop offset=".83" stop-color="#7A7579"/>
+      <stop offset=".88" stop-color="#878487"/>
+      <stop offset=".98" stop-color="#A7A9AC"/>
+    </linearGradient>
+    <clipPath id="a">
+      <path fill="#fff" d="M0 0h18v18H0z"/>
+    </clipPath>
+  </defs>
+</svg>

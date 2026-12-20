@@ -158,7 +158,7 @@ export function IconCard() {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex items-center gap-4">
-          <BrandLogo className="size-16 rounded-2xl" />
+          <BrandLogo animated className="size-16 rounded-2xl" />
           <div className="flex min-w-0 flex-col gap-2">
             <PickButton
               disabled={status === "saving"}

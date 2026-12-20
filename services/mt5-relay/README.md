@@ -14,5 +14,6 @@ sending it; remembered in catalog/watched.json and asked again on reconnect).
 Browser (WebSocket `/mt5/ws`): `{op:"sub", s, tf}` (MT5 timeframe or
 `"ticks"`) → `bars`/`ticks` then live `k`/`t`; `{op:"older", s, tf, before}`;
 `{op:"quotes"}`. HTTP: `/mt5/health`, `/mt5/symbols`, `/mt5/catalog`
-(`?compact=1` for the app). The EAs need `127.0.0.1` in Tools → Options →
+(`?compact=1` for the app), `/mt5/catalog/info?s=SYM` (every field of one
+symbol: spread, swaps, margins, sessions…). The EAs need `127.0.0.1` in Tools → Options →
 Expert Advisors → WebRequest list (the bare host; sockets check it).

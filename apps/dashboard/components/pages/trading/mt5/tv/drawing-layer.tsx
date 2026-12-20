@@ -2,6 +2,7 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 import { localPoint } from "@visx/event"
 import { useChart } from "../charts/chart-context"
+import { setCrossTime, useCrossTime } from "@/lib/markets/chart-extras"
 import {
   type Drawing,
   type DrawToolType,
@@ -30,6 +31,24 @@ export interface DrawingLayerProps {
   onDrawingsChange: (drawings: Drawing[]) => void
   onSelectedChange: (id: string | null) => void
   onToolDone: () => void // called when a drawing is completed
+  /** Right click: where (screen), the price / time there and the drawing hit */
+  onContextMenu?: (at: ChartPointer) => void
+  /** Price alerts drawn as dashed lines with a bell */
+  alerts?: { id: string; price: number; label?: string }[]
+  /** Publish the time under the mouse (multi-chart crosshair) */
+  shareCrosshair?: boolean
+  /** Draw the time other charts publish */
+  showSharedCrosshair?: boolean
+  /** Double click on empty chart */
+  onDoubleClick?: () => void
+}
+
+export interface ChartPointer {
+  clientX: number
+  clientY: number
+  price: number
+  time: number
+  drawingId: string | null
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -41,7 +60,14 @@ export function DrawingLayer({
   onDrawingsChange,
   onSelectedChange,
   onToolDone,
+  onContextMenu,
+  alerts,
+  shareCrosshair,
+  showSharedCrosshair,
+  onDoubleClick,
 }: DrawingLayerProps) {
+  const sharedTime = useCrossTime()
+  const [hover, setHover] = useState(false)
   const { xScale: xVisible, yScale, innerWidth, innerHeight, margin, fullData, viewStart = 0 } = useChart()
 
   // Drawings are anchored to time: map time ↔ fractional candle index of the
@@ -206,6 +232,7 @@ export function DrawingLayer({
       if (!pt) return
 
       setMousePos(pt)
+      if (shareCrosshair) setCrossTime(xScale.invert(pt.x))
 
       // Dragging a handle or moving a drawing
       if (dragRef.current) {
@@ -255,7 +282,34 @@ export function DrawingLayer({
         e.stopPropagation()
       }
     },
-    [toChartPoint, drawings, dpToPx, pxToDP, onDrawingsChange],
+    [toChartPoint, drawings, dpToPx, pxToDP, onDrawingsChange, shareCrosshair, xScale],
+  )
+
+  const handleContextMenu = useCallback(
+    (e: React.MouseEvent<SVGRectElement>) => {
+      if (!onContextMenu) return
+      e.preventDefault()
+      e.stopPropagation()
+      const pt = toChartPoint(e)
+      if (!pt) return
+      let hit: string | null = null
+      for (let i = drawings.length - 1; i >= 0; i--) {
+        const d = drawings[i]
+        if (d?.visible && hitTest(d, pt.x, pt.y, xS, yS, innerWidth, innerHeight)) {
+          hit = d.id
+          break
+        }
+      }
+      if (hit) onSelectedChange(hit)
+      onContextMenu({
+        clientX: e.clientX,
+        clientY: e.clientY,
+        price: yScale.invert(pt.y),
+        time: xScale.invert(pt.x),
+        drawingId: hit,
+      })
+    },
+    [onContextMenu, toChartPoint, drawings, xS, yS, innerWidth, innerHeight, onSelectedChange, yScale, xScale],
   )
 
   const handleMouseUp = useCallback(() => {
@@ -587,6 +641,10 @@ export function DrawingLayer({
         onPointerMove={handleMouseMove}
         onPointerUp={handleMouseUp}
         onPointerCancel={handleMouseUp}
+        onPointerEnter={() => setHover(true)}
+        onPointerLeave={() => { setHover(false); if (shareCrosshair) setCrossTime(null) }}
+        onContextMenu={handleContextMenu}
+        onDoubleClick={() => { if (!activeTool) onDoubleClick?.() }}
         // While placing or dragging a drawing, don't pan the chart (pointer
         // events run first, so dragRef is already set here)
         onMouseDown={e => { if (activeTool || dragRef.current) e.stopPropagation() }}
@@ -603,6 +661,33 @@ export function DrawingLayer({
           </g>
         ))}
       </g>
+
+      {/* Price alerts */}
+      <g style={{ pointerEvents: "none" }}>
+        {(alerts ?? []).map(a => {
+          const y = yS(a.price)
+          if (!Number.isFinite(y) || y < 0 || y > innerHeight) return null
+          return (
+            <g key={a.id}>
+              <line x1={0} y1={y} x2={innerWidth} y2={y} stroke="#e0a030" strokeWidth={1} strokeDasharray="6,4" opacity={0.9} />
+              <g transform={`translate(${innerWidth - 4}, ${y})`}>
+                <rect x={-18} y={-8} width={16} height={16} rx={3} fill="#e0a030" />
+                <path d="M-14 3 h8 M-13 2.5 v-3.5 a3 3 0 0 1 6 0 v3.5 M-11 4.5 a1 1 0 0 0 2 0" stroke="#000" strokeWidth={1.1} fill="none" />
+              </g>
+              {a.label ? (
+                <text x={4} y={y - 4} fill="#e0a030" fontSize={10} fontFamily="monospace">{a.label}</text>
+              ) : null}
+            </g>
+          )
+        })}
+      </g>
+
+      {/* Crosshair of the other charts (multi-chart) */}
+      {showSharedCrosshair && !hover && sharedTime !== null ? (() => {
+        const x = xScale(sharedTime)
+        if (!Number.isFinite(x) || x < 0 || x > innerWidth) return null
+        return <line x1={x} y1={0} x2={x} y2={innerHeight} stroke="currentColor" strokeOpacity={0.35} strokeDasharray="3,3" style={{ pointerEvents: "none" }} />
+      })() : null}
 
       {/* In-progress preview */}
       {renderPreview()}

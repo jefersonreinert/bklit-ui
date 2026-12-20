@@ -30,7 +30,7 @@ import { dayKey, flag, useCalendar } from "@/lib/markets/calendar";
 import { cn } from "@/lib/utils";
 import { UnlockCard } from "./unlock-card";
 
-function Thumb({ src, className }: { src: string; className?: string }) {
+export function Thumb({ src, className }: { src: string; className?: string }) {
   const [broken, setBroken] = useState(false);
   if (!src || broken) {
     return (
@@ -60,13 +60,27 @@ function Thumb({ src, className }: { src: string; className?: string }) {
   );
 }
 
-function Hero({ item }: { item: NewsItem }) {
+export function Hero({
+  item,
+  imageClassName,
+  hideEmptyImage,
+}: {
+  item: NewsItem;
+  imageClassName?: string;
+  /** leave the image area out when the story has no picture */
+  hideEmptyImage?: boolean;
+}) {
   return (
     <Link
       className="group relative block overflow-hidden rounded-3xl border bg-card"
       href={browserHref(item.link)}
     >
-      <Thumb className="aspect-[16/9] w-full" src={item.image} />
+      {item.image || !hideEmptyImage ? (
+        <Thumb
+          className={cn("aspect-[16/9] w-full", imageClassName)}
+          src={item.image}
+        />
+      ) : null}
       <div className="flex flex-col gap-1.5 p-4">
         <span className="text-muted-foreground text-xs">
           {item.source} · {timeAgo(item.date)}
@@ -84,7 +98,7 @@ function Hero({ item }: { item: NewsItem }) {
   );
 }
 
-function Row({ item }: { item: NewsItem }) {
+export function Row({ item }: { item: NewsItem }) {
   return (
     <Link
       className="flex gap-3 rounded-2xl p-2 transition-colors hover:bg-muted/60"
@@ -250,7 +264,7 @@ export function NewsPage() {
   const withImage = first?.image ? first : list.find((i) => i.image);
   const others = withImage ? list.filter((i) => i !== withImage) : rest;
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-8">
+    <div className="flex w-full flex-col gap-4 pb-8">
       <TodayEvents />
       <div className="flex items-center gap-2">
         <div className="no-scrollbar flex flex-1 gap-1.5 overflow-x-auto">
@@ -307,15 +321,15 @@ export function NewsPage() {
       {withImage ? (
         <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
           <Hero item={withImage} />
-          <div className="flex flex-col gap-1">
-            {others.slice(0, 5).map((i) => (
+          <div className="grid content-start gap-1 2xl:grid-cols-2">
+            {others.slice(0, 6).map((i) => (
               <Row item={i} key={i.link} />
             ))}
           </div>
         </div>
       ) : null}
-      <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
-        {others.slice(withImage ? 5 : 0).map((i) => (
+      <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        {others.slice(withImage ? 6 : 0).map((i) => (
           <Row item={i} key={i.link} />
         ))}
       </div>

@@ -14,7 +14,7 @@
 //| Based on the "BASIS EDITION v14" feeder (symbol info part).      |
 //+------------------------------------------------------------------+
 #property copyright "Casa Brasa"
-#property version   "1.00"
+#property version   "1.10"
 #property strict
 
 input string InpHost        = "127.0.0.1"; // Relay (host)
@@ -49,6 +49,34 @@ string Session(string sym)
    return "";
   }
 
+// Trading sessions of the whole week (server time): ["Sun 23:05-24:00", ...]
+string Week(string sym)
+  {
+   string names[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+   string out = "[";
+   bool first = true;
+   for(int d = 0; d < 7; d++)
+     {
+      for(uint k = 0; k < 4; k++)
+        {
+         datetime f = 0, t = 0;
+         if(!SymbolInfoSessionTrade(sym, (ENUM_DAY_OF_WEEK)d, k, f, t))
+            break;
+         string to = (t >= 86400) ? "24:00" : TimeToString(t, TIME_MINUTES);
+         out += (first ? "" : ",") + "\"" + names[d] + " " + TimeToString(f, TIME_MINUTES) + "-" + to + "\"";
+         first = false;
+        }
+     }
+   return out + "]";
+  }
+
+string Short(string e, string prefix)
+  {
+   string r = e;
+   StringReplace(r, prefix, "");
+   return r;
+  }
+
 string SymbolJson(string sym)
   {
    string j = "{";
@@ -77,6 +105,22 @@ string SymbolJson(string sym)
    j += JS("chart", EnumToString((ENUM_SYMBOL_CHART_MODE)SymbolInfoInteger(sym, SYMBOL_CHART_MODE))) + ",";
    j += JB("custom", SymbolInfoInteger(sym, SYMBOL_CUSTOM) != 0) + ",";
    j += JB("watch", SymbolInfoInteger(sym, SYMBOL_SELECT) != 0) + ",";
+   // trading costs and rules (from the "BASIS EDITION v14" feeder)
+   j += JI("spr", SymbolInfoInteger(sym, SYMBOL_SPREAD)) + ",";
+   j += JB("spr_f", SymbolInfoInteger(sym, SYMBOL_SPREAD_FLOAT) != 0) + ",";
+   j += JN("tval", SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_VALUE)) + ",";
+   j += JN("vlim", SymbolInfoDouble(sym, SYMBOL_VOLUME_LIMIT)) + ",";
+   j += JN("m_init", SymbolInfoDouble(sym, SYMBOL_MARGIN_INITIAL)) + ",";
+   j += JN("m_maint", SymbolInfoDouble(sym, SYMBOL_MARGIN_MAINTENANCE)) + ",";
+   j += JN("m_hedged", SymbolInfoDouble(sym, SYMBOL_MARGIN_HEDGED)) + ",";
+   j += JS("smode", Short(EnumToString((ENUM_SYMBOL_SWAP_MODE)SymbolInfoInteger(sym, SYMBOL_SWAP_MODE)), "SYMBOL_SWAP_MODE_")) + ",";
+   j += JN("slong", SymbolInfoDouble(sym, SYMBOL_SWAP_LONG)) + ",";
+   j += JN("sshort", SymbolInfoDouble(sym, SYMBOL_SWAP_SHORT)) + ",";
+   j += JI("s3day", SymbolInfoInteger(sym, SYMBOL_SWAP_ROLLOVER3DAYS)) + ",";
+   j += JI("stop", SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL)) + ",";
+   j += JI("freeze", SymbolInfoInteger(sym, SYMBOL_TRADE_FREEZE_LEVEL)) + ",";
+   j += JS("exec", Short(EnumToString((ENUM_SYMBOL_TRADE_EXECUTION)SymbolInfoInteger(sym, SYMBOL_TRADE_EXEMODE)), "SYMBOL_TRADE_EXECUTION_")) + ",";
+   j += "\"week\":" + Week(sym) + ",";
    j += JS("sess", Session(sym));
    j += "}";
    return j;
