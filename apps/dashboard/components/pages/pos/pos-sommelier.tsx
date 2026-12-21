@@ -33,8 +33,16 @@ const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 /** Bars with a logo in /public/brands (used when the receipt has none). */
 const BRAND_LOGOS = new Set(["vinomad", "the-brew", "ribs-house"]);
 
-const guestLink = (token: string) =>
-  `${window.location.origin}${BASE}/sommelier/?t=${token}`;
+/** Guests open the link on their phones: never hand out a localhost address. */
+const PUBLIC_ORIGIN = "https://casa-brasa.casabrasa.workers.dev";
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])$/;
+
+const guestLink = (token: string) => {
+  const origin = LOCAL_HOST.test(window.location.hostname)
+    ? PUBLIC_ORIGIN
+    : window.location.origin;
+  return `${origin}${BASE}/sommelier/?t=${token}`;
+};
 
 const when = (ms: number) =>
   new Date(ms).toLocaleString(appLocale(), {
