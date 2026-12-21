@@ -129,7 +129,7 @@ export function DateInput(props: DateInputProps) {
         label={selected ? format(selected, "dd/MM/yyyy") : null}
         props={props}
       />
-      <PopoverContent align="start" className="w-auto p-0">
+      <PopoverContent align="start" className="w-auto bg-background p-0">
         <Calendar
           autoFocus
           captionLayout="dropdown"
@@ -199,7 +199,7 @@ export function MonthInput(props: BaseProps) {
       open={open}
     >
       <Trigger icon="IconCalendar1" label={label} props={props} />
-      <PopoverContent align="start" className="w-64 p-2">
+      <PopoverContent align="start" className="w-64 bg-background p-2">
         <div className="flex items-center justify-between pb-2">
           <Button
             aria-label="Ano anterior"
@@ -294,7 +294,7 @@ export function TimeInput({ step = 5, ...props }: TimeInputProps) {
         label={m ? `${pad(hour ?? 0)}:${pad(minute ?? 0)}` : null}
         props={{ placeholder: "--:--", ...props }}
       />
-      <PopoverContent align="start" className="w-auto p-0">
+      <PopoverContent align="start" className="w-auto bg-background p-0">
         <div className="flex divide-x">
           {column(
             Array.from({ length: 24 }, (_, i) => i),
@@ -355,7 +355,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
         label={label}
         props={{ ...props, value: undefined, onChange: undefined }}
       />
-      <PopoverContent align="start" className="w-auto p-0">
+      <PopoverContent align="start" className="w-auto bg-background p-0">
         <Calendar
           autoFocus
           defaultMonth={to && from ? from : (to ?? from)}
