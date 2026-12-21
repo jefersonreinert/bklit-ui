@@ -1485,3 +1485,50 @@ export const fillWeights = internalMutation({
     return out;
   },
 });
+
+/**
+ * Admin (CLI): opening balances from a stock count sheet, by item name, in
+ * base units (ml, g, un). Each item gets at most one opening per `ref`, so
+ * running it again changes nothing.
+ */
+export const openingBalances = internalMutation({
+  args: {
+    company: v.string(),
+    ref: v.string(),
+    at: v.number(),
+    rows: v.array(v.object({ name: v.string(), qty: v.number() })),
+  },
+  handler: async (ctx, { company, ref, at, rows }) => {
+    const group = await groupKey(ctx, company);
+    const out = { posted: 0, had: 0, noItem: [] as string[] };
+    for (const r of rows.slice(0, 100)) {
+      const item = await ctx.db
+        .query("invItems")
+        .withIndex("by_group", (q) => q.eq("group", group).eq("name", r.name))
+        .first();
+      if (!item) {
+        out.noItem.push(r.name);
+        continue;
+      }
+      if (!(Number.isFinite(r.qty) && r.qty > 0)) {
+        continue;
+      }
+      const done = await post(ctx, {
+        company,
+        itemId: item._id,
+        kind: "opening",
+        qty: r.qty,
+        ref: `${ref}:${item._id}`,
+        note: "Contagem de estoque",
+        userName: "Importação",
+        at,
+      });
+      if (done === null) {
+        out.had++;
+      } else {
+        out.posted++;
+      }
+    }
+    return out;
+  },
+});

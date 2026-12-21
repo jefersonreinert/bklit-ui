@@ -176,7 +176,7 @@ export function EquipmentSection() {
   const current = items.find((i) => i.id === open);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-3 p-3 sm:space-y-4 sm:p-4">
+    <div className="w-full space-y-3 p-3 sm:space-y-4 sm:p-4 lg:p-6">
       <div className={cn(CARD, "space-y-3 sm:flex sm:items-center sm:gap-4 sm:space-y-0")}>
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <div className="flex shrink-0 -space-x-4">

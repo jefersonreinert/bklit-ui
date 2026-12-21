@@ -670,7 +670,7 @@ export function ProductsView() {
     : [];
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 pb-8">
+    <div className="flex w-full flex-col gap-4 p-3 pb-8 sm:p-4 lg:p-6">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Kpi icon="IconTag" label="Itens ativos" value={String(kpis.active)} />
         <Kpi
