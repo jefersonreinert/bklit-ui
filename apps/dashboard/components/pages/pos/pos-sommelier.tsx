@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/convex/_generated/api";
@@ -289,7 +290,7 @@ export function SommelierView() {
                     <span className="w-32 shrink-0">
                       {l.flag} {l.label}
                     </span>
-                    <select
+                    <SelectField
                       className="h-9 min-w-0 flex-1 rounded-md border bg-transparent px-2 capitalize"
                       disabled={!canEdit}
                       onChange={(e) =>
@@ -308,7 +309,7 @@ export function SommelierView() {
                           {LIVE_FEMALE[l.code] === v.id ? " ★ recomendada" : ""}
                         </option>
                       ))}
-                    </select>
+                    </SelectField>
                   </label>
                 );
               })}

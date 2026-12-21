@@ -6,6 +6,7 @@ import { FilterSelect } from "@/components/pages/beverages/bev-shared";
 import { Field, numOrNull } from "@/components/pages/beverages/wine-sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import {
   Sheet,
@@ -175,10 +176,9 @@ function HeaderFields({
         onChange={(e) => updateInvoice(invoice.id, { number: e.target.value })}
         value={invoice.number}
       />
-      <Input
+      <DateInput
         aria-label="Data"
         onChange={(e) => updateInvoice(invoice.id, { date: e.target.value })}
-        type="date"
         value={invoice.date}
       />
     </div>

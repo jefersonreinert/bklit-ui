@@ -9,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { DateInput, TimeInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
@@ -183,13 +184,12 @@ function PunchRow({
       <tr className="border-b last:border-0">
         <td className="py-2" colSpan={5}>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-            <Input
+            <DateInput
               aria-label="Data"
               onChange={(e) =>
                 e.target.value &&
                 updatePunch(punch.id, { date: e.target.value })
               }
-              type="date"
               value={punch.date}
             />
             <PlaceSelect
@@ -197,16 +197,14 @@ function PunchRow({
               places={places}
               value={punch.place}
             />
-            <Input
+            <TimeInput
               aria-label="Entrada"
               onChange={(e) => updatePunch(punch.id, { in: e.target.value })}
-              type="time"
               value={punch.in}
             />
-            <Input
+            <TimeInput
               aria-label="Saída"
               onChange={(e) => updatePunch(punch.id, { out: e.target.value })}
-              type="time"
               value={punch.out ?? ""}
             />
             <div className="col-span-2 flex justify-end gap-1 sm:col-span-1">

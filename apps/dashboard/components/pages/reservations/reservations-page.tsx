@@ -1,11 +1,12 @@
 "use client";
 
-import { appLocale } from "@/lib/i18n/locale";
 import { useMutation, useQuery } from "convex/react";
 import { type FormEvent, useMemo, useState } from "react";
 import { PanelUnlock } from "@/components/dashboard/panel-unlock";
 import { Button } from "@/components/ui/button";
+import { DateInput, TimeInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import {
   Sheet,
   SheetContent,
@@ -14,6 +15,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { api } from "@/convex/_generated/api";
+import { appLocale } from "@/lib/i18n/locale";
 import {
   type DayHours,
   DEFAULT_SETTINGS,
@@ -29,7 +31,6 @@ import { BookingSheet, type Reservation } from "./booking-sheet";
 import { MonthView, WeekView } from "./calendar-views";
 import { FloorView } from "./floor-view";
 import { GuestsView } from "./guests-view";
-import { TableoSheet } from "./tableo-sheet";
 import {
   errText,
   localDay,
@@ -41,6 +42,7 @@ import {
   VENUE_NAMES,
   WEEKDAYS,
 } from "./reservations-shared";
+import { TableoSheet } from "./tableo-sheet";
 
 /**
  * Reservations of every venue and channel: the day at a glance, quick
@@ -180,10 +182,9 @@ function Reservations() {
         >
           ‹
         </Button>
-        <Input
+        <DateInput
           className="w-auto"
           onChange={(e) => e.target.value && setDate(e.target.value)}
-          type="date"
           value={date}
         />
         <Button
@@ -809,17 +810,15 @@ function SettingsForm({
             </label>
             {h.closed ? null : (
               <>
-                <Input
+                <TimeInput
                   className="w-28"
                   onChange={(e) => setHour(i, { open: e.target.value })}
-                  type="time"
                   value={h.open}
                 />
                 <span>–</span>
-                <Input
+                <TimeInput
                   className="w-28"
                   onChange={(e) => setHour(i, { close: e.target.value })}
-                  type="time"
                   value={h.close}
                 />
               </>
@@ -833,7 +832,7 @@ function SettingsForm({
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1" htmlFor="rs-interval">
           Intervalo entre horários
-          <select
+          <SelectField
             className="h-9 rounded-md border bg-transparent px-2"
             id="rs-interval"
             onChange={(e) => setS({ ...s, interval: Number(e.target.value) })}
@@ -844,7 +843,7 @@ function SettingsForm({
                 {n} min
               </option>
             ))}
-          </select>
+          </SelectField>
         </label>
         {num("duration", "Duração da reserva (min)")}
         {num("lastBooking", "Última reserva antes de fechar (min)")}

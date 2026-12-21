@@ -1,10 +1,12 @@
 "use client";
 
+
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { PanelUnlock } from "@/components/dashboard/panel-unlock";
 import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select-field";
 import { api } from "@/convex/_generated/api";
 import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
@@ -122,7 +124,7 @@ function NoteOptionsEditor({ settings }: { settings: Settings }) {
         Opções de Bias, Trade type, Entry timeframe, Entry macro, News impact e
         Psychology no editor de notas. Uma opção por linha.
       </p>
-      <select
+      <SelectField
         aria-label="Campo"
         className="h-8 w-fit border bg-background px-2"
         onChange={(e) => {
@@ -138,7 +140,7 @@ function NoteOptionsEditor({ settings }: { settings: Settings }) {
             {NOTE_FIELD_LABEL[f]}
           </option>
         ))}
-      </select>
+      </SelectField>
       <textarea
         aria-label={`Opções de ${NOTE_FIELD_LABEL[field]}`}
         className="min-h-32 border bg-background p-2 font-mono text-xs"

@@ -1,9 +1,10 @@
 "use client";
 
-import { appLocale } from "@/lib/i18n/locale";
 import { useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { api } from "@/convex/_generated/api";
+import { appLocale } from "@/lib/i18n/locale";
 import { usePosQuery } from "@/lib/pos/store";
 import { cn } from "@/lib/utils";
 
@@ -114,7 +115,7 @@ export function ProductSales({
           placeholder="Buscar produto"
           value={q}
         />
-        <select
+        <SelectField
           className="h-8 rounded-md border bg-background px-2 text-sm"
           onChange={(e) => setGroup(e.target.value)}
           value={group}
@@ -125,8 +126,8 @@ export function ProductSales({
               {g}
             </option>
           ))}
-        </select>
-        <select
+        </SelectField>
+        <SelectField
           className="h-8 rounded-md border bg-background px-2 text-sm"
           onChange={(e) => setSort(e.target.value as Sort)}
           value={sort}
@@ -134,7 +135,7 @@ export function ProductSales({
           <option value="qty">Mais vendidos</option>
           <option value="gross">Maior valor</option>
           <option value="name">A–Z</option>
-        </select>
+        </SelectField>
         <label className="flex items-center gap-1.5 text-sm">
           <input
             checked={onlyMissing}

@@ -1,8 +1,10 @@
 "use client";
 
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { api } from "@/convex/_generated/api";
 import { appLocale } from "@/lib/i18n/locale";
 import { useCompany, usePosQuery } from "@/lib/pos/store";
@@ -521,14 +523,14 @@ function MemoryReader({
         autorizados. Leitura experimental: ainda não testada com o leitor real.
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <select
+        <SelectField
           className="h-8 rounded-md border bg-background px-2 text-sm"
           onChange={(e) => setKeyType(Number(e.target.value))}
           value={keyType}
         >
           <option value={KEY_A}>Chave A</option>
           <option value={KEY_B}>Chave B</option>
-        </select>
+        </SelectField>
         <Input
           autoComplete="off"
           className="h-8 w-48 font-mono"

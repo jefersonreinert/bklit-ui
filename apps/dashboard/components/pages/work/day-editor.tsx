@@ -9,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { TimeInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
@@ -143,21 +144,19 @@ export function DayEditorPage({ dayKey }: { dayKey: string }) {
                 <div className="grid grid-cols-2 gap-2">
                   <div className="flex min-w-0 flex-col gap-1 text-muted-foreground text-xs">
                     Início
-                    <Input
+                    <TimeInput
                       aria-label="Início"
                       className="w-full min-w-0 appearance-none [&::-webkit-date-and-time-value]:text-left"
                       onChange={(e) => update(s.id, { start: e.target.value })}
-                      type="time"
                       value={s.start}
                     />
                   </div>
                   <div className="flex min-w-0 flex-col gap-1 text-muted-foreground text-xs">
                     Fim
-                    <Input
+                    <TimeInput
                       aria-label="Fim"
                       className="w-full min-w-0 appearance-none [&::-webkit-date-and-time-value]:text-left"
                       onChange={(e) => update(s.id, { end: e.target.value })}
-                      type="time"
                       value={s.end}
                     />
                   </div>

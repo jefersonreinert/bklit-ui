@@ -1,15 +1,16 @@
 "use client";
 
-import { appLocale } from "@/lib/i18n/locale";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { ContractFields } from "@/lib/hr/contract";
 import { contractPdf, savePdf } from "@/lib/hr/contract-pdf";
+import { appLocale } from "@/lib/i18n/locale";
 import { cn } from "@/lib/utils";
 import { ContractPaper } from "./contract-paper";
 import { SignaturePad } from "./signature-pad";
@@ -149,19 +150,17 @@ function CreateForm({
       <div className="grid grid-cols-2 gap-2">
         <label className="flex flex-col gap-1" htmlFor="ct-start">
           Início
-          <Input
+          <DateInput
             id="ct-start"
             onChange={(e) => setF({ ...f, startDate: e.target.value })}
-            type="date"
             value={f.startDate}
           />
         </label>
         <label className="flex flex-col gap-1" htmlFor="ct-end">
           Término (vazio = indeterminado)
-          <Input
+          <DateInput
             id="ct-end"
             onChange={(e) => setF({ ...f, endDate: e.target.value })}
-            type="date"
             value={f.endDate}
           />
         </label>

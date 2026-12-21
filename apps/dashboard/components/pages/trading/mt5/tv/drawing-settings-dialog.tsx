@@ -1,3 +1,4 @@
+import { SelectField } from "@/components/ui/select-field";
 // drawing-settings-dialog.tsx — Settings dialog for chart drawings (4 tabs: Style, Text, Coordinates, Visibility)
 import { useState, useRef } from "react"
 import { X, Pencil } from "lucide-react"
@@ -165,7 +166,7 @@ function LineWidthBtns({ value, onChange }: { value: number; onChange: (v: 1 | 2
 
 function Select({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
   return (
-    <select
+    <SelectField
       value={value}
       onChange={e => onChange(e.target.value)}
       className="h-8 px-2 text-xs font-mono bg-card text-foreground border border-[var(--border)] outline-none cursor-pointer"
@@ -173,7 +174,7 @@ function Select({ value, options, onChange }: { value: string; options: string[]
       {options.map(o => (
         <option key={o} value={o} className="bg-card text-foreground">{o}</option>
       ))}
-    </select>
+    </SelectField>
   )
 }
 

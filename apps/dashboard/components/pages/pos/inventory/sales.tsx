@@ -4,7 +4,9 @@ import type { FunctionReturnType } from "convex/server";
 import { useMemo, useRef, useState } from "react";
 import { FullPage } from "@/components/dashboard/full-page";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -332,11 +334,7 @@ function CsvImport() {
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <Field label="Dia das vendas">
-          <Input
-            onChange={(e) => setDate(e.target.value)}
-            type="date"
-            value={date}
-          />
+          <DateInput onChange={(e) => setDate(e.target.value)} value={date} />
         </Field>
         <Button onClick={() => picker.current?.click()} variant="outline">
           Escolher CSV
@@ -455,7 +453,7 @@ export function VarianceSection() {
               {v.period.end} ({dateText(v.period.to)}).
             </p>
           </div>
-          <select
+          <SelectField
             className="h-9 rounded-lg border bg-background px-2 text-sm"
             onChange={(e) =>
               setCountId(
@@ -470,7 +468,7 @@ export function VarianceSection() {
                 {c.name} · {dateText(c.closedAt)}
               </option>
             ))}
-          </select>
+          </SelectField>
         </div>
         {rows.some((r) => r.usageValue !== null) ? (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

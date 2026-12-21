@@ -1,9 +1,11 @@
 "use client";
 
+
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { FullPage } from "@/components/dashboard/full-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Switch } from "@/components/ui/switch";
 import { api } from "@/convex/_generated/api";
 import { newRequestId } from "@/lib/ai/client";
@@ -590,7 +592,7 @@ function ItemEditor({ item, onClose }: { item: CatalogItem | "new" | null; onClo
         </div>
         <label className="flex flex-col gap-1.5 text-sm" htmlFor="lsk-i-group">
           Grupo contábil
-          <select
+          <SelectField
             className="h-11 rounded-lg border bg-background px-3 text-base"
             id="lsk-i-group"
             onChange={(e) => setGroupId(e.target.value ? Number(e.target.value) : "")}
@@ -602,7 +604,7 @@ function ItemEditor({ item, onClose }: { item: CatalogItem | "new" | null; onClo
                 {g.name}
               </option>
             ))}
-          </select>
+          </SelectField>
         </label>
         <span className="flex items-center justify-between text-sm">
           Ativo no POS

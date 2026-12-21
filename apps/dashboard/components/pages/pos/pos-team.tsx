@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { TimeInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import {
   Sheet,
@@ -243,19 +244,17 @@ function ShiftSheet({
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1.5 text-sm" htmlFor="sh-start">
               {t("Entrada")}
-              <Input
+              <TimeInput
                 id="sh-start"
                 onChange={(e) => setStart(e.target.value)}
-                type="time"
                 value={start}
               />
             </label>
             <label className="flex flex-col gap-1.5 text-sm" htmlFor="sh-end">
               {t("Saída")}
-              <Input
+              <TimeInput
                 id="sh-end"
                 onChange={(e) => setEnd(e.target.value)}
-                type="time"
                 value={end}
               />
             </label>

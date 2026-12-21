@@ -1,11 +1,11 @@
 "use client";
 
-import { appLocale } from "@/lib/i18n/locale";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { type FormEvent, useMemo, useState } from "react";
 import { PanelUnlock } from "@/components/dashboard/panel-unlock";
 import { Button } from "@/components/ui/button";
+import { MonthInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import {
   Sheet,
@@ -17,6 +17,7 @@ import {
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { DEFAULT_PAY, type PaySettings, payFor } from "@/lib/hr/pay";
+import { appLocale } from "@/lib/i18n/locale";
 import { cn } from "@/lib/utils";
 import { Notice, TelegramProvider } from "../telegram/telegram-shared";
 
@@ -140,11 +141,10 @@ function Hours() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Input
+        <MonthInput
           aria-label="Mês"
           className="w-auto"
           onChange={(e) => e.target.value && setMonth(e.target.value)}
-          type="month"
           value={month}
         />
         <Button onClick={exportCsv} size="sm" variant="outline">

@@ -1,7 +1,9 @@
 "use client";
 
+
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { SelectField } from "@/components/ui/select-field";
 import { Icon } from "@/lib/icons";
 import {
   type PineInput,
@@ -76,7 +78,7 @@ function Field({
   }
   if (options && options.length > 0) {
     return (
-      <select
+      <SelectField
         className={box}
         onChange={(e) => onChange(e.target.value)}
         value={String(value)}
@@ -86,7 +88,7 @@ function Field({
             {input.type === "source" ? (SOURCE_LABEL[o] ?? o) : o}
           </option>
         ))}
-      </select>
+      </SelectField>
     );
   }
   if (input.type === "color") {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { FullPage } from "@/components/dashboard/full-page";
 import { Button } from "@/components/ui/button";
+import { TimeInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -144,19 +145,17 @@ function HoursEditor({
                 <p className="flex-1 text-muted-foreground text-sm">Fechado</p>
               ) : (
                 <div className="flex flex-1 items-center gap-2">
-                  <Input
+                  <TimeInput
                     aria-label={`${WEEKDAYS_PT[i]} abre`}
                     className="h-9 w-24"
                     onChange={(e) => set(i, { open: e.target.value })}
-                    type="time"
                     value={d.open}
                   />
                   <span className="text-muted-foreground">–</span>
-                  <Input
+                  <TimeInput
                     aria-label={`${WEEKDAYS_PT[i]} fecha`}
                     className="h-9 w-24"
                     onChange={(e) => set(i, { close: e.target.value })}
-                    type="time"
                     value={d.close}
                   />
                 </div>

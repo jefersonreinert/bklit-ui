@@ -1,10 +1,12 @@
 "use client";
 
+
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/convex/_generated/api";
 import { appLocale } from "@/lib/i18n/locale";
@@ -251,7 +253,7 @@ function StructuredFields({
         return (
           <label className="flex flex-col gap-0.5 text-xs" key={f}>
             <span className="text-muted-foreground">{NOTE_FIELD_LABEL[f]}</span>
-            <select
+            <SelectField
               className="h-8 border bg-background px-1.5 text-sm"
               onChange={(e) => onChange(f, e.target.value)}
               value={current}
@@ -265,7 +267,7 @@ function StructuredFields({
               {list.map((o) => (
                 <option key={o}>{o}</option>
               ))}
-            </select>
+            </SelectField>
           </label>
         );
       })}

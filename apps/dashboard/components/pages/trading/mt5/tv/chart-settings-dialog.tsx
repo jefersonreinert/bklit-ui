@@ -1,5 +1,7 @@
 "use client";
 
+import { SelectField } from "@/components/ui/select-field";
+
 import { setTradeUi, useTradeUi } from "@/lib/journal/quick-trade";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -127,7 +129,7 @@ function Select({
 }) {
   return (
     <div className="relative flex items-center">
-      <select
+      <SelectField
         aria-label={label}
         className="h-9 max-w-[11rem] cursor-pointer appearance-none truncate rounded-full border bg-background py-0 pr-8 pl-3.5 text-sm shadow-xs outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50"
         onChange={(e) => onChange?.(e.target.value)}
@@ -138,11 +140,7 @@ function Select({
             {opt}
           </option>
         ))}
-      </select>
-      <Icon
-        className="pointer-events-none absolute right-2.5 size-4 text-muted-foreground"
-        name="IconChevronDownSmall"
-      />
+      </SelectField>
     </div>
   );
 }

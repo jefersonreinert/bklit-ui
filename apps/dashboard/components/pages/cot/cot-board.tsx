@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { SelectField } from "@/components/ui/select-field";
 import { type GroupStats, groupStats, netSeries } from "@/lib/cot/analytics";
 import {
   COT_GROUPS,
@@ -270,7 +271,7 @@ export function CotBoardPage() {
         </div>
         <label className="flex items-center gap-2 text-muted-foreground text-sm">
           Ordenar por
-          <select
+          <SelectField
             className="rounded-lg border bg-card px-2 py-1 text-foreground text-sm"
             onChange={(e) => setSort(e.target.value as Sort)}
             value={sort}
@@ -280,7 +281,7 @@ export function CotBoardPage() {
                 {l}
               </option>
             ))}
-          </select>
+          </SelectField>
         </label>
       </div>
 

@@ -1,7 +1,9 @@
 "use client";
 
+
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select-field";
 import {
   Sheet,
   SheetContent,
@@ -156,7 +158,7 @@ function ImportOptionsForm({
       </label>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">Importar dentro de</span>
-        <select
+        <SelectField
           className="h-10 rounded-xl border bg-card px-3"
           onChange={(e) => set({ parentId: e.target.value || null })}
           value={opts.parentId ?? ""}
@@ -167,7 +169,7 @@ function ImportOptionsForm({
               {n.title}
             </option>
           ))}
-        </select>
+        </SelectField>
       </label>
     </div>
   );

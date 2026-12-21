@@ -1,9 +1,11 @@
 "use client";
 
+
 import { useMemo, useState } from "react";
 import { ConfirmButton } from "@/components/dashboard/confirm-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import {
   Sheet,
   SheetContent,
@@ -826,7 +828,7 @@ function ProgramForm({
         </div>
         <div className="space-y-1 text-sm">
           <span className="text-muted-foreground text-xs">Prêmio</span>
-          <select
+          <SelectField
             aria-label="Prêmio"
             className={SELECT}
             onChange={(e) =>
@@ -836,7 +838,7 @@ function ProgramForm({
           >
             <option value="free">Item grátis (o mais barato do cartão)</option>
             <option value="amount">Desconto em valor</option>
-          </select>
+          </SelectField>
         </div>
       </div>
       {f.reward === "amount" ? (

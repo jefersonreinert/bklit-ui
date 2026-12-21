@@ -4,7 +4,9 @@ import type { FunctionReturnType } from "convex/server";
 import { useMemo, useState } from "react";
 import { FullPage } from "@/components/dashboard/full-page";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/convex/_generated/api";
@@ -158,7 +160,7 @@ function Suggestions({ data, onCreated }: { data: InvOverview; onCreated: (id: I
                 </div>
                 <div className="flex items-center gap-2">
                   {g.supplierId ? null : (
-                    <select
+                    <SelectField
                       className="h-9 rounded-lg border bg-background px-2 text-sm"
                       onChange={(e) => setChosen((c) => ({ ...c, [key]: e.target.value }))}
                       value={chosen[key] ?? ""}
@@ -169,7 +171,7 @@ function Suggestions({ data, onCreated }: { data: InvOverview; onCreated: (id: I
                           {x.name}
                         </option>
                       ))}
-                    </select>
+                    </SelectField>
                   )}
                   <Button disabled={busy || (!g.supplierId && !chosen[key])} onClick={() => create(g, key)} size="sm">
                     Criar pedido
@@ -376,7 +378,7 @@ function OrderDetail({ id, data, onClose }: { id: Id<"invOrders">; data: InvOver
         {draft ? (
           <div className="grid grid-cols-2 gap-3">
             <Field label="Entrega">
-              <Input onChange={(e) => setDelivery(e.target.value)} type="date" value={deliveryDate} />
+              <DateInput onChange={(e) => setDelivery(e.target.value)} value={deliveryDate} />
             </Field>
             <Field label="Observação para o fornecedor">
               <Input onChange={(e) => setNote(e.target.value)} value={orderNote} />

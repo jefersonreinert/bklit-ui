@@ -1,7 +1,9 @@
 "use client";
 
+
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select-field";
 import { AI_MODELS, DEFAULT_MODEL } from "@/lib/ai-models";
 import { codeFetch, post } from "@/lib/code/client";
 import type { CodeSessionSummary } from "@/lib/code/types";
@@ -41,7 +43,7 @@ function BranchSelect({
       .catch(() => setBranches([]));
   }, [repo]);
   return (
-    <select
+    <SelectField
       aria-label={`Branch de ${repo}`}
       className={cn(SELECT, "max-w-40")}
       onChange={(e) => onChange(e.target.value)}
@@ -53,7 +55,7 @@ function BranchSelect({
           {b}
         </option>
       ))}
-    </select>
+    </SelectField>
   );
 }
 
@@ -179,7 +181,7 @@ export function NewSession({
             ) : (
               <ConnectGithub />
             )}
-            <select
+            <SelectField
               aria-label="Modelo"
               className={cn(SELECT, "shrink-0")}
               onChange={(e) => setModel(e.target.value)}
@@ -190,8 +192,8 @@ export function NewSession({
                   {m.name.replace("Claude ", "")}
                 </option>
               ))}
-            </select>
-            <select
+            </SelectField>
+            <SelectField
               aria-label="Limite de gasto"
               className={cn(SELECT, "shrink-0")}
               onChange={(e) => setBudget(Number(e.target.value))}
@@ -202,7 +204,7 @@ export function NewSession({
                   Limite: {b.label}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </div>
         </div>
         {error ? (

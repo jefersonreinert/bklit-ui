@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DateRangeInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import {
   formatSigned,
@@ -85,19 +86,16 @@ export function MtHistory() {
             </button>
           ))}
         </div>
-        <Input
-          aria-label="De"
-          className="w-40"
-          onChange={(e) => setFrom(e.target.value)}
-          type="date"
-          value={from}
-        />
-        <Input
-          aria-label="Até"
-          className="w-40"
-          onChange={(e) => setTo(e.target.value)}
-          type="date"
-          value={to}
+        <DateRangeInput
+          aria-label="Período"
+          className="w-60"
+          from={from}
+          onChange={(r) => {
+            setFrom(r.from);
+            setTo(r.to);
+          }}
+          placeholder="Período"
+          to={to}
         />
         <Input
           aria-label="Símbolo"

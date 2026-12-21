@@ -4,14 +4,16 @@ import type { FunctionReturnType } from "convex/server";
 import { useMemo, useRef, useState } from "react";
 import { FullPage } from "@/components/dashboard/full-page";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Icon } from "@/lib/icons";
 import type { ExtractedInvoice } from "@/lib/invoices/types";
-import { BASE_PATH } from "@/lib/use-connectors";
 import { getSession, sendPos, useCompany, usePosQuery } from "@/lib/pos/store";
+import { BASE_PATH } from "@/lib/use-connectors";
 import { cn } from "@/lib/utils";
 import { DigitalInvoice, OriginalFiles } from "./invoice-digital";
 import {
@@ -431,7 +433,7 @@ function Header({ d, editable }: { d: Detail; editable: boolean }) {
     <div className={cn(CARD, "space-y-3")}>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Fornecedor">
-          <select
+          <SelectField
             className="h-10 w-full rounded-lg border bg-background px-2 text-sm"
             onChange={(e) => setSupplierId(e.target.value)}
             value={supplierId}
@@ -442,7 +444,7 @@ function Header({ d, editable }: { d: Detail; editable: boolean }) {
               </option>
             ))}
             <option value="new">Outro fornecedor…</option>
-          </select>
+          </SelectField>
         </Field>
         {supplierId === "new" ? (
           <Field label="Nome do fornecedor">
@@ -454,10 +456,10 @@ function Header({ d, editable }: { d: Detail; editable: boolean }) {
           </Field>
         )}
         <Field label="Data">
-          <Input onChange={(e) => setDate(e.target.value)} type="date" value={date} />
+          <DateInput onChange={(e) => setDate(e.target.value)} value={date} />
         </Field>
         <Field label="Vencimento">
-          <Input onChange={(e) => setDueDate(e.target.value)} type="date" value={dueDate} />
+          <DateInput onChange={(e) => setDueDate(e.target.value)} value={dueDate} />
         </Field>
         <Field label="Sem IVA">
           <NumberInput onChange={setSubtotal} value={subtotal} />

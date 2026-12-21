@@ -1,5 +1,6 @@
 "use client";
 
+
 import { useMutation, useQuery } from "convex/react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Switch } from "@/components/ui/switch";
 import { api } from "@/convex/_generated/api";
 import { appLocale } from "@/lib/i18n/locale";
@@ -177,7 +179,7 @@ function LightspeedSettings() {
               <div className="grid gap-3 sm:grid-cols-3">
                 <label className="flex flex-col gap-1.5 text-sm" htmlFor="lsk-env">
                   Ambiente
-                  <select
+                  <SelectField
                     className="h-10 rounded-lg border bg-background px-3 text-base sm:text-sm"
                     id="lsk-env"
                     onChange={(e) => setEnv(e.target.value as LskEnv)}
@@ -185,7 +187,7 @@ function LightspeedSettings() {
                   >
                     <option value="trial">{LSK_ENVS.trial.label}</option>
                     <option value="prod">{LSK_ENVS.prod.label}</option>
-                  </select>
+                  </SelectField>
                 </label>
                 <label className="flex flex-col gap-1.5 text-sm" htmlFor="lsk-id">
                   Client ID
@@ -270,7 +272,7 @@ function LightspeedSettings() {
                         </p>
                         {l.error ? <p className="text-destructive text-xs">{l.error}</p> : null}
                       </div>
-                      <select
+                      <SelectField
                         aria-label={`Bar ligado a ${l.name}`}
                         className="h-10 rounded-lg border bg-background px-3 text-base sm:text-sm"
                         disabled={busy}
@@ -291,7 +293,7 @@ function LightspeedSettings() {
                             {c.name}
                           </option>
                         ))}
-                      </select>
+                      </SelectField>
                       {l.company ? (
                         <span className="flex items-center gap-2 text-xs">
                           Sincronizar

@@ -1,8 +1,10 @@
 "use client";
 
+
 import { useEffect, useState } from "react";
 import { ConfirmButton } from "@/components/dashboard/confirm-button";
 import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select-field";
 import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
 import { loadFonts } from "@/lib/menu-canvas/fonts";
@@ -107,7 +109,7 @@ function Gallery() {
           <Icon className="size-5" name="IconPlusMedium" />
           <span className="font-medium">Design em branco</span>
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <SelectField
               aria-label="Tamanho"
               className="h-8 rounded-md border bg-background px-2 text-sm"
               onChange={(e) => setSize(e.target.value)}
@@ -118,7 +120,7 @@ function Gallery() {
                   {s.label}
                 </option>
               ))}
-            </select>
+            </SelectField>
             <Button onClick={() => create(blankDesign(size))} size="sm">
               Criar
             </Button>

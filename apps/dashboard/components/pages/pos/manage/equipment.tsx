@@ -4,6 +4,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useMemo, useRef, useState } from "react";
 import { FullPage } from "@/components/dashboard/full-page";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
@@ -433,7 +434,7 @@ function NewEquipment({ suppliers, onClose }: { suppliers: string[]; onClose: (i
             <NumberInput onChange={setUnitPrice} value={unitPrice} />
           </Field>
           <Field label="Comprado em">
-            <Input onChange={(e) => setDate(e.target.value)} type="date" value={date} />
+            <DateInput onChange={(e) => setDate(e.target.value)} value={date} />
           </Field>
           <Field label="Empresa onde comprou">
             <SupplierInput onChange={setSupplier} suppliers={suppliers} value={supplier} />
@@ -750,7 +751,7 @@ function MoveForm({
           </>
         ) : null}
         <Field label="Data">
-          <Input onChange={(e) => setDate(e.target.value)} type="date" value={date} />
+          <DateInput onChange={(e) => setDate(e.target.value)} value={date} />
         </Field>
         <Field label="Observação">
           <Input

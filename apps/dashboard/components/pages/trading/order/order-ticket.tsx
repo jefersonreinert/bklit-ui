@@ -1,9 +1,11 @@
 "use client";
 
+
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select-field";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import {
@@ -96,7 +98,7 @@ function QuoteHeader({
     <div className="grid grid-cols-[1fr_auto] items-end gap-2">
       <label className="flex flex-col gap-1 text-xs">
         <span className="text-muted-foreground">Ativo</span>
-        <select
+        <SelectField
           className="h-9 rounded-md border bg-background px-2 text-sm"
           onChange={(e) => onSymbol(e.target.value)}
           value={symbol}
@@ -104,7 +106,7 @@ function QuoteHeader({
           {[...new Set([symbol, ...symbols])].map((s) => (
             <option key={s}>{s}</option>
           ))}
-        </select>
+        </SelectField>
       </label>
       <div className="text-right text-xs tabular-nums">
         {quote ? (

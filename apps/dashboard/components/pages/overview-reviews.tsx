@@ -1,7 +1,9 @@
 "use client";
 
+
 import { useMemo, useState } from "react";
 import { ChartCard } from "@/components/dashboard/chart-card";
+import { SelectField } from "@/components/ui/select-field";
 import { api } from "@/convex/_generated/api";
 import { appLocale } from "@/lib/i18n/locale";
 import { usePosQuery } from "@/lib/pos/store";
@@ -203,7 +205,7 @@ export function GoogleReviews({
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2 text-sm">
               {multi ? (
-                <select
+                <SelectField
                   className="h-8 rounded-md border bg-background px-2"
                   onChange={(e) => setBar(e.target.value)}
                   value={bar}
@@ -214,9 +216,9 @@ export function GoogleReviews({
                       {b.name}
                     </option>
                   ))}
-                </select>
+                </SelectField>
               ) : null}
-              <select
+              <SelectField
                 className="h-8 rounded-md border bg-background px-2"
                 onChange={(e) => setStars(e.target.value as Stars)}
                 value={stars}
@@ -228,8 +230,8 @@ export function GoogleReviews({
                 <option value="3">3 estrelas</option>
                 <option value="2">2 estrelas</option>
                 <option value="1">1 estrela</option>
-              </select>
-              <select
+              </SelectField>
+              <SelectField
                 className="h-8 rounded-md border bg-background px-2"
                 onChange={(e) => setSort(e.target.value as Sort)}
                 value={sort}
@@ -237,7 +239,7 @@ export function GoogleReviews({
                 <option value="new">Mais recentes</option>
                 <option value="low">Piores primeiro</option>
                 <option value="high">Melhores primeiro</option>
-              </select>
+              </SelectField>
               <label className="flex items-center gap-1.5">
                 <input
                   checked={onlyText}

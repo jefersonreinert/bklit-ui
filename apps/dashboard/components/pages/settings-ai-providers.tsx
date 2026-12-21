@@ -1,5 +1,6 @@
 "use client";
 
+
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,6 +11,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { AiApiError, aiAction, fetchAiConfig } from "@/lib/ai/client";
@@ -17,13 +19,13 @@ import {
   AI_ERROR_KINDS,
   AI_ERROR_LABELS,
   AI_PROVIDERS,
-  AMBIGUOUS_KINDS,
   type AiConfigView,
   type AiErrorKind,
   type AiLogEntry,
   type AiProviderId,
   type AiProviderView,
   type AiRouterSettings,
+  AMBIGUOUS_KINDS,
 } from "@/lib/ai/providers-meta";
 import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
@@ -740,7 +742,7 @@ function RouterSettings({
       ) : null}
       <label className="flex items-center justify-between gap-3 text-sm" htmlFor="ai-timeout">
         Tempo máximo por provedor
-        <select
+        <SelectField
           className="h-9 rounded-lg border bg-background px-2 text-sm"
           id="ai-timeout"
           onChange={(e) => onChange({ timeoutMs: Number(e.target.value) })}
@@ -751,7 +753,7 @@ function RouterSettings({
               {t / 1000} s
             </option>
           ))}
-        </select>
+        </SelectField>
       </label>
     </section>
   );

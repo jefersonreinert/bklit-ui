@@ -1,3 +1,4 @@
+import { DateInput, TimeInput } from "@/components/ui/date-picker";
 import { useState } from "react";
 import { X, CalendarDays } from "lucide-react";
 
@@ -58,15 +59,15 @@ export function GoToDateDialog({ open, onClose, onGoTo }: GoToDateDialogProps) {
         {/* Body */}
         <div className="p-4 space-y-3">
           <div className="flex gap-2">
-            <input
-              type="date"
+            <DateInput
+             
               value={dateStr}
               onChange={(e) => setDateStr(e.target.value)}
               className="flex-1 h-8 px-2 text-xs font-mono bg-background border border-[var(--border)] text-foreground rounded-sm outline-none focus:border-accent cursor-pointer"
               autoFocus
             />
-            <input
-              type="time"
+            <TimeInput
+             
               value={timeStr}
               onChange={(e) => setTimeStr(e.target.value)}
               className="w-24 h-8 px-2 text-xs font-mono bg-background border border-[var(--border)] text-foreground rounded-sm outline-none focus:border-accent cursor-pointer"

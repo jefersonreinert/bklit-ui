@@ -1,7 +1,9 @@
 "use client";
 
+
 import { type ReactNode, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -103,7 +105,7 @@ function ChoiceInput({
   onChange: (v: unknown) => void;
 }) {
   return (
-    <select
+    <SelectField
       aria-label={name}
       className="h-9 rounded-md border bg-background px-2 text-sm"
       onChange={(e) =>
@@ -119,7 +121,7 @@ function ChoiceInput({
           {String(c)}
         </option>
       ))}
-    </select>
+    </SelectField>
   );
 }
 

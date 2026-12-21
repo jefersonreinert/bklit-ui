@@ -1,8 +1,10 @@
 "use client";
 
+
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Icon, type IconName } from "@/lib/icons";
 import {
   DESIGN_FONTS,
@@ -863,7 +865,7 @@ export function PropertiesPanel({
           </div>
           <label className="flex flex-col gap-1 text-muted-foreground text-xs">
             Tamanho da página
-            <select
+            <SelectField
               className="h-8 rounded-md border bg-background px-2 text-foreground text-sm"
               onChange={(e) => {
                 const s = PAGE_SIZES.find((x) => x.id === e.target.value);
@@ -885,7 +887,7 @@ export function PropertiesPanel({
                   {s.label}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </label>
         </Section>
         <Section title="Página">

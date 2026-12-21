@@ -1,6 +1,8 @@
 "use client";
 
+
 import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select-field";
 import { Switch } from "@/components/ui/switch";
 import {
   MCP_PRESETS,
@@ -236,7 +238,7 @@ function SubagentCard({
           placeholder="code-reviewer"
           value={sub.name}
         />
-        <select
+        <SelectField
           aria-label="Modelo do subagente"
           className={cn(inputClass, "w-auto flex-[1_1_8rem] sm:max-w-44")}
           onChange={(e) => set({ model: e.target.value })}
@@ -247,7 +249,7 @@ function SubagentCard({
               {m.label}
             </option>
           ))}
-        </select>
+        </SelectField>
         <RemoveButton label="Remover subagente" onClick={onRemove} />
       </div>
       <Field

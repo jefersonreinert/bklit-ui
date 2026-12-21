@@ -1,9 +1,11 @@
 "use client";
 
+
 import { useMemo, useState } from "react";
 import { FullPage } from "@/components/dashboard/full-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -227,14 +229,14 @@ function MoveDialog({ data, onClose }: { data: InvOverview; onClose: () => void 
 
         {kind === "transfer" ? (
           <Field label="Para">
-            <select className={SELECT} onChange={(e) => setTo(e.target.value)} value={to}>
+            <SelectField className={SELECT} onChange={(e) => setTo(e.target.value)} value={to}>
               <option value="">Escolha o bar…</option>
               {others.map((c) => (
                 <option key={c} value={c}>
                   {nameOf(c)}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </Field>
         ) : null}
 

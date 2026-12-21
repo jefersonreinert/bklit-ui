@@ -1,9 +1,11 @@
 "use client";
 
+
 import { useMemo, useState } from "react";
 import { FullPage } from "@/components/dashboard/full-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -501,7 +503,7 @@ function PurchaseEditor({
     <div className="space-y-3 p-4">
       <label className="block space-y-1 text-sm">
         <span className="text-muted-foreground text-xs">Fornecedor</span>
-        <select
+        <SelectField
           className={SELECT}
           disabled={!editable}
           onChange={(e) => setSupplierId(e.target.value)}
@@ -513,7 +515,7 @@ function PurchaseEditor({
               {s.name}
             </option>
           ))}
-        </select>
+        </SelectField>
       </label>
       {editable ? <ProductPicker onPick={add} products={products} /> : null}
       {receiving ? (
@@ -908,7 +910,7 @@ function Counts() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <select
+        <SelectField
           className={cn(SELECT, "w-auto")}
           onChange={(e) => setCategory(e.target.value)}
           value={category}
@@ -919,7 +921,7 @@ function Counts() {
               {c}
             </option>
           ))}
-        </select>
+        </SelectField>
         <Button onClick={start} size="sm">
           <Icon className="size-4" name="IconPlusLarge" />
           Nova contagem

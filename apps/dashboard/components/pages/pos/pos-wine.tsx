@@ -1,7 +1,9 @@
 "use client";
 
+
 import { useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import {
   Sheet,
   SheetContent,
@@ -298,7 +300,7 @@ export function WinesView() {
           placeholder={tx("Buscar vinho, uva ou torneira…")}
           value={query}
         />
-        <select
+        <SelectField
           aria-label={tx("País")}
           className="h-9 rounded-md border bg-transparent px-3 text-sm"
           onChange={(e) => setCountry(e.target.value || null)}
@@ -310,7 +312,7 @@ export function WinesView() {
               {c}
             </option>
           ))}
-        </select>
+        </SelectField>
       </div>
       <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
         {[null, ...colors].map((c) => (

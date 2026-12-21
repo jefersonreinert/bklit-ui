@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select-field";
 import {
   AGENT_TEMPLATES,
   CRON_PRESETS,
@@ -257,7 +258,7 @@ export function AgentCreateDialog({
                 </Field>
               </div>
               <Field label="Permissões">
-                <select
+                <SelectField
                   className="h-10 w-full rounded-xl border bg-background/60 px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
                   onChange={(e) => set({ permissionMode: e.target.value as PermissionMode })}
                   value={v.permissionMode}
@@ -267,7 +268,7 @@ export function AgentCreateDialog({
                       {m.label} — {m.description}
                     </option>
                   ))}
-                </select>
+                </SelectField>
               </Field>
             </div>
 

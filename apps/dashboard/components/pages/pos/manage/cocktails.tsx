@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from "react";
 import { FullPage } from "@/components/dashboard/full-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/convex/_generated/api";
@@ -18,9 +19,9 @@ import { CARD, Field, num, Pill, Tag } from "../inventory/shared";
 import {
   GARNISHES,
   GarnishArt,
-  type GlassKind,
   GLASSES,
   Glass,
+  type GlassKind,
   garnishKinds,
   glassKind,
   TOOLS,
@@ -456,7 +457,7 @@ function GuideEditor({ c, onClose }: { c: Cocktail; onClose: () => void }) {
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-sm">{i + 1}</span>
                 <ToolArt className="size-9" tool={toolOf(s.tool)} />
-                <select
+                <SelectField
                   className="h-9 flex-1 rounded-lg border bg-background px-2 text-sm"
                   onChange={(e) => patch(i, { tool: e.target.value })}
                   value={toolOf(s.tool)}
@@ -466,7 +467,7 @@ function GuideEditor({ c, onClose }: { c: Cocktail; onClose: () => void }) {
                       {label}
                     </option>
                   ))}
-                </select>
+                </SelectField>
                 <Button onClick={() => move(i, -1)} size="sm" variant="ghost">
                   ↑
                 </Button>

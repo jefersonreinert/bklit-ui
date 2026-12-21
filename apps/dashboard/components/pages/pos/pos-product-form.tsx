@@ -1,11 +1,12 @@
 "use client";
 
-import { CountrySelect } from "@/components/country-select";
-import { MediaPicker } from "./media-picker";
 import { type ReactNode, useMemo, useState } from "react";
+
+import { CountrySelect } from "@/components/country-select";
 import { FullPage } from "@/components/dashboard/full-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Switch } from "@/components/ui/switch";
 import { api } from "@/convex/_generated/api";
 import {
@@ -33,6 +34,7 @@ import {
 import type { PosProduct, StockMove, StockMoveKind } from "@/lib/pos/types";
 import { cn } from "@/lib/utils";
 import { SizeCopy } from "./inventory/size-copy";
+import { MediaPicker } from "./media-picker";
 import { cleanModifiers, ModifiersEditor } from "./pos-modifiers";
 import { WineEditor } from "./pos-wine";
 import { BarcodeScanner } from "./scan/barcode-scanner";
@@ -395,7 +397,7 @@ function CategoryFields({
             value={p.category}
           />
         ) : (
-          <select
+          <SelectField
             className={SELECT}
             id="ppf-cat"
             onChange={(e) => {
@@ -414,7 +416,7 @@ function CategoryFields({
               </option>
             ))}
             <option value={NEW}>+ Nova categoria…</option>
-          </select>
+          </SelectField>
         )}
       </label>
       <label className="flex flex-col gap-1.5 text-sm" htmlFor="ppf-sub">
@@ -431,7 +433,7 @@ function CategoryFields({
             value={p.subcategory ?? ""}
           />
         ) : (
-          <select
+          <SelectField
             className={SELECT}
             id="ppf-sub"
             onChange={(e) => {
@@ -451,7 +453,7 @@ function CategoryFields({
               </option>
             ))}
             <option value={NEW}>+ Nova subcategoria…</option>
-          </select>
+          </SelectField>
         )}
       </label>
     </div>

@@ -1,6 +1,8 @@
 "use client";
 
+
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Icon } from "@/lib/icons";
 import { saveSettings } from "@/lib/pos/store";
 import type { PosSettings } from "@/lib/pos/types";
@@ -17,7 +19,7 @@ export function PosSettingsCard({ settings }: { settings: PosSettings }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5 text-sm" htmlFor="pos-currency">
           Moeda
-          <select
+          <SelectField
             className="h-9 rounded-md border bg-transparent px-2"
             id="pos-currency"
             onChange={(e) => saveSettings({ currency: e.target.value })}
@@ -28,7 +30,7 @@ export function PosSettingsCard({ settings }: { settings: PosSettings }) {
                 {c}
               </option>
             ))}
-          </select>
+          </SelectField>
         </label>
         <label className="flex flex-col gap-1.5 text-sm" htmlFor="pos-tax">
           Taxa de serviço (%)

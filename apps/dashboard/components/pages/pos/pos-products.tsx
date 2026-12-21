@@ -1,11 +1,11 @@
 "use client";
 
-import { CountryFlag } from "@/components/country-select";
-import { MediaThumb } from "./media-picker";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { CountryFlag } from "@/components/country-select";
 import { FullPage } from "@/components/dashboard/full-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { api } from "@/convex/_generated/api";
@@ -34,6 +34,7 @@ import type { PosProduct } from "@/lib/pos/types";
 import { hidEnabled, setHidEnabled, startHidScanner } from "@/lib/scan/hid";
 import { onScan } from "@/lib/scan/hub";
 import { cn } from "@/lib/utils";
+import { MediaThumb } from "./media-picker";
 import { useCan } from "./pos-auth";
 import { CategoriesManager } from "./pos-categories";
 import { type AiSuggestion, ProductForm } from "./pos-product-form";
@@ -577,7 +578,7 @@ function FilterChips({
           </button>
         ))}
       </div>
-      <select
+      <SelectField
         aria-label="Ordenar"
         className="h-9 shrink-0 rounded-full border bg-transparent px-3 text-sm"
         onChange={(e) => onSort(e.target.value as Sort)}
@@ -588,7 +589,7 @@ function FilterChips({
             {s.label}
           </option>
         ))}
-      </select>
+      </SelectField>
     </div>
   );
 }

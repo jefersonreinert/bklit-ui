@@ -12,7 +12,9 @@ import {
 import { PanelUnlock } from "@/components/dashboard/panel-unlock";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import {
   Sheet,
   SheetContent,
@@ -398,7 +400,7 @@ function ProfileForm({ data }: { data: Employee }) {
       <div className="grid gap-3 sm:grid-cols-2">
         {text("nationality", "hr-nat", "Nacionalidade", "Ex.: Brazilian")}
         <Field id="hr-gender" label="Gênero (exigido no contrato)">
-          <select
+          <SelectField
             className="h-9 rounded-md border bg-transparent px-2"
             id="hr-gender"
             onChange={(e) => set("gender")(e.target.value)}
@@ -408,13 +410,12 @@ function ProfileForm({ data }: { data: Employee }) {
             <option value="Male">Masculino</option>
             <option value="Female">Feminino</option>
             <option value="Non-binary">Outro</option>
-          </select>
+          </SelectField>
         </Field>
         <Field id="hr-birth" label="Data de nascimento">
-          <Input
+          <DateInput
             id="hr-birth"
             onChange={(e) => set("birthDate")(e.target.value)}
-            type="date"
             value={f.birthDate}
           />
         </Field>
@@ -428,15 +429,14 @@ function ProfileForm({ data }: { data: Employee }) {
       <div className="grid gap-3 sm:grid-cols-2">
         {text("jobTitle", "hr-job", "Função", "Ex.: Bartender")}
         <Field id="hr-start" label="Início no emprego">
-          <Input
+          <DateInput
             id="hr-start"
             onChange={(e) => set("startDate")(e.target.value)}
-            type="date"
             value={f.startDate}
           />
         </Field>
         <Field id="hr-place" label="Local de trabalho">
-          <select
+          <SelectField
             className="h-9 rounded-md border bg-transparent px-2"
             id="hr-place"
             onChange={(e) => set("workplace")(e.target.value)}
@@ -448,10 +448,10 @@ function ProfileForm({ data }: { data: Employee }) {
                 {c.name}
               </option>
             ))}
-          </select>
+          </SelectField>
         </Field>
         <Field id="hr-pay" label="Forma de pagamento">
-          <select
+          <SelectField
             className="h-9 rounded-md border bg-transparent px-2"
             id="hr-pay"
             onChange={(e) => set("payType")(e.target.value)}
@@ -459,7 +459,7 @@ function ProfileForm({ data }: { data: Employee }) {
           >
             <option value="hourly">Por hora (ponto)</option>
             <option value="monthly">Salário mensal + extras</option>
-          </select>
+          </SelectField>
         </Field>
         {f.payType === "monthly"
           ? text("monthlySalary", "hr-salary", "Salário bruto mensal (€)")
@@ -704,10 +704,9 @@ function DocForm({
           value={form.number}
         />
         {kind.expires ? (
-          <Input
+          <DateInput
             aria-label="Vence em"
             onChange={(e) => setForm({ ...form, expiresAt: e.target.value })}
-            type="date"
             value={form.expiresAt}
           />
         ) : null}

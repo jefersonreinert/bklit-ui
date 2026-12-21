@@ -1,9 +1,11 @@
 "use client";
 
+
 import { useMemo, useState } from "react";
 import { ChartCard } from "@/components/dashboard/chart-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Switch } from "@/components/ui/switch";
 import { Icon } from "@/lib/icons";
 import { flows, merchantName } from "@/lib/personal-finance/analytics";
@@ -35,7 +37,7 @@ function TxnRow({ t, currency }: { t: Txn; currency: string }) {
           {t.pending ? " · pendente" : ""}
           {t.account === "pocket" ? " · cofrinho" : ""}
           <span aria-hidden>·</span>
-          <select
+          <SelectField
             aria-label="Categoria"
             className="field-sizing-content max-w-44 cursor-pointer truncate rounded bg-transparent hover:text-foreground"
             onChange={(e) => setCategory(t.id, e.target.value as CategoryId)}
@@ -46,7 +48,7 @@ function TxnRow({ t, currency }: { t: Txn; currency: string }) {
                 {CATEGORIES[id].label}
               </option>
             ))}
-          </select>
+          </SelectField>
         </span>
       </div>
       <div className="flex flex-col items-end">

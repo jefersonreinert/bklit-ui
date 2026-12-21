@@ -1,8 +1,10 @@
 "use client";
 
+
 import { AnimatePresence, motion } from "motion/react";
 import { type FormEvent, useEffect, useState } from "react";
 import { AiMascot } from "@/components/dashboard/ai-mascot";
+import { SelectField } from "@/components/ui/select-field";
 import type { WriteMode, WriterState } from "@/lib/ai/live-writer";
 import { setPreferredModel, usePreferredModel } from "@/lib/ai-model-pref";
 import { CHAT_MODELS, type ChatModelId } from "@/lib/ai-models";
@@ -385,7 +387,7 @@ export function NoteAiBar({
                   </button>
                 ))}
               </div>
-              <select
+              <SelectField
                 aria-label="Modelo da IA"
                 className="h-9 min-w-0 max-w-36 truncate rounded-full bg-muted/70 px-3 text-xs outline-none"
                 onChange={(e) =>
@@ -398,7 +400,7 @@ export function NoteAiBar({
                     {m.name.replace("Claude ", "")}
                   </option>
                 ))}
-              </select>
+              </SelectField>
               <button
                 aria-label="Escrever"
                 className="ml-auto flex size-10 items-center justify-center rounded-full text-white disabled:opacity-40"

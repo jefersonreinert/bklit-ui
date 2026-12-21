@@ -1,11 +1,11 @@
 "use client";
 
-import { appLocale } from "@/lib/i18n/locale";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import {
   Sheet,
   SheetContent,
@@ -14,6 +14,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { api } from "@/convex/_generated/api";
+import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
 import { TABLEO_ENVS, type TableoEnv } from "@/lib/reservations/tableo";
 import { cn } from "@/lib/utils";
@@ -394,7 +395,7 @@ function Mapping({ company, data }: { company: string; data: Status }) {
                   className="size-3.5 shrink-0 text-muted-foreground"
                   name="IconArrowRight"
                 />
-                <select
+                <SelectField
                   className="h-8 min-w-0 flex-1 rounded-md border bg-transparent px-2 text-xs"
                   onChange={(e) => {
                     const next = { ...map };
@@ -417,7 +418,7 @@ function Mapping({ company, data }: { company: string; data: Status }) {
                       {p.area} · {p.name} ({p.seats}p)
                     </option>
                   ))}
-                </select>
+                </SelectField>
               </div>
             );
           })}
@@ -426,7 +427,7 @@ function Mapping({ company, data }: { company: string; data: Status }) {
       {link.areas.length ? (
         <label className="flex flex-col gap-1 text-xs">
           Área do Tableo para reservas sem mesa
-          <select
+          <SelectField
             className="h-8 rounded-md border bg-transparent px-2"
             onChange={(e) => setArea(Number(e.target.value))}
             value={area ?? ""}
@@ -436,7 +437,7 @@ function Mapping({ company, data }: { company: string; data: Status }) {
                 {a.name}
               </option>
             ))}
-          </select>
+          </SelectField>
         </label>
       ) : null}
       <label className="flex items-center gap-2 text-xs">

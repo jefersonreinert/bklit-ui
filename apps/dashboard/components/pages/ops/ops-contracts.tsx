@@ -1,10 +1,12 @@
 "use client";
 
+
 import { useConvex, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { type FormEvent, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import {
@@ -362,7 +364,7 @@ function Builder({ company, onDone }: { company: string; onDone: () => void }) {
   ) => (
     <label className="flex flex-col gap-1" htmlFor={id}>
       {label}
-      <select
+      <SelectField
         className="h-9 rounded-md border bg-background px-2 text-sm"
         id={id}
         onChange={(e) => onChange(e.target.value as T)}
@@ -373,7 +375,7 @@ function Builder({ company, onDone }: { company: string; onDone: () => void }) {
             {l}
           </option>
         ))}
-      </select>
+      </SelectField>
     </label>
   );
 
@@ -398,7 +400,7 @@ function Builder({ company, onDone }: { company: string; onDone: () => void }) {
       <Section title="Funcionário">
         <label className="flex flex-col gap-1 sm:col-span-2" htmlFor="oc-who">
           Puxar da ficha do RH (opcional)
-          <select
+          <SelectField
             className="h-9 rounded-md border bg-background px-2 text-sm"
             id="oc-who"
             onChange={(e) => {
@@ -413,7 +415,7 @@ function Builder({ company, onDone }: { company: string; onDone: () => void }) {
                 {p.jobTitle ? ` · ${p.jobTitle}` : ""}
               </option>
             ))}
-          </select>
+          </SelectField>
         </label>
         {field("oc-name", "Nome completo", f.name, (v) => set({ name: v }), {
           autoComplete: "off",

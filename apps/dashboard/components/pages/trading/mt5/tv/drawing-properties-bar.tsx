@@ -1,3 +1,4 @@
+import { SelectField } from "@/components/ui/select-field";
 // drawing-properties-bar.tsx — Quick edit toolbar shown when a drawing is selected
 import { useRef } from "react"
 import { Bold, Italic, Copy, Trash2, Settings, Lock, Unlock, Eye, EyeOff } from "lucide-react"
@@ -160,7 +161,7 @@ export function DrawingPropertiesBar({
           >
             <Italic className="w-3 h-3" />
           </Btn>
-          <select
+          <SelectField
             value={s.fontSize}
             onChange={e => onStyleUpdate({ fontSize: Number(e.target.value) })}
             className="h-7 px-1 text-[11px] font-mono bg-transparent text-draw-icon border-0 outline-none cursor-pointer shrink-0"
@@ -170,7 +171,7 @@ export function DrawingPropertiesBar({
                 {sz}
               </option>
             ))}
-          </select>
+          </SelectField>
         </>
       )}
 

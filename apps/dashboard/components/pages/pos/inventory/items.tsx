@@ -1,11 +1,12 @@
 "use client";
 
-import { CountryFlag, CountrySelect } from "@/components/country-select";
-import { MediaPicker, MediaThumb } from "../media-picker";
 import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { CountryFlag, CountrySelect } from "@/components/country-select";
 import { FullPage } from "@/components/dashboard/full-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Icon } from "@/lib/icons";
@@ -18,6 +19,7 @@ import {
 import { sendPos, useCompany, usePos } from "@/lib/pos/store";
 import { onScan } from "@/lib/scan/hub";
 import { cn } from "@/lib/utils";
+import { MediaPicker, MediaThumb } from "../media-picker";
 import { BarcodeScanner } from "../scan/barcode-scanner";
 import {
   CARD,
@@ -453,7 +455,7 @@ function ItemEditor({
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Categoria">
-            <select
+            <SelectField
               className={SELECT}
               onChange={(e) => set({ category: e.target.value })}
               value={d.category}
@@ -463,10 +465,10 @@ function ItemEditor({
                   {c.label}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </Field>
           <Field label="Unidade de controle">
-            <select
+            <SelectField
               className={SELECT}
               onChange={(e) => {
                 const unit = e.target.value as InvUnit;
@@ -481,7 +483,7 @@ function ItemEditor({
               <option value="ml">ml (líquidos)</option>
               <option value="g">g (peso)</option>
               <option value="un">unidade</option>
-            </select>
+            </SelectField>
           </Field>
         </div>
         {d.unit !== "un" ? (

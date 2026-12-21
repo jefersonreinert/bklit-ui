@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import {
   Sheet,
@@ -327,10 +328,9 @@ function CreateForm({ onCreated }: { onCreated: (codes: string[]) => void }) {
         </label>
         <label className="col-span-2 flex flex-col gap-1.5" htmlFor="pv-exp">
           Válido até (opcional)
-          <Input
+          <DateInput
             id="pv-exp"
             onChange={(e) => setExpires(e.target.value)}
-            type="date"
             value={expires}
           />
         </label>

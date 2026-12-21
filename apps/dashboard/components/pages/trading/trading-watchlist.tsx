@@ -1,5 +1,6 @@
 "use client";
 
+
 import {
   type DragEvent,
   memo,
@@ -8,8 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { useSparks } from "@/lib/markets/use-overview";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Icon } from "@/lib/icons";
 import { groupBySection, splitPips } from "@/lib/markets/sections";
 import {
@@ -28,6 +29,7 @@ import {
   toggleFlag,
   type WatchItem,
 } from "@/lib/markets/trading";
+import { useSparks } from "@/lib/markets/use-overview";
 import { cn } from "@/lib/utils";
 import { BrokerSections } from "./broker-sections";
 import { ExchangeSections } from "./exchange-sections";
@@ -345,7 +347,7 @@ function EditRow({
       <span className="min-w-0 flex-1 truncate font-medium text-sm">
         {item.label}
       </span>
-      <select
+      <SelectField
         aria-label={`Secção de ${item.label}`}
         className="h-8 max-w-28 rounded-md border bg-background px-1 text-xs"
         onChange={(e) => setItemSection(item.symbol, e.target.value)}
@@ -356,7 +358,7 @@ function EditRow({
             {s}
           </option>
         ))}
-      </select>
+      </SelectField>
       <button
         aria-label={item.flag ? "Desmarcar" : "Marcar"}
         aria-pressed={Boolean(item.flag)}

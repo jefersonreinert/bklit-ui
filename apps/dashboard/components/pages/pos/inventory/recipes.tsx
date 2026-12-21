@@ -1,14 +1,17 @@
 "use client";
 
+
 import type { FunctionReturnType } from "convex/server";
 import { type ReactNode, useMemo, useState } from "react";
 import { FullPage } from "@/components/dashboard/full-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { Icon, type IconName } from "@/lib/icons";
 import {
   type CostRecipe,
   DEFAULT_TARGETS,
@@ -23,7 +26,6 @@ import {
   invCategoryLabel,
 } from "@/lib/inventory/units";
 import { sendPos, useCompany, usePos, usePosQuery } from "@/lib/pos/store";
-import { Icon, type IconName } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import {
   CARD,
@@ -540,7 +542,7 @@ function RecipeEditor({
             </Field>
           </div>
           <Field label="Categoria">
-            <select
+            <SelectField
               className={SELECT}
               onChange={(e) => setCategory(e.target.value)}
               value={category}
@@ -550,7 +552,7 @@ function RecipeEditor({
                   {c.label}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </Field>
           {kind === "prep" ? (
             <>
@@ -558,7 +560,7 @@ function RecipeEditor({
                 <NumberInput onChange={setYieldQty} value={yieldQty} />
               </Field>
               <Field label="Unidade">
-                <select
+                <SelectField
                   className={SELECT}
                   onChange={(e) => setYieldUnit(e.target.value as InvUnit)}
                   value={yieldUnit}
@@ -566,7 +568,7 @@ function RecipeEditor({
                   <option value="ml">ml</option>
                   <option value="g">g</option>
                   <option value="un">unidades</option>
-                </select>
+                </SelectField>
               </Field>
             </>
           ) : null}
@@ -725,7 +727,7 @@ function RecipeEditor({
             <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2">
                 <Field label="Produto do POS">
-                  <select
+                  <SelectField
                     className={SELECT}
                     onChange={(e) => setProductId(e.target.value)}
                     value={productId}
@@ -739,7 +741,7 @@ function RecipeEditor({
                           {p.name}
                         </option>
                       ))}
-                  </select>
+                  </SelectField>
                 </Field>
               </div>
               {productId ? (
@@ -1078,7 +1080,7 @@ function NewIngredient({
           />
         </Field>
         <Field label="Categoria">
-          <select
+          <SelectField
             className={SELECT}
             onChange={(e) => pickCategory(e.target.value)}
             value={category}
@@ -1088,11 +1090,11 @@ function NewIngredient({
                 {c.label}
               </option>
             ))}
-          </select>
+          </SelectField>
         </Field>
         <div className="grid grid-cols-3 gap-3">
           <Field label="Medido em">
-            <select
+            <SelectField
               className={SELECT}
               onChange={(e) => setUnit(e.target.value as InvUnit)}
               value={unit}
@@ -1100,7 +1102,7 @@ function NewIngredient({
               <option value="g">gramas</option>
               <option value="ml">ml</option>
               <option value="un">unidades</option>
-            </select>
+            </SelectField>
           </Field>
           <Field label="Embalagem">
             <Input

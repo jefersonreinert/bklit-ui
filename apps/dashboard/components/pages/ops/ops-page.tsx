@@ -5,7 +5,9 @@ import type { FunctionReturnType } from "convex/server";
 import { type FormEvent, useMemo, useRef, useState } from "react";
 import { PanelUnlock } from "@/components/dashboard/panel-unlock";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import {
   Sheet,
   SheetContent,
@@ -372,10 +374,9 @@ function FillSheet({
             <div className="grid grid-cols-2 gap-2">
               <label className="flex flex-col gap-1 text-sm" htmlFor="op-day">
                 Data
-                <Input
+                <DateInput
                   id="op-day"
                   onChange={(e) => setDay(e.target.value)}
-                  type="date"
                   value={day}
                 />
               </label>
@@ -385,7 +386,7 @@ function FillSheet({
                   htmlFor="op-slot"
                 >
                   Horário
-                  <select
+                  <SelectField
                     className="h-9 rounded-md border bg-transparent px-2"
                     id="op-slot"
                     onChange={(e) => setSlot(e.target.value)}
@@ -394,7 +395,7 @@ function FillSheet({
                     {form.slots.map((s) => (
                       <option key={s}>{s}</option>
                     ))}
-                  </select>
+                  </SelectField>
                 </label>
               ) : null}
             </div>
@@ -551,7 +552,7 @@ function FormEditor({
           <div className="grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-1" htmlFor="fe-dept">
               Departamento
-              <select
+              <SelectField
                 className="h-9 rounded-md border bg-transparent px-2"
                 id="fe-dept"
                 onChange={(e) => setDept(e.target.value)}
@@ -562,11 +563,11 @@ function FormEditor({
                     {d.name}
                   </option>
                 ))}
-              </select>
+              </SelectField>
             </label>
             <label className="flex flex-col gap-1" htmlFor="fe-freq">
               Frequência
-              <select
+              <SelectField
                 className="h-9 rounded-md border bg-transparent px-2"
                 id="fe-freq"
                 onChange={(e) => setFrequency(e.target.value as Frequency)}
@@ -577,7 +578,7 @@ function FormEditor({
                     {FREQUENCY_LABEL[f]}
                   </option>
                 ))}
-              </select>
+              </SelectField>
             </label>
           </div>
           <label className="flex flex-col gap-1" htmlFor="fe-items">
@@ -819,7 +820,7 @@ function DocsTab({ company, data }: { company: string; data: Overview }) {
       >
         <p className="font-medium">Adicionar documento</p>
         <div className="grid gap-2 sm:grid-cols-2">
-          <select
+          <SelectField
             aria-label="Departamento"
             className="h-9 rounded-md border bg-transparent px-2"
             onChange={(e) => setDept(e.target.value)}
@@ -830,7 +831,7 @@ function DocsTab({ company, data }: { company: string; data: Overview }) {
                 {d.name}
               </option>
             ))}
-          </select>
+          </SelectField>
           <Input
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Título (ex.: Manual de alergênicos)"

@@ -10,6 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { DateInput, TimeInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
@@ -353,14 +354,13 @@ export function TimetableImportPage() {
 
           <div className="flex flex-col gap-1 text-muted-foreground text-xs">
             Semana (segunda-feira), se a escala não tiver datas
-            <Input
+            <DateInput
               aria-label="Semana (segunda-feira)"
               className={fieldClass}
               onChange={(e) =>
                 e.target.value &&
                 setWeek(dateKey(weekStart(fromKey(e.target.value))))
               }
-              type="date"
               value={week}
             />
           </div>
@@ -430,7 +430,7 @@ export function TimetableImportPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <div className="flex min-w-0 flex-col gap-1 text-muted-foreground text-xs">
                     Entrada
-                    <Input
+                    <TimeInput
                       aria-label="Entrada"
                       className={fieldClass}
                       onChange={(e) =>
@@ -439,17 +439,15 @@ export function TimetableImportPage() {
                           include: e.target.value !== "",
                         })
                       }
-                      type="time"
                       value={d.start}
                     />
                   </div>
                   <div className="flex min-w-0 flex-col gap-1 text-muted-foreground text-xs">
                     Saída
-                    <Input
+                    <TimeInput
                       aria-label="Saída"
                       className={fieldClass}
                       onChange={(e) => edit(d.id, { end: e.target.value })}
-                      type="time"
                       value={d.end}
                     />
                   </div>
@@ -465,11 +463,10 @@ export function TimetableImportPage() {
                 <span className="flex-1">
                   Dias sem saída na escala (ex.: “18-”) terminam às
                 </span>
-                <Input
+                <TimeInput
                   aria-label="Saída padrão"
                   className={`${fieldClass} w-32 shrink-0`}
                   onChange={(e) => setClosing(e.target.value || "23:00")}
-                  type="time"
                   value={closing}
                 />
               </div>

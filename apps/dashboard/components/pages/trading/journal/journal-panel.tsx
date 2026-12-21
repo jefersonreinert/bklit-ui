@@ -1,9 +1,11 @@
 "use client";
 
+
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PanelUnlock } from "@/components/dashboard/panel-unlock";
+import { SelectField } from "@/components/ui/select-field";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/convex/_generated/api";
 import { appLocale } from "@/lib/i18n/locale";
@@ -198,7 +200,7 @@ function Filters({
         ))}
       </div>
       {accounts.length > 1 ? (
-        <select
+        <SelectField
           aria-label="Conta"
           className={select}
           onChange={(e) => onAccount(e.target.value)}
@@ -210,9 +212,9 @@ function Filters({
             </option>
           ))}
           <option value={ALL_ACCOUNTS}>Todas as contas (somadas)</option>
-        </select>
+        </SelectField>
       ) : null}
-      <select
+      <SelectField
         aria-label="Ativo"
         className={select}
         onChange={(e) => onSymbol(e.target.value)}
@@ -222,7 +224,7 @@ function Filters({
         {symbols.map((s) => (
           <option key={s}>{s}</option>
         ))}
-      </select>
+      </SelectField>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { type ReactNode, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DateInput, MonthInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
 import { receiptPdf, sharePdf } from "@/lib/pos/print";
@@ -523,17 +524,15 @@ function Reports() {
           ))}
         </div>
         {unit === "day" ? (
-          <Input
+          <DateInput
             className="w-auto"
             onChange={(e) => e.target.value && setDay(e.target.value)}
-            type="date"
             value={day}
           />
         ) : (
-          <Input
+          <MonthInput
             className="w-auto"
             onChange={(e) => e.target.value && setMonth(e.target.value)}
-            type="month"
             value={month}
           />
         )}

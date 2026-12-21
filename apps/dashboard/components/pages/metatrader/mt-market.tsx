@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DateRangeInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { MT_TIMEFRAMES } from "@/lib/metatrader/catalog";
 import { pick, type Table, toTable } from "@/lib/metatrader/data";
 import { cn } from "@/lib/utils";
@@ -181,7 +183,7 @@ function CandlesBox({ hasRest }: { hasRest: boolean }) {
           onChange={(e) => setSymbol(e.target.value.toUpperCase())}
           value={symbol}
         />
-        <select
+        <SelectField
           aria-label="Tempo gráfico"
           className="h-9 rounded-md border bg-background px-2 text-sm"
           onChange={(e) => setTf(e.target.value)}
@@ -190,7 +192,7 @@ function CandlesBox({ hasRest }: { hasRest: boolean }) {
           {MT_TIMEFRAMES.map((t) => (
             <option key={t}>{t}</option>
           ))}
-        </select>
+        </SelectField>
         <Input
           aria-label="Quantidade"
           className="w-20"
@@ -221,19 +223,16 @@ function CandlesBox({ hasRest }: { hasRest: boolean }) {
           !hasRest && "opacity-60"
         )}
       >
-        <Input
-          aria-label="De"
-          className="w-40"
-          onChange={(e) => setFrom(e.target.value)}
-          type="date"
-          value={from}
-        />
-        <Input
-          aria-label="Até"
-          className="w-40"
-          onChange={(e) => setTo(e.target.value)}
-          type="date"
-          value={to}
+        <DateRangeInput
+          aria-label="Período"
+          className="w-60"
+          from={from}
+          onChange={(r) => {
+            setFrom(r.from);
+            setTo(r.to);
+          }}
+          placeholder="Período"
+          to={to}
         />
         <Button
           disabled={busy || !(from && to)}

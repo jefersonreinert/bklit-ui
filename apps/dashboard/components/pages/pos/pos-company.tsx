@@ -1,5 +1,6 @@
 "use client";
 
+
 import { useState } from "react";
 import {
   DropdownMenu,
@@ -8,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { api } from "@/convex/_generated/api";
 import { tx } from "@/lib/i18n";
 import { Icon } from "@/lib/icons";
@@ -161,7 +163,7 @@ function CompanyForm({
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Moeda
-          <select
+          <SelectField
             className="h-9 rounded-md border bg-transparent px-3 text-sm"
             onChange={(e) => setCurrency(e.target.value)}
             value={currency}
@@ -171,7 +173,7 @@ function CompanyForm({
                 {c}
               </option>
             ))}
-          </select>
+          </SelectField>
         </label>
         <div className="flex flex-col gap-1 text-sm">
           Cor

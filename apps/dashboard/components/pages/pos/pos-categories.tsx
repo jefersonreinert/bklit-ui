@@ -1,9 +1,11 @@
 "use client";
 
+
 import { type FormEvent, useState } from "react";
 import { FullPage } from "@/components/dashboard/full-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Icon } from "@/lib/icons";
@@ -345,7 +347,7 @@ function CategoryCard({
               {node.count ? (
                 <label className="flex flex-col gap-1.5" htmlFor={`move-${node.name}`}>
                   Mover os {node.count} itens para
-                  <select
+                  <SelectField
                     className="h-10 rounded-lg border bg-background px-3 text-base sm:text-sm"
                     id={`move-${node.name}`}
                     onChange={(e) => setMoveTo(e.target.value)}
@@ -357,7 +359,7 @@ function CategoryCard({
                         {o}
                       </option>
                     ))}
-                  </select>
+                  </SelectField>
                 </label>
               ) : (
                 <p>A categoria está vazia.</p>

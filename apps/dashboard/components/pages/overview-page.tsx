@@ -13,6 +13,7 @@ import { KpiCard } from "@/components/dashboard/kpi-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { DateRangeInput } from "@/components/ui/date-picker";
 import {
   Select,
   SelectContent,
@@ -406,30 +407,14 @@ export function RangeBar({
           ›
         </Button>
       </div>
-      <div className="flex items-center gap-1.5 text-sm">
-        <input
-          aria-label="De"
-          className="h-8 rounded-md border bg-background px-2 text-sm"
-          max={range.to}
-          onChange={(e) =>
-            e.target.value && onCustom({ from: e.target.value, to: range.to })
-          }
-          type="date"
-          value={range.from}
-        />
-        <span className="text-muted-foreground">até</span>
-        <input
-          aria-label="Até"
-          className="h-8 rounded-md border bg-background px-2 text-sm"
-          max={today}
-          min={range.from}
-          onChange={(e) =>
-            e.target.value && onCustom({ from: range.from, to: e.target.value })
-          }
-          type="date"
-          value={range.to}
-        />
-      </div>
+      <DateRangeInput
+        aria-label="Período"
+        className="h-8 w-auto"
+        from={range.from}
+        max={today}
+        onChange={(r) => onCustom(r)}
+        to={range.to}
+      />
     </div>
   );
 }

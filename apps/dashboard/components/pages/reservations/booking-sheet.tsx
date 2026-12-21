@@ -4,7 +4,9 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DateInput, TimeInput } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import {
   Sheet,
   SheetContent,
@@ -215,10 +217,9 @@ export function BookingSheet({
           <div className="grid grid-cols-3 gap-2">
             <label className="col-span-2 flex flex-col gap-1" htmlFor="bk-date">
               Data
-              <Input
+              <DateInput
                 id="bk-date"
                 onChange={(e) => setF({ ...f, date: e.target.value, time: "" })}
-                type="date"
                 value={f.date}
               />
             </label>
@@ -354,10 +355,9 @@ function SlotPicker({
         Mesa ocupada nunca é liberada.
       </label>
       {f.override ? (
-        <Input
+        <TimeInput
           aria-label="Hora"
           onChange={(e) => set("time", e.target.value)}
-          type="time"
           value={f.time}
         />
       ) : null}
@@ -464,7 +464,7 @@ function GuestFields({
         {editing ? null : (
           <label className="flex flex-col gap-1" htmlFor="bk-source">
             Origem
-            <select
+            <SelectField
               className="h-9 rounded-md border bg-transparent px-2"
               id="bk-source"
               onChange={(e) => set("source", e.target.value as Source)}
@@ -475,7 +475,7 @@ function GuestFields({
                   {SOURCE_META[s].label}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </label>
         )}
         {field("occasion", "bk-occasion", "Ocasião", "Aniversário, negócios…")}
