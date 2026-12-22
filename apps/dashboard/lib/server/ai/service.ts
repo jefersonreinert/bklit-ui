@@ -49,6 +49,11 @@ async function db() {
   if (!process.env.VERCEL) {
     return localAiDb;
   }
+  return convexDb();
+}
+
+/** Convex client signed as the AI router (server-only functions). */
+async function convexDb() {
   const url = convexUrl();
   const signed = await signPanelToken(SUBJECT);
   if (!(url && signed)) {
@@ -415,8 +420,11 @@ export async function recognize(input: {
   };
 }
 
-/** Convex client signed as the AI router (server-only functions). */
-export const routerClient = db;
+/**
+ * Convex for the sommelier (wine list, limits, chat log): always the real
+ * database, also on the desktop server, whose AI keys stay in a local file.
+ */
+export const routerClient = convexDb;
 
 /** Key and model of one provider, when it is turned on and has a key. */
 export async function providerKey(id: AiProviderId) {
@@ -426,6 +434,16 @@ export async function providerKey(id: AiProviderId) {
   return key
     ? { key, model: doc?.model || AI_PROVIDERS[id].suggested[0] || "" }
     : null;
+}
+
+/**
+ * The saved key of a provider, else its environment variable: on the
+ * online Worker the keys are Cloudflare secrets, not saved settings.
+ */
+export async function keyOrEnv(id: AiProviderId) {
+  const saved = await providerKey(id).catch(() => null);
+  const env = process.env[ENV_OF[id]];
+  return saved ?? (env ? { key: env, model: "" } : null);
 }
 
 /* ------------------------- whole app uses the keys ------------------------ */

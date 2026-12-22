@@ -4,12 +4,13 @@ import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { providerKey, routerClient } from "@/lib/server/ai/service";
 import { isCrossSite } from "@/lib/server/same-site";
-import { langOf } from "@/lib/sommelier/prompt";
 import {
   PROFILE_SYSTEM,
   parseProfile,
   profilePrompt,
 } from "@/lib/sommelier/profile";
+import { langOf } from "@/lib/sommelier/prompt";
+import { TOKEN } from "../guest";
 
 /**
  * The wine sheet of one wine for the guest page: the kept one, or written
@@ -23,7 +24,7 @@ const Body = z.object({
     .string()
     .min(20)
     .max(80)
-    .regex(/^[a-f0-9]+$/),
+    .regex(TOKEN),
   id: z.string().min(1).max(200),
   lang: z.string().max(8),
 });

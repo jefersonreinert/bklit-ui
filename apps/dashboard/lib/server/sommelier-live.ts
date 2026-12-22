@@ -1,6 +1,6 @@
 import { api } from "@/convex/_generated/api";
 import { langOf, liveVoiceOf } from "@/lib/sommelier/prompt";
-import { providerKey, routerClient } from "./ai/service";
+import { keyOrEnv, routerClient } from "./ai/service";
 
 /**
  * Live voice conversation for the AI sommelier: GPT-Live (OpenAI) does
@@ -59,7 +59,7 @@ export async function startLive(input: {
   if (!allowed.ok) {
     throw new LiveUnavailable(allowed.reason);
   }
-  const openai = await providerKey("openai");
+  const openai = await keyOrEnv("openai");
   if (!openai) {
     throw new LiveUnavailable("no key");
   }

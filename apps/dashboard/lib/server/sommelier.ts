@@ -10,7 +10,7 @@ import {
   PHOTO_TASK,
   turnContext,
 } from "@/lib/sommelier/prompt";
-import { providerKey, routerClient } from "./ai/service";
+import { keyOrEnv, providerKey, routerClient } from "./ai/service";
 import { naturalVoice } from "./sommelier-voice";
 
 /**
@@ -250,7 +250,7 @@ export async function speech(input: {
   if (!allowed.ok) {
     return null;
   }
-  const openai = await providerKey("openai");
+  const openai = await keyOrEnv("openai");
   if (!openai) {
     return null;
   }

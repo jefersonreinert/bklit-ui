@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { isCrossSite } from "@/lib/server/same-site";
 import { speech } from "@/lib/server/sommelier";
-import { guestIp } from "../guest";
+import { guestIp, TOKEN } from "../guest";
 
 /**
  * Natural voice for a piece of the sommelier's answer. 204 = use the
@@ -12,7 +12,7 @@ import { guestIp } from "../guest";
 export const dynamic = "force-dynamic";
 
 const Body = z.object({
-  t: z.string().min(20).max(80).regex(/^[a-f0-9]+$/),
+  t: z.string().min(20).max(80).regex(TOKEN),
   sid: z.string().min(8).max(64).regex(/^[\w-]+$/),
   lang: z.string().max(8),
   text: z.string().min(1).max(800),

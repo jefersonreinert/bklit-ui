@@ -1,5 +1,11 @@
 import type { NextRequest } from "next/server";
 
+/**
+ * The secret of a guest link: hex from newToken (convex/access), or the
+ * URL-safe form some older links have (keeps printed QR codes working).
+ */
+export const TOKEN = /^[\w-]+$/;
+
 /** Hash of the guest's network address: limits without keeping the IP. */
 export async function guestIp(request: NextRequest) {
   const raw =
