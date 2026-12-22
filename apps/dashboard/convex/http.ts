@@ -289,6 +289,29 @@ http.route({
  * Lightspeed Backoffice report snapshot from services/lightspeed-sync.
  */
 /**
+ * GET /tableo-bo/venues: which bars the Tableo robot reads (registry rows
+ * with the Tableo module and a slug). Same agent token as the sync.
+ */
+http.route({
+  path: "/tableo-bo/venues",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    const expected = process.env.LSB_TOKEN ?? "";
+    const given = request.headers.get("x-lsb-token") ?? "";
+    if (!(expected && sameToken(given, expected))) {
+      return json({ ok: false, error: "unauthorized" }, 401);
+    }
+    const venues = await ctx.runQuery(internal.venues.listInternal, {});
+    return json({
+      ok: true,
+      restaurants: venues
+        .filter((x) => x.active && x.modules.tableo && x.tableoSlug)
+        .map((x) => ({ slug: x.tableoSlug, company: x.key })),
+    });
+  }),
+});
+
+/**
  * Tableo mirror: one bar's reservations read (GET only) by the VPS
  * (services/tableo-sync). Same agent token as the Lightspeed sync.
  */

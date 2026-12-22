@@ -4,11 +4,11 @@ import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Status } from "@/lib/reservations/engine";
 import { cn } from "@/lib/utils";
+import { useVenueNames } from "@/lib/venues";
 import {
   localDay,
   STATUS_META,
   shiftDay,
-  VENUE_NAMES,
   WEEKDAYS,
 } from "./reservations-shared";
 
@@ -43,6 +43,7 @@ export function WeekView({
   date: string;
   onPick: (day: string) => void;
 }) {
+  const venueNames = useVenueNames();
   const from = mondayOf(date);
   const days = Array.from({ length: 7 }, (_, i) => shiftDay(from, i));
   const rows = useQuery(api.reservations.range, {
@@ -87,7 +88,7 @@ export function WeekView({
                   )}
                   key={r.id}
                   onClick={() => onPick(d)}
-                  title={`${STATUS_META[r.status].label}${company === "all" ? ` · ${VENUE_NAMES[r.company] ?? r.company}` : ""}`}
+                  title={`${STATUS_META[r.status].label}${company === "all" ? ` · ${venueNames[r.company] ?? r.company}` : ""}`}
                   type="button"
                 >
                   <span

@@ -21,13 +21,6 @@ import { requireStaff } from "./access";
 const PERMS = ["reports"] as const;
 const PLACES = "https://places.googleapis.com/v1";
 
-/** How each bar is found on Google the first time. */
-const SEARCH: Record<string, string> = {
-  vinomad: "VINOMAD Wine Grill Gather Valletta Waterfront Floriana Malta",
-  "the-brew": "The Brew Sliema Malta",
-  "ribs-house": "Ribs House by The Brew Naxxar Malta",
-};
-
 const DETAIL_FIELDS = [
   "id",
   "displayName",
@@ -51,11 +44,14 @@ export const configs = internalQuery({
   handler: async (ctx) => {
     const rows = await ctx.db.query("gPlaces").collect();
     const known = new Map(rows.map((r) => [r.company, r]));
-    return Object.entries(SEARCH).map(([company, search]) => ({
-      company,
-      search: known.get(company)?.search ?? search,
-      placeId: known.get(company)?.placeId ?? null,
-    }));
+    const venues = await ctx.db.query("venues").collect();
+    return venues
+      .filter((x) => x.active && x.googleQuery)
+      .map((x) => ({
+        company: x.key,
+        search: known.get(x.key)?.search ?? x.googleQuery ?? x.name,
+        placeId: known.get(x.key)?.placeId ?? null,
+      }));
   },
 });
 

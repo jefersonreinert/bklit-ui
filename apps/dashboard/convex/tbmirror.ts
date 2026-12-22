@@ -13,6 +13,7 @@ import {
   query,
 } from "./_generated/server";
 import { requireStaff } from "./access";
+import { venueOf } from "./venues";
 
 /**
  * Tableo reservations, read-only mirror. services/tableo-sync reads the
@@ -25,7 +26,6 @@ import { requireStaff } from "./access";
 const PERMS = ["reports"] as const;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
-const COMPANIES = new Set(["vinomad", "the-brew", "ribs-house"]);
 
 const str = (x: unknown, max = 200) => String(x ?? "").slice(0, max);
 const num = (x: unknown) => (Number.isFinite(Number(x)) ? Number(x) : 0);
@@ -204,7 +204,7 @@ export const ingest = internalMutation({
   handler: async (ctx, { body }) => {
     const b = (body ?? {}) as Record<string, unknown>;
     const company = str(b.company, 40);
-    if (!COMPANIES.has(company)) {
+    if (!(await venueOf(ctx, company))) {
       throw new ConvexError("unknown company");
     }
     const takenAt = num(b.takenAt) || Date.now();

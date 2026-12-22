@@ -26,6 +26,7 @@ import {
   type VenueSettings,
 } from "@/lib/reservations/engine";
 import { cn } from "@/lib/utils";
+import { useVenueKeys, useVenueNames } from "@/lib/venues";
 import { Notice, TelegramProvider } from "../telegram/telegram-shared";
 import { BookingSheet, type Reservation } from "./booking-sheet";
 import { MonthView, WeekView } from "./calendar-views";
@@ -38,8 +39,6 @@ import {
   SOURCE_META,
   STATUS_META,
   shiftDay,
-  VENUE_KEYS,
-  VENUE_NAMES,
   WEEKDAYS,
 } from "./reservations-shared";
 import { TableoSheet } from "./tableo-sheet";
@@ -73,6 +72,8 @@ type Sheetstate =
   | null;
 
 function Reservations() {
+  const venueNames = useVenueNames();
+  const venueKeys = useVenueKeys();
   const [company, setCompany] = useState("all");
   const [date, setDate] = useState(localDay);
   const [statusFilter, setStatusFilter] = useState<Status | "active" | "all">(
@@ -157,7 +158,7 @@ function Reservations() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {["all", ...VENUE_KEYS].map((k) => (
+        {["all", ...venueKeys].map((k) => (
           <button
             className={cn(
               "rounded-full border px-3 py-1.5 text-sm",
@@ -169,7 +170,7 @@ function Reservations() {
             onClick={() => setCompany(k)}
             type="button"
           >
-            {k === "all" ? "Todos os bares" : VENUE_NAMES[k]}
+            {k === "all" ? "Todos os bares" : venueNames[k]}
           </button>
         ))}
       </div>
@@ -559,6 +560,7 @@ function BookingCard({
   showVenue: boolean;
   onEdit: () => void;
 }) {
+  const venueNames = useVenueNames();
   const setStatus = useMutation(api.reservations.setStatus);
   const retry = useMutation(api.tableo.retry);
   const [more, setMore] = useState(false);
@@ -601,7 +603,7 @@ function BookingCard({
               className={cn("mr-1 inline-block size-2 rounded-full", src.dot)}
             />
             {src.label}
-            {showVenue ? ` · ${VENUE_NAMES[b.company] ?? b.company}` : ""}
+            {showVenue ? ` · ${venueNames[b.company] ?? b.company}` : ""}
             {tableNames ? ` · Mesa ${tableNames}` : ""}
             {!tableNames && b.tableoTables.length
               ? ` · Tableo ${b.tableoTables.join("+")} (sem mesa ligada)`
@@ -722,6 +724,7 @@ function SettingsSheet({
   company: string;
   onClose: () => void;
 }) {
+  const venueNames = useVenueNames();
   const info = useQuery(api.reservations.venue, { company });
   return (
     <Sheet onOpenChange={(o) => (o ? null : onClose())} open>
@@ -730,7 +733,7 @@ function SettingsSheet({
         side="right"
       >
         <SheetHeader className="border-b p-5">
-          <SheetTitle>Reservas · {VENUE_NAMES[company] ?? company}</SheetTitle>
+          <SheetTitle>Reservas · {venueNames[company] ?? company}</SheetTitle>
           <SheetDescription>
             Horários, duração, grupos e capacidade
           </SheetDescription>

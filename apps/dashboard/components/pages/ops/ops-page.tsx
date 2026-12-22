@@ -20,9 +20,15 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { savePdf } from "@/lib/hr/contract-pdf";
 import { Icon, type IconName } from "@/lib/icons";
-import { blankSheetPdf, fillingPdf, kitPdf, VENUES } from "@/lib/ops/sheet-pdf";
+import { blankSheetPdf, fillingPdf, kitPdf } from "@/lib/ops/sheet-pdf";
 import { FREQUENCY_LABEL, type Frequency } from "@/lib/ops/templates";
 import { cn } from "@/lib/utils";
+import {
+  sheetVenue,
+  useActiveVenues,
+  useVenueMap,
+  venueLogo,
+} from "@/lib/venues";
 import { Notice, TelegramProvider } from "../telegram/telegram-shared";
 import { ContractsTab } from "./ops-contracts";
 
@@ -36,7 +42,6 @@ type Overview = NonNullable<FunctionReturnType<typeof api.ops.overview>>;
 type Form = Overview["forms"][number];
 type Dept = Overview["departments"][number];
 
-const COMPANIES = ["the-brew", "ribs-house", "vinomad", "main"] as const;
 const today = () => new Date().toISOString().slice(0, 10);
 const fileName = (s: string) =>
   `${s
@@ -75,7 +80,8 @@ function VenueLogo({
   company: string;
   className?: string;
 }) {
-  const venue = VENUES[company];
+  const venue = sheetVenue(useVenueMap()[company], company);
+  const logo = venueLogo(venue);
   return (
     <span
       className={cn(
@@ -83,13 +89,13 @@ function VenueLogo({
         className
       )}
     >
-      {venue?.logo ? (
+      {logo ? (
         // biome-ignore lint/performance/noImgElement: static brand file
         <img
           alt=""
           className="max-h-full max-w-full object-contain"
           height={32}
-          src={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}${venue.logo}`}
+          src={logo}
           width={32}
         />
       ) : (
@@ -134,7 +140,12 @@ function Stat({
 }
 
 function Ops() {
-  const [company, setCompany] = useState<string>("the-brew");
+  const venues = useActiveVenues() ?? [];
+  const [picked, setCompany] = useState<string | null>(null);
+  const company =
+    picked && venues.some((v) => v.key === picked)
+      ? picked
+      : (venues[0]?.key ?? "main");
   const [tab, setTab] = useState<Tab>("forms");
   const data = useQuery(api.ops.overview, { company });
   const history = useQuery(api.ops.history, { company });
@@ -167,7 +178,7 @@ function Ops() {
       </header>
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        {COMPANIES.map((c) => {
+        {venues.map(({ key: c, color, name }) => {
           const active = company === c;
           return (
             <button
@@ -184,12 +195,12 @@ function Ops() {
             >
               <span
                 className="absolute inset-y-0 left-0 w-1"
-                style={{ background: VENUES[c]?.accent }}
+                style={{ background: color }}
               />
               <VenueLogo className="size-10 sm:size-11" company={c} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium text-sm">
-                  {VENUES[c]?.name ?? c}
+                  {name}
                 </span>
                 <span className="block truncate text-muted-foreground text-xs">
                   {active ? "Selecionado" : "Abrir"}
@@ -292,7 +303,7 @@ function FormsTab({ company, data }: { company: string; data: Overview }) {
   const [filling, setFilling] = useState<Form | null>(null);
   const [editing, setEditing] = useState<Form | "new" | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const venue = VENUES[company] ?? { name: company, accent: "#333" };
+  const venue = sheetVenue(useVenueMap()[company], company);
   const history = useQuery(api.ops.history, { company });
   const lastOf = useMemo(() => {
     const m = new Map<string, NonNullable<typeof history>[number]>();
@@ -853,7 +864,7 @@ function FormEditor({
 function HistoryTab({ company, data }: { company: string; data: Overview }) {
   const rows = useQuery(api.ops.history, { company });
   const [open, setOpen] = useState<string | null>(null);
-  const venue = VENUES[company] ?? { name: company, accent: "#333" };
+  const venue = sheetVenue(useVenueMap()[company], company);
   const deptOf = useMemo(() => {
     const m = new Map(
       data.forms.map((f) => [f.id as string, deptName(data, f.departmentId)])
@@ -954,7 +965,7 @@ function HistoryTab({ company, data }: { company: string; data: Overview }) {
 
 function HandbookCard({ company }: { company: string }) {
   const [busy, setBusy] = useState(false);
-  const venue = VENUES[company] ?? { name: company, accent: "#333" };
+  const venue = sheetVenue(useVenueMap()[company], company);
   const download = async () => {
     setBusy(true);
     try {

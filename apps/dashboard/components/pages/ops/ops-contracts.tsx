@@ -18,8 +18,8 @@ import {
   DEFAULT_CLAUSES,
   MIN_WEEKLY_WAGE,
 } from "@/lib/hr/contract";
-import { VENUES } from "@/lib/ops/sheet-pdf";
 import { cn } from "@/lib/utils";
+import { useVenueMap, useVenueNames } from "@/lib/venues";
 import { ContractCard, FrozenText } from "../hr/contracts-panel";
 
 /**
@@ -29,13 +29,6 @@ import { ContractCard, FrozenText } from "../hr/contracts-panel";
  * the PDF on the bar's letterhead. Same signing flow as the HR module.
  */
 
-/** Usual workplace address of each bar (editable per contract). */
-const ADDRESS: Record<string, string> = {
-  "the-brew": "74, The Strand, Sliema, Malta",
-  "ribs-house": "Naxxar, Malta",
-  vinomad: "Valletta Waterfront, Floriana, Malta",
-  main: "",
-};
 
 const CLAUSES: { key: keyof ContractClauses; label: string; help: string }[] = [
   {
@@ -145,6 +138,7 @@ function toFields(
   f: Form,
   s: Settings,
   company: string,
+  workplaceName: string,
   signer: { signatory: string; signatoryTitle: string }
 ): ContractFields {
   return {
@@ -158,7 +152,7 @@ function toFields(
     origin: f.origin,
     jobTitle: f.jobTitle,
     workplace: {
-      name: VENUES[company]?.name ?? company,
+      name: workplaceName || company,
       address: f.workplaceAddress,
     },
     date: today(),
@@ -178,6 +172,7 @@ function toFields(
 }
 
 export function ContractsTab({ company }: { company: string }) {
+  const names = useVenueNames();
   const list = useQuery(api.contracts.byCompany, { company });
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState<Filter>("open");
@@ -185,7 +180,7 @@ export function ContractsTab({ company }: { company: string }) {
     return <p className="text-muted-foreground text-sm">Carregando…</p>;
   }
   const rows = (list ?? []).filter((c) => inFilter(filter, c.status));
-  const bar = VENUES[company]?.name ?? company;
+  const bar = names[company] ?? company;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -244,6 +239,8 @@ export function ContractsTab({ company }: { company: string }) {
 }
 
 function Builder({ company, onDone }: { company: string; onDone: () => void }) {
+  const names = useVenueNames();
+  const venues = useVenueMap();
   const convex = useConvex();
   const settings = useQuery(api.payroll.settings, {});
   const employees = useQuery(api.hr.employees, {});
@@ -258,7 +255,8 @@ function Builder({ company, onDone }: { company: string; onDone: () => void }) {
     address: "",
     gender: "",
     jobTitle: "",
-    workplaceAddress: ADDRESS[company] ?? "",
+    // Usual workplace address of the bar (editable per contract)
+    workplaceAddress: venues[company]?.address ?? "",
     startDate: today(),
     endDate: "",
     probationMonths: "6",
@@ -300,7 +298,10 @@ function Builder({ company, onDone }: { company: string; onDone: () => void }) {
   };
 
   const fields = settings
-    ? toFields(f, settings, company, { signatory, signatoryTitle })
+    ? toFields(f, settings, company, names[company] ?? company, {
+        signatory,
+        signatoryTitle,
+      })
     : null;
   const low = fields && num(f.amount) > 0 ? belowMinimum(fields) : false;
 

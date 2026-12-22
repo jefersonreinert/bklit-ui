@@ -6,8 +6,9 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
-import { ContractPaper } from "./contract-paper";
 import { contractPdf, savePdf } from "@/lib/hr/contract-pdf";
+import { useBrand } from "@/lib/venues";
+import { ContractPaper } from "./contract-paper";
 import { SignaturePad } from "./signature-pad";
 
 /**
@@ -48,6 +49,7 @@ export function SignPage() {
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const venue = useBrand(c ? (c.company ?? c.fields?.company) : null);
 
   const load = useCallback(async (t: string) => {
     const url = process.env.NEXT_PUBLIC_CONVEX_URL;
@@ -130,7 +132,7 @@ export function SignPage() {
         <div className="flex flex-col gap-3 rounded-xl bg-emerald-500/10 p-4">
           <p className="font-semibold">Signed on {when(c.employeeSignedAt)}.</p>
           <p className="text-sm">Thank you, {c.employeeName}. Keep a copy:</p>
-          <Button onClick={async () => savePdf(await contractPdf(c), pdfName)}>
+          <Button onClick={async () => savePdf(await contractPdf({ ...c, venue }), pdfName)}>
             Download signed PDF
           </Button>
         </div>

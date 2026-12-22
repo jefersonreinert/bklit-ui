@@ -1,12 +1,16 @@
 "use client";
 
-import { pdfKit, VENUES } from "@/lib/ops/sheet-pdf";
+import { pdfKit } from "@/lib/ops/sheet-pdf";
+import type { SheetVenue } from "@/lib/venues";
 import { type ContractFields, textBlocks } from "./contract";
 
 /** Footer lines of a bar's letterhead (its contacts, or the employer). */
-export function letterheadFooter(company: string, fields: ContractFields) {
+export function letterheadFooter(
+  venue: SheetVenue | undefined,
+  fields: ContractFields
+) {
   return (
-    VENUES[company]?.footer ?? [
+    venue?.footer ?? [
       `${fields.employer.name.toUpperCase()}  |  ${fields.employer.regNo}`,
     ]
   );
@@ -17,6 +21,8 @@ export interface ContractPdfInput {
   fields: ContractFields;
   /** Bar of the contract (letterhead); falls back to fields.company. */
   company?: string | null;
+  /** Letterhead of that bar (from the venue registry). */
+  venue?: SheetVenue;
   /** The frozen text that was signed. */
   text: string;
   hash: string;
@@ -44,11 +50,10 @@ export async function contractPdf(c: ContractPdfInput) {
   const width = 210 - margin * 2;
 
   // Letterhead: the bar's logo on top and its contacts at the bottom
-  const company = c.company ?? c.fields.company ?? "";
-  const venue = VENUES[company];
+  const venue = c.venue;
   const logo = venue?.logo ? await pdfKit.image(venue.logo) : null;
   const accent = pdfKit.rgb(venue?.accent ?? "#444444");
-  const footer = letterheadFooter(company, c.fields);
+  const footer = letterheadFooter(venue, c.fields);
   const top = logo ? 42 : margin;
   const bottom = 297 - (venue ? 26 : margin);
   const letterhead = () => {

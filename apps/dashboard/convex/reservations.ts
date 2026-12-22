@@ -37,6 +37,7 @@ import { isPanel, requirePanel } from "./lib";
  */
 
 const KEY = /^[a-z0-9-]{1,40}$/;
+/** Booking reference prefix of the first bars; new ones use "RS". */
 export const PREFIX: Record<string, string> = {
   "the-brew": "TB",
   "ribs-house": "RH",

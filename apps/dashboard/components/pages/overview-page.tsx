@@ -38,6 +38,7 @@ import {
 } from "@/lib/lightspeed/ranges";
 import { useCompany, usePosQuery } from "@/lib/pos/store";
 import { cn } from "@/lib/utils";
+import { useVenueMap, venueLogo } from "@/lib/venues";
 import { LightspeedLogin } from "./lightspeed-login";
 import { ProductSales } from "./overview-products";
 import { GoogleReviews } from "./overview-reviews";
@@ -1549,15 +1550,6 @@ function Service({ data }: { data: Tempo | null | undefined }) {
 
 /* --------------------------------- logos --------------------------------- */
 
-/** Bars with a logo in /public/brands (VINOMAD also has a dark-theme one). */
-const BAR_LOGOS: Record<
-  string,
-  { light: string; dark?: string; wide?: boolean }
-> = {
-  vinomad: { light: "/brands/vinomad.png", dark: "/brands/vinomad-dark.png" },
-  "the-brew": { light: "/brands/the-brew.png" },
-  "ribs-house": { light: "/brands/ribs-house.png", wide: true },
-};
 
 /** A bar's logo following the theme (falls back to its name). */
 function BarLogo({
@@ -1569,7 +1561,10 @@ function BarLogo({
   name: string;
   className?: string;
 }) {
-  const logo = BAR_LOGOS[company];
+  const venue = useVenueMap()[company];
+  const logo = venue?.logo
+    ? { light: venueLogo(venue) ?? "", dark: venueLogo({ logo: venue.logoDark }) }
+    : null;
   if (!logo) {
     return (
       <span className={cn("font-semibold tracking-tight", className)}>
@@ -1588,7 +1583,7 @@ function BarLogo({
           logo.dark && "dark:hidden",
           className
         )}
-        src={`${BASE}${logo.light}`}
+        src={logo.light}
       />
       {logo.dark ? (
         // biome-ignore lint/performance/noImgElement: small static brand logo
@@ -1596,7 +1591,7 @@ function BarLogo({
         <img
           alt={name}
           className={cn("hidden w-auto object-contain dark:block", className)}
-          src={`${BASE}${logo.dark}`}
+          src={logo.dark}
         />
       ) : null}
     </>
@@ -1612,8 +1607,8 @@ function BarLogos({ bars }: { bars: { company: string; name: string }[] }) {
         <BarLogo
           className={cn(
             bars.length > 1 ? "h-12 sm:h-14" : "h-16 sm:h-20",
-            BAR_LOGOS[b.company]?.wide &&
-              (bars.length > 1 ? "max-w-[150px]" : "max-w-[220px]")
+            // width cap so wide logos line up with the square ones
+            bars.length > 1 ? "max-w-[150px]" : "max-w-[220px]"
           )}
           company={b.company}
           key={b.company}

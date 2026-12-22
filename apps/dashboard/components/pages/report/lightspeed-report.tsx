@@ -1,8 +1,8 @@
 "use client";
 
-import { appLocale } from "@/lib/i18n/locale";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { appLocale } from "@/lib/i18n/locale";
 import {
   type DayRange,
   daysIn,
@@ -10,6 +10,7 @@ import {
   weekdayName,
 } from "@/lib/lightspeed/ranges";
 import { usePosQuery } from "@/lib/pos/store";
+import { useVenueMap, venueLogo } from "@/lib/venues";
 import type { Product } from "../overview-products";
 
 /**
@@ -19,8 +20,6 @@ import type { Product } from "../overview-products";
  * Dashboard; needs the same login (reports permission).
  */
 
-const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-const BRAND_LOGOS = new Set(["vinomad", "the-brew", "ribs-house"]);
 
 type Row = Record<string, unknown>;
 const KEYS = [
@@ -99,6 +98,7 @@ function save(text: string, name: string) {
 
 export function LightspeedReport() {
   const p = useParams();
+  const venues = useVenueMap();
   const args =
     p?.company && p.from && p.to
       ? { company: p.company, from: p.from, to: p.to }
@@ -328,13 +328,13 @@ export function LightspeedReport() {
               Lightspeed (Backoffice) · valores com IVA salvo indicação
             </p>
           </div>
-          {BRAND_LOGOS.has(args.company) ? (
+          {venueLogo(venues[args.company]) ? (
             // biome-ignore lint/performance/noImgElement: printable report
             // eslint-disable-next-line @next/next/no-img-element
             <img
               alt=""
               className="h-16 w-auto"
-              src={`${BASE}/brands/${args.company}.png`}
+              src={venueLogo(venues[args.company])}
             />
           ) : null}
         </header>

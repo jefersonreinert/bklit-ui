@@ -22,12 +22,11 @@ import {
   type TableInfo,
 } from "@/lib/reservations/engine";
 import { cn } from "@/lib/utils";
+import { useVenueKeys, useVenueNames } from "@/lib/venues";
 import {
   errText,
   localDay,
   SOURCE_META,
-  VENUE_KEYS,
-  VENUE_NAMES,
 } from "./reservations-shared";
 
 /**
@@ -143,10 +142,12 @@ export function BookingSheet({
   preset,
   onClose,
 }: Props) {
+  const venueNames = useVenueNames();
+  const venueKeys = useVenueKeys();
   const create = useMutation(api.reservations.create);
   const update = useMutation(api.reservations.update);
   const [venue, setVenue] = useState(
-    booking?.company ?? (company === "all" ? "the-brew" : company)
+    booking?.company ?? (company === "all" ? (venueKeys[0] ?? "main") : company)
   );
   const [f, setF] = useState<Form>(() =>
     initial(date, booking, walkin, preset)
@@ -202,7 +203,7 @@ export function BookingSheet({
       >
         <SheetHeader className="border-b p-5">
           <SheetTitle>{sheetTitle(booking, walkin)}</SheetTitle>
-          <SheetDescription>{VENUE_NAMES[venue] ?? venue}</SheetDescription>
+          <SheetDescription>{venueNames[venue] ?? venue}</SheetDescription>
         </SheetHeader>
         <form className="flex flex-col gap-5 p-5 text-sm" onSubmit={submit}>
           {booking ? null : (
@@ -268,9 +269,11 @@ function VenuePicker({
   venue: string;
   onPick: (k: string) => void;
 }) {
+  const venueNames = useVenueNames();
+  const venueKeys = useVenueKeys();
   return (
     <div className="flex flex-wrap gap-1.5">
-      {VENUE_KEYS.map((k) => (
+      {venueKeys.map((k) => (
         <button
           className={cn(
             "rounded-full border px-3 py-1",
@@ -282,7 +285,7 @@ function VenuePicker({
           onClick={() => onPick(k)}
           type="button"
         >
-          {VENUE_NAMES[k]}
+          {venueNames[k]}
         </button>
       ))}
     </div>

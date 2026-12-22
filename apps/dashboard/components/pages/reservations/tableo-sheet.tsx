@@ -18,7 +18,8 @@ import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
 import { TABLEO_ENVS, type TableoEnv } from "@/lib/reservations/tableo";
 import { cn } from "@/lib/utils";
-import { errText, VENUE_KEYS, VENUE_NAMES } from "./reservations-shared";
+import { useVenueKeys, useVenueNames } from "@/lib/venues";
+import { errText } from "./reservations-shared";
 
 /**
  * Tableo link of a venue: token, webhook, sending bookings made here,
@@ -54,9 +55,11 @@ export function TableoSheet({
   company: string;
   onClose: () => void;
 }) {
+  const venueNames = useVenueNames();
+  const venueKeys = useVenueKeys();
   // Opened from "Todos os bares": pick the venue inside the sheet
   const [company, setCompany] = useState(
-    initial === "all" ? (VENUE_KEYS[0] ?? "main") : initial
+    initial === "all" ? (venueKeys[0] ?? "main") : initial
   );
   const data = useQuery(api.tableo.status, { company });
   return (
@@ -68,14 +71,14 @@ export function TableoSheet({
         <SheetHeader className="border-b p-5">
           <SheetTitle className="flex items-center gap-2">
             <Icon className="size-5" name="IconArrowsRepeat" />
-            Tableo · {VENUE_NAMES[company] ?? company}
+            Tableo · {venueNames[company] ?? company}
           </SheetTitle>
           <SheetDescription>
             Reservas do Tableo em tempo real nas Reservas e nas mesas do POS
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-wrap gap-1.5 border-b px-5 py-3">
-          {VENUE_KEYS.map((k) => (
+          {venueKeys.map((k) => (
             <button
               className={cn(
                 "rounded-full border px-3 py-1 text-xs",
@@ -87,7 +90,7 @@ export function TableoSheet({
               onClick={() => setCompany(k)}
               type="button"
             >
-              {VENUE_NAMES[k]}
+              {venueNames[k]}
             </button>
           ))}
         </div>

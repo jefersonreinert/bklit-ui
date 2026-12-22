@@ -3,15 +3,6 @@ import type { Source, Status } from "@/lib/reservations/engine";
 
 /** Labels and colours shared by the reservation screens. */
 
-export const VENUE_NAMES: Record<string, string> = {
-  "the-brew": "The Brew",
-  "ribs-house": "Ribs House",
-  vinomad: "Vinomad",
-  main: "Casa Brasa",
-};
-
-export const VENUE_KEYS = ["the-brew", "ribs-house", "vinomad", "main"];
-
 export const SOURCE_META: Record<Source, { label: string; dot: string }> = {
   website: { label: "Site", dot: "bg-sky-500" },
   instagram: { label: "Instagram", dot: "bg-pink-500" },

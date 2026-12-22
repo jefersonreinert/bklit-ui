@@ -33,6 +33,7 @@ const fields = {
   color: v.string(),
   tagline: v.optional(v.string()),
   logo: v.optional(v.string()),
+  logoDark: v.optional(v.string()),
   brand: v.optional(v.string()),
   region: v.optional(v.string()),
   legalName: v.optional(v.string()),
@@ -159,6 +160,7 @@ const KNOWN: Record<string, Partial<Venue>> = {
     logo: "/brands/the-brew.png",
     color: "#e30613",
     tagline: "Grill & Brewery · Sliema",
+    address: "74, The Strand, Sliema, Malta",
     legalName: "Tolok (Malta) Limited",
     footer: [
       "(356) 2703 0398  |  ENJOY@THEBREW.COM.MT",
@@ -173,6 +175,7 @@ const KNOWN: Record<string, Partial<Venue>> = {
     logo: "/brands/ribs-house.png",
     color: "#e30613",
     tagline: "Naxxar",
+    address: "Naxxar, Malta",
     legalName: "Tolok (Malta) Limited",
     tableoSlug: "ribs-house-by-the-brew-naxxar-malta",
     googleQuery: "Ribs House by The Brew Naxxar Malta",
@@ -181,8 +184,10 @@ const KNOWN: Record<string, Partial<Venue>> = {
   vinomad: {
     name: "Vinomad",
     logo: "/brands/vinomad.png",
+    logoDark: "/brands/vinomad-dark.png",
     color: "#7b1e2b",
     tagline: "Wine · Grill · Gather — Valletta Waterfront",
+    address: "Valletta Waterfront, Floriana, Malta",
     legalName: "Tolok (Malta) Limited",
     tableoSlug: "vinomad-malta",
     googleQuery: "VINOMAD Wine Grill Gather Valletta Waterfront Floriana Malta",
@@ -202,7 +207,21 @@ export const seed = internalMutation({
     const keys = new Set([...metas.map((m) => m.key), ...Object.keys(KNOWN)]);
     let added = 0;
     for (const key of keys) {
-      if (await venueOf(ctx, key)) {
+      const existing = await ctx.db
+        .query("venues")
+        .withIndex("by_key", (q) => q.eq("key", key))
+        .unique();
+      if (existing) {
+        // Only fill what is still empty (edits made in the app win)
+        const known = KNOWN[key] ?? {};
+        const missing = Object.fromEntries(
+          Object.entries(known).filter(
+            ([k]) => existing[k as keyof typeof existing] === undefined
+          )
+        );
+        if (Object.keys(missing).length > 0) {
+          await ctx.db.patch(existing._id, missing);
+        }
         continue;
       }
       const m = metas.find((x) => x.key === key);
@@ -220,7 +239,9 @@ export const seed = internalMutation({
         color: known.color ?? p.color ?? "#c96442",
         tagline: known.tagline ?? p.tagline,
         logo: known.logo,
+        logoDark: known.logoDark,
         legalName: known.legalName,
+        address: known.address,
         footer: known.footer,
         currency: settings.currency ?? "EUR",
         timezone: "Europe/Malta",
@@ -236,5 +257,28 @@ export const seed = internalMutation({
       added++;
     }
     return { added, total: keys.size };
+  },
+});
+
+/**
+ * Letterhead of one venue (name, logo, colour, legal name, contacts): public,
+ * as printed on its contracts, so the signing page can show it.
+ */
+export const brand = query({
+  args: { key: v.string() },
+  handler: async (ctx, { key }) => {
+    const x = await venueOf(ctx, key);
+    if (!x) {
+      return null;
+    }
+    return {
+      key: x.key,
+      name: x.name,
+      logo: x.logo,
+      color: x.color,
+      tagline: x.tagline,
+      legalName: x.legalName,
+      footer: x.footer,
+    };
   },
 });

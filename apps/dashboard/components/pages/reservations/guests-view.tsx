@@ -1,6 +1,5 @@
 "use client";
 
-import { appLocale } from "@/lib/i18n/locale";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { type FormEvent, useState } from "react";
@@ -15,9 +14,11 @@ import {
 } from "@/components/ui/sheet";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { appLocale } from "@/lib/i18n/locale";
 import type { Status } from "@/lib/reservations/engine";
 import { cn } from "@/lib/utils";
-import { errText, STATUS_META, VENUE_NAMES } from "./reservations-shared";
+import { useVenueNames } from "@/lib/venues";
+import { errText, STATUS_META } from "./reservations-shared";
 
 /**
  * Guests of every venue: visits, no-shows, favourite venue, VIP, notes and
@@ -27,6 +28,7 @@ import { errText, STATUS_META, VENUE_NAMES } from "./reservations-shared";
 type Guest = NonNullable<FunctionReturnType<typeof api.guests.get>>;
 
 export function GuestsView() {
+  const venueNames = useVenueNames();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Id<"resGuests"> | null>(null);
   const list = useQuery(api.guests.list, { q: q || undefined });
@@ -76,7 +78,7 @@ export function GuestsView() {
               reserva{g.bookings === 1 ? "" : "s"}
               {g.lastVisit ? ` · última ${g.lastVisit}` : ""}
               {g.favourite
-                ? ` · ${VENUE_NAMES[g.favourite] ?? g.favourite}`
+                ? ` · ${venueNames[g.favourite] ?? g.favourite}`
                 : ""}
             </span>
           </button>
@@ -135,6 +137,7 @@ function Stat({
 }
 
 function GuestBody({ g, onClose }: { g: Guest; onClose: () => void }) {
+  const venueNames = useVenueNames();
   const save = useMutation(api.guests.save);
   const forget = useMutation(api.guests.forget);
   const convex = useConvex();
@@ -213,7 +216,7 @@ function GuestBody({ g, onClose }: { g: Guest; onClose: () => void }) {
         <Stat label="Grupo médio" value={s.avgParty} />
         <Stat
           label="Bar preferido"
-          value={s.favourite ? (VENUE_NAMES[s.favourite] ?? s.favourite) : "—"}
+          value={s.favourite ? (venueNames[s.favourite] ?? s.favourite) : "—"}
         />
       </div>
       <form className="flex flex-col gap-3" onSubmit={submit}>
@@ -274,7 +277,7 @@ function GuestBody({ g, onClose }: { g: Guest; onClose: () => void }) {
             key={h.id}
           >
             <span>
-              {h.date} {h.time} · {VENUE_NAMES[h.company] ?? h.company} ·{" "}
+              {h.date} {h.time} · {venueNames[h.company] ?? h.company} ·{" "}
               {h.party} pax
             </span>
             <span

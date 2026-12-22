@@ -3,8 +3,8 @@
 import type { ContractFields } from "@/lib/hr/contract";
 import { textBlocks } from "@/lib/hr/contract";
 import { letterheadFooter } from "@/lib/hr/contract-pdf";
-import { VENUES } from "@/lib/ops/sheet-pdf";
 import { cn } from "@/lib/utils";
+import { useBrand } from "@/lib/venues";
 
 /**
  * A contract on screen as on paper: the bar's letterhead (logo on top,
@@ -23,9 +23,9 @@ export function ContractPaper({
 }) {
   const { title, lines } = textBlocks(text);
   const bar = company ?? fields?.company ?? "";
-  const venue = VENUES[bar];
+  const venue = useBrand(bar);
   const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-  const footer = venue && fields ? letterheadFooter(bar, fields) : [];
+  const footer = venue && fields ? letterheadFooter(venue, fields) : [];
   return (
     <article
       className={cn(

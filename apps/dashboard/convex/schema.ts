@@ -790,6 +790,8 @@ export default defineSchema({
     tagline: v.optional(v.string()),
     /** Public path or URL of the colour logo. */
     logo: v.optional(v.string()),
+    /** Logo for the dark theme, when the colour one does not read on it. */
+    logoDark: v.optional(v.string()),
     brand: v.optional(v.string()),
     region: v.optional(v.string()),
     legalName: v.optional(v.string()),

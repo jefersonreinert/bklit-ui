@@ -20,6 +20,7 @@ import {
   SOMMELIER_LANGS,
 } from "@/lib/sommelier/prompt";
 import { cn } from "@/lib/utils";
+import { useVenueMap, venueLogo } from "@/lib/venues";
 import { useCan } from "./pos-auth";
 import { SommelierQrCard } from "./sommelier-qr";
 
@@ -32,7 +33,6 @@ import { SommelierQrCard } from "./sommelier-qr";
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 /** Bars with a logo in /public/brands (used when the receipt has none). */
-const BRAND_LOGOS = new Set(["vinomad", "the-brew", "ribs-house"]);
 
 /** Guests open the link on their phones: never hand out a localhost address. */
 const PUBLIC_ORIGIN = "https://casa-brasa.casabrasa.workers.dev";
@@ -55,6 +55,7 @@ const when = (ms: number) =>
 
 export function SommelierView() {
   const company = useCompany();
+  const brandLogo = venueLogo(useVenueMap()[company]);
   const can = useCan();
   const data = usePosQuery(api.sommelier.settings, { company });
   const { receipt } = usePos();
@@ -220,9 +221,8 @@ export function SommelierView() {
             link={link}
             logo={
               receipt.logo ||
-              (BRAND_LOGOS.has(company)
-                ? `${BASE}/brands/${company}.png`
-                : null)
+brandLogo ||
+              null
             }
             name={receipt.businessName || company}
           />

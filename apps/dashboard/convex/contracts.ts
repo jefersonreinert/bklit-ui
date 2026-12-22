@@ -13,6 +13,7 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import { meta, newToken } from "./access";
 import { isPanel, requirePanel } from "./lib";
 import { hrSettings } from "./payroll";
+import { venueOf } from "./venues";
 
 /**
  * Contracts of employment with electronic signatures (simple electronic
@@ -26,12 +27,6 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 const MAX_SIGNATURE = 200_000;
 
-const WORKPLACES: Record<string, string> = {
-  "the-brew": "The Brew",
-  "ribs-house": "Ribs House by The Brew",
-  vinomad: "Vinomad",
-  main: "Casa Brasa",
-};
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -127,7 +122,7 @@ export const create = mutation({
       origin: profile.origin,
       jobTitle: user.jobTitle ?? "",
       workplace: {
-        name: WORKPLACES[place] ?? place,
+        name: (await venueOf(ctx, place))?.name ?? place,
         address: receipt.address ?? "",
       },
       company: place,
@@ -191,9 +186,6 @@ function checkCustom(a: {
   hourlyRate?: number;
   monthlySalary?: number;
 }) {
-  if (!WORKPLACES[a.company]) {
-    throw new ConvexError("Bar inválido.");
-  }
   if (clip(a.employee.name).length < 3) {
     throw new ConvexError("Escreva o nome completo do funcionário.");
   }
@@ -253,6 +245,10 @@ export const createCustom = mutation({
   handler: async (ctx, a) => {
     await requirePanel(ctx);
     checkCustom(a);
+    const venue = await venueOf(ctx, a.company);
+    if (!venue) {
+      throw new ConvexError("Bar inválido.");
+    }
     if (a.userId && !(await ctx.db.get(a.userId))) {
       throw new ConvexError("Funcionário não encontrado.");
     }
@@ -277,7 +273,7 @@ export const createCustom = mutation({
       origin: a.origin,
       jobTitle: clip(a.jobTitle, 80),
       workplace: {
-        name: WORKPLACES[a.company] ?? a.company,
+        name: venue.name,
         address: clip(a.workplaceAddress),
       },
       date: today(),

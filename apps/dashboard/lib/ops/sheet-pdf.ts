@@ -18,6 +18,7 @@ export interface SheetForm {
   note: string;
 }
 
+/** A venue's letterhead, from the registry (lib/venues sheetVenue). */
 export interface Venue {
   name: string;
   /** Public path of the colour logo, e.g. /brands/the-brew.png. */
@@ -30,35 +31,6 @@ export interface Venue {
   /** Letterhead footer lines (contacts), as on the bar's stationery. */
   footer?: string[];
 }
-
-export const VENUES: Record<string, Venue> = {
-  "the-brew": {
-    name: "The Brew",
-    logo: "/brands/the-brew.png",
-    accent: "#e30613",
-    tagline: "Grill & Brewery · Sliema",
-    legal: "Tolok (Malta) Limited",
-    footer: [
-      "(356) 2703 0398  |  ENJOY@THEBREW.COM.MT",
-      "WWW.THEBREW.COM.MT  |  @THEBREWMALTA",
-    ],
-  },
-  "ribs-house": {
-    name: "Ribs House by The Brew",
-    logo: "/brands/ribs-house.png",
-    accent: "#e30613",
-    tagline: "Naxxar",
-    legal: "Tolok (Malta) Limited",
-  },
-  vinomad: {
-    name: "Vinomad",
-    logo: "/brands/vinomad.png",
-    accent: "#7b1e2b",
-    tagline: "Wine · Grill · Gather — Valletta Waterfront",
-    legal: "Tolok (Malta) Limited",
-  },
-  main: { name: "Casa Brasa", accent: "#c96442" },
-};
 
 type Pdf = InstanceType<typeof import("jspdf")["jsPDF"]>;
 type RGB = [number, number, number];

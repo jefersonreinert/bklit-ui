@@ -27,7 +27,8 @@ const require = createRequire("/opt/lightspeed-sync/package.json");
 const { chromium } = require("playwright");
 
 const BASE = "https://app.tableo.com";
-const RESTAURANTS = [
+/** Fallback when the venue registry cannot be read. */
+const DEFAULT_RESTAURANTS = [
   { slug: "vinomad-malta", company: "vinomad" },
   { slug: "the-brew-grill-brewery", company: "the-brew" },
   { slug: "ribs-house-by-the-brew-naxxar-malta", company: "ribs-house" },
@@ -343,7 +344,22 @@ try {
   log("login", e.message);
   failed = true;
 }
-for (const r of failed ? [] : RESTAURANTS) {
+/** Bars to read: the app's venue registry (Tableo module on), else the default. */
+async function restaurants() {
+  try {
+    const url = String(process.env.TBS_POST_URL ?? "").replace(/\/sync$/, "/venues");
+    const res = await fetch(url, { headers: { "x-lsb-token": process.env.TBS_TOKEN ?? "" } });
+    const j = await res.json();
+    if (j?.ok && Array.isArray(j.restaurants)) {
+      return j.restaurants;
+    }
+  } catch (e) {
+    log("venues", e.message);
+  }
+  return DEFAULT_RESTAURANTS;
+}
+
+for (const r of failed ? [] : await restaurants()) {
   const k = (s) => `${r.slug}:${s}`;
   const body = { slug: r.slug, company: r.company, takenAt: t0, ok: true, bookings: [], insights: [], history: [] };
   try {

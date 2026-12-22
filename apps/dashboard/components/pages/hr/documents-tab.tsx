@@ -33,6 +33,7 @@ import {
 } from "@/lib/hr/malta-documents";
 import { Icon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
+import { useActiveVenues } from "@/lib/venues";
 import { Notice, TelegramProvider } from "../telegram/telegram-shared";
 import { ContractsPanel } from "./contracts-panel";
 
@@ -273,12 +274,6 @@ function EmployeeSheet({
 
 type Employee = NonNullable<FunctionReturnType<typeof api.hr.employee>>;
 
-const COMPANIES = [
-  { id: "the-brew", name: "The Brew" },
-  { id: "ribs-house", name: "Ribs House" },
-  { id: "vinomad", name: "Vinomad" },
-  { id: "main", name: "Casa Brasa" },
-];
 
 function Field({
   id,
@@ -298,6 +293,10 @@ function Field({
 }
 
 function ProfileForm({ data }: { data: Employee }) {
+  const COMPANIES = (useActiveVenues() ?? []).map((x) => ({
+    id: x.key,
+    name: x.name,
+  }));
   const save = useMutation(api.hr.saveProfile);
   const p = data.profile;
   const [f, setF] = useState({

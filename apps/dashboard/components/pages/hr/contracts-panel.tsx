@@ -12,6 +12,7 @@ import type { ContractFields } from "@/lib/hr/contract";
 import { contractPdf, savePdf } from "@/lib/hr/contract-pdf";
 import { appLocale } from "@/lib/i18n/locale";
 import { cn } from "@/lib/utils";
+import { useBrand } from "@/lib/venues";
 import { ContractPaper } from "./contract-paper";
 import { SignaturePad } from "./signature-pad";
 
@@ -268,6 +269,7 @@ export function ContractCard({
 }
 
 function DraftActions({ c }: { c: Contract }) {
+  const venue = useBrand(c.company ?? c.fields?.company);
   const sign = useMutation(api.contracts.signAsEmployer);
   const send = useMutation(api.contracts.send);
   const cancel = useMutation(api.contracts.cancel);
@@ -310,7 +312,9 @@ function DraftActions({ c }: { c: Contract }) {
         </Button>
         <Button
           onClick={() =>
-            run(async () => savePdf(await contractPdf(c), pdfName(c)))
+            run(async () =>
+              savePdf(await contractPdf({ ...c, venue }), pdfName(c))
+            )
           }
           size="sm"
           variant="outline"
@@ -373,6 +377,7 @@ const pdfName = (c: Contract) =>
   `contract-${c.fields.employee.name.replace(/\s+/g, "-")}-${c.fields.startDate}.pdf`;
 
 function SignedActions({ c }: { c: Contract }) {
+  const venue = useBrand(c.company ?? c.fields?.company);
   const uploadUrl = useMutation(api.hr.uploadUrl);
   const saveDoc = useMutation(api.hr.saveDocument);
   const [status, setStatus] = useState<string | null>(null);
@@ -385,7 +390,7 @@ function SignedActions({ c }: { c: Contract }) {
     }
     setStatus("Salvando…");
     try {
-      const blob = await contractPdf(c);
+      const blob = await contractPdf({ ...c, venue });
       const res = await fetch(await uploadUrl({}), {
         method: "POST",
         headers: { "Content-Type": "application/pdf" },
@@ -412,7 +417,7 @@ function SignedActions({ c }: { c: Contract }) {
       </p>
       <div className="flex flex-wrap gap-2">
         <Button
-          onClick={async () => savePdf(await contractPdf(c), name)}
+          onClick={async () => savePdf(await contractPdf({ ...c, venue }), name)}
           size="sm"
         >
           Baixar PDF assinado

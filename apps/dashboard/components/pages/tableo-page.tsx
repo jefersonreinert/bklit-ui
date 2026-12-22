@@ -22,6 +22,7 @@ import {
 } from "@/lib/lightspeed/ranges";
 import { usePosQuery } from "@/lib/pos/store";
 import type { Summary } from "@/lib/reservations/tableo-mirror";
+import { useVenueNames } from "@/lib/venues";
 import { RangeBar } from "./overview-page";
 import {
   CoversChart,
@@ -40,11 +41,6 @@ import {
  * (countries, comparison with the month before).
  */
 
-const NAMES: Record<string, string> = {
-  vinomad: "VINOMAD",
-  "the-brew": "The Brew",
-  "ribs-house": "Ribs House",
-};
 const WEEKDAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
 interface Insight {
@@ -74,6 +70,7 @@ interface Report {
 }
 
 export function TableoPage() {
+  const NAMES = useVenueNames();
   const today = businessToday();
   const companies = usePosQuery(api.tbmirror.companies, {}) as
     | string[]
@@ -92,7 +89,7 @@ export function TableoPage() {
   const [custom, setCustom] = useState<DayRange | null>(null);
   const range = rangeOf(preset, today, null, custom ?? undefined);
   const data = usePosQuery(api.tbmirror.report, {
-    company: company || "vinomad",
+    company: company || (companies?.[0] ?? ""),
     from: range.from,
     to: range.to,
   }) as Report | null | undefined;
