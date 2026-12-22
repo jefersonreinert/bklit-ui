@@ -237,3 +237,131 @@ export function navItemFor(pathname: string) {
     navItems.find((i) => i.href !== "/" && pathname.startsWith(`${i.href}/`))
   );
 }
+
+/* --------------------------------- groups -------------------------------- */
+
+/** Company work (bars, staff, money) or the owner's own tools. */
+export type NavSpace = "empresa" | "pessoal";
+
+export interface NavGroup {
+  id: string;
+  label: string;
+  space: NavSpace;
+  /** Page hrefs in display order. */
+  items: string[];
+}
+
+export const NAV_SPACES: { id: NavSpace; label: string }[] = [
+  { id: "empresa", label: "Empresa" },
+  { id: "pessoal", label: "Pessoal" },
+];
+
+/**
+ * How the menu is organised. Routes do not change; a new page only needs
+ * a line here (pages not listed show under "Outros").
+ */
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    id: "overview",
+    label: "Visão geral",
+    space: "empresa",
+    items: ["/", "/dashboard"],
+  },
+  {
+    id: "sales",
+    label: "Vendas e serviço",
+    space: "empresa",
+    items: ["/pos", "/reservas", "/tableo"],
+  },
+  {
+    id: "menu",
+    label: "Cardápio e produtos",
+    space: "empresa",
+    items: ["/cardapio", "/bebidas"],
+  },
+  {
+    id: "people",
+    label: "Pessoas",
+    space: "empresa",
+    items: ["/rh", "/staff"],
+  },
+  {
+    id: "ops",
+    label: "Operações",
+    space: "empresa",
+    items: ["/operacoes", "/documentos"],
+  },
+  { id: "finance", label: "Finanças", space: "empresa", items: ["/financas"] },
+  {
+    id: "ai",
+    label: "IA",
+    space: "empresa",
+    items: ["/ia", "/agentes", "/voz"],
+  },
+  {
+    id: "admin",
+    label: "Administração",
+    space: "empresa",
+    items: ["/conectores", "/configuracoes"],
+  },
+  {
+    id: "comms",
+    label: "Comunicação",
+    space: "pessoal",
+    items: ["/email", "/whatsapp", "/telegram"],
+  },
+  {
+    id: "trading",
+    label: "Trading",
+    space: "pessoal",
+    items: [
+      "/metatrader",
+      "/graficos",
+      "/noticias",
+      "/calendario",
+      "/cot",
+      "/ict",
+    ],
+  },
+  {
+    id: "personal",
+    label: "Notas e rotina",
+    space: "pessoal",
+    items: ["/notas", "/financas-pessoais", "/escala", "/ferry"],
+  },
+  {
+    id: "media",
+    label: "Mídia e ferramentas",
+    space: "pessoal",
+    items: ["/videos", "/youtube", "/navegador", "/code"],
+  },
+];
+
+export interface NavSection extends Omit<NavGroup, "items"> {
+  items: NavItem[];
+}
+
+/** The menu as groups of pages (unlisted pages go to "Outros"). */
+export function navSections(): NavSection[] {
+  const byHref = new Map(navItems.map((i) => [i.href, i]));
+  const listed = new Set(NAV_GROUPS.flatMap((g) => g.items));
+  const sections: NavSection[] = NAV_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.flatMap((h) => byHref.get(h) ?? []),
+  })).filter((g) => g.items.length > 0);
+  const rest = navItems.filter((i) => !listed.has(i.href));
+  if (rest.length > 0) {
+    sections.push({
+      id: "other",
+      label: "Outros",
+      space: "empresa",
+      items: rest,
+    });
+  }
+  return sections;
+}
+
+/** The group a page belongs to. */
+export function navGroupOf(href: string) {
+  return NAV_GROUPS.find((g) => g.items.includes(href));
+}

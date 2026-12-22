@@ -4,7 +4,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { navItems } from "@/lib/nav";
+import { navSections } from "@/lib/nav";
 import { groqJson } from "@/lib/server/groq-json";
 import { convexUrl } from "@/lib/server/panel-jwt";
 import { isCrossSite } from "@/lib/server/same-site";
@@ -99,8 +99,14 @@ interface Step {
   result: string;
 }
 
-const PAGES = navItems
-  .map((i) => `${i.href} — ${i.label}: ${i.description}`)
+// Grouped like the menu, so the agent knows where each page sits
+const PAGES = navSections()
+  .map(
+    (g) =>
+      `# ${g.label} (${g.space})\n${g.items
+        .map((i) => `${i.href} — ${i.label}: ${i.description}`)
+        .join("\n")}`
+  )
   .join("\n");
 
 function describe(page: Snapshot) {
