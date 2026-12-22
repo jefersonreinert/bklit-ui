@@ -32,7 +32,8 @@ import { AiProvidersCard } from "./settings-ai-providers";
 import { CalendarCard, ChartsCard } from "./settings-charts";
 import { IconCard, PhotoPicker } from "./settings-images";
 import { LightspeedCard } from "./settings-lightspeed";
-import { SaveStatus } from "./settings-status";
+import { SaveStatus } from "./settings-status";
+import { VenuesCard } from "./settings-venues";
 
 function ProfileCard() {
   const prefs = usePreferences();
@@ -404,6 +405,7 @@ export function SettingsPage() {
       <RadiusCard />
       <ChartsCard />
       <CalendarCard />
+      <VenuesCard />
       <AiProvidersCard />
       <LightspeedCard />
     </div>
