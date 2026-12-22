@@ -14,7 +14,8 @@ import {
   SidebarTools,
 } from "./app-sidebar";
 import { BrandLogo } from "./brand-logo";
-import { FloatingButton } from "./floating-button";
+import { FloatingButton } from "./floating-button";
+import { ScopeSwitcher } from "./scope-switcher";
 
 /**
  * Phones and tablets: the menu is a floating logo button (drag it anywhere)
@@ -46,6 +47,7 @@ export function FloatingMenu() {
             Páginas, tema e notificações
           </SheetDescription>
           <SidebarBrand onNavigate={() => setOpen(false)} />
+          <ScopeSwitcher onPick={() => setOpen(false)} />
           <SidebarTools onNavigate={() => setOpen(false)} />
           <SidebarNav onNavigate={() => setOpen(false)} />
           <div className="shrink-0">

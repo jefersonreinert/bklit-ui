@@ -37,6 +37,7 @@ import {
   weekdayName,
 } from "@/lib/lightspeed/ranges";
 import { useCompany, usePosQuery } from "@/lib/pos/store";
+import { useScopePick } from "@/lib/scope";
 import { cn } from "@/lib/utils";
 import { useVenueMap, venueLogo } from "@/lib/venues";
 import { LightspeedLogin } from "./lightspeed-login";
@@ -187,10 +188,11 @@ export function OverviewPage() {
     | { company: string; name: string }[]
     | null
     | undefined;
-  const [picked, setPicked] = useState<string | null>(null);
+  // The bar chosen at the top of the sidebar (global for the whole app)
+  const [picked, setPicked] = useScopePick(ALL);
   const all = picked === ALL && (companies?.length ?? 0) > 1;
   const company =
-    (picked && picked !== ALL ? picked : null) ??
+    (companies?.some((c) => c.company === picked) ? picked : null) ??
     companies?.find((c) => c.company === appCompany)?.company ??
     companies?.[0]?.company ??
     appCompany;

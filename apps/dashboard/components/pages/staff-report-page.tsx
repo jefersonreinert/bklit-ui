@@ -36,6 +36,7 @@ import {
   totalOf,
 } from "@/lib/lightspeed/staff-report";
 import { sendPos, usePosQuery } from "@/lib/pos/store";
+import { useScopePick } from "@/lib/scope";
 import { cn } from "@/lib/utils";
 import { RangeBar } from "./overview-page";
 
@@ -97,8 +98,10 @@ export function StaffReportPage() {
     | { company: string; name: string }[]
     | null
     | undefined;
-  const [picked, setPicked] = useState<string>(ALL);
+  // The bar chosen at the top of the sidebar (global for the whole app)
+  const [scoped, setPicked] = useScopePick(ALL);
   const list = companies ?? [];
+  const picked = list.some((c) => c.company === scoped) ? scoped : ALL;
   const chosen =
     picked === ALL ? list.map((c) => c.company) : [picked].filter(Boolean);
   const data = usePosQuery(api.lsbstaff.report, {

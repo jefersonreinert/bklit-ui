@@ -22,6 +22,7 @@ import { savePdf } from "@/lib/hr/contract-pdf";
 import { Icon, type IconName } from "@/lib/icons";
 import { blankSheetPdf, fillingPdf, kitPdf } from "@/lib/ops/sheet-pdf";
 import { FREQUENCY_LABEL, type Frequency } from "@/lib/ops/templates";
+import { useScopePick } from "@/lib/scope";
 import { cn } from "@/lib/utils";
 import {
   sheetVenue,
@@ -141,7 +142,8 @@ function Stat({
 
 function Ops() {
   const venues = useActiveVenues() ?? [];
-  const [picked, setCompany] = useState<string | null>(null);
+  // The bar chosen at the top of the sidebar (global for the whole app)
+  const [picked, setCompany] = useScopePick("");
   const company =
     picked && venues.some((v) => v.key === picked)
       ? picked

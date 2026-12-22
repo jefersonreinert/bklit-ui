@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { BrandLogo } from "./brand-logo";
 import { LanguagePicker } from "./language-picker";
 import { ProfileAvatar } from "./profile-avatar";
+import { ScopeSwitcher } from "./scope-switcher";
 import { ThemeToggle } from "./theme-toggle";
 
 /** Logo and app name; both are edited in Configurações (tap to open). */
@@ -203,6 +204,7 @@ export function AppSidebar() {
           <BrandLogo animated className="size-9" />
         </Link>
         <CollapseButton collapsed />
+        <ScopeSwitcher rail />
         <div className="flex min-h-0 w-full flex-1 flex-col">
           <SidebarNav rail />
         </div>
@@ -224,6 +226,7 @@ export function AppSidebar() {
         </div>
         <CollapseButton collapsed={false} />
       </div>
+      <ScopeSwitcher />
       <SidebarTools />
       <SidebarNav />
       <div className="shrink-0">

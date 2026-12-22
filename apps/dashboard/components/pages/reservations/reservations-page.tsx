@@ -25,6 +25,7 @@ import {
   type Status,
   type VenueSettings,
 } from "@/lib/reservations/engine";
+import { useScopePick } from "@/lib/scope";
 import { cn } from "@/lib/utils";
 import { useVenueKeys, useVenueNames } from "@/lib/venues";
 import { Notice, TelegramProvider } from "../telegram/telegram-shared";
@@ -74,7 +75,8 @@ type Sheetstate =
 function Reservations() {
   const venueNames = useVenueNames();
   const venueKeys = useVenueKeys();
-  const [company, setCompany] = useState("all");
+  // The bar chosen at the top of the sidebar (global for the whole app)
+  const [company, setCompany] = useScopePick("all");
   const [date, setDate] = useState(localDay);
   const [statusFilter, setStatusFilter] = useState<Status | "active" | "all">(
     "active"

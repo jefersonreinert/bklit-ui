@@ -22,6 +22,7 @@ import {
 } from "@/lib/lightspeed/ranges";
 import { usePosQuery } from "@/lib/pos/store";
 import type { Summary } from "@/lib/reservations/tableo-mirror";
+import { useScopePick } from "@/lib/scope";
 import { useVenueNames } from "@/lib/venues";
 import { RangeBar } from "./overview-page";
 import {
@@ -76,15 +77,16 @@ export function TableoPage() {
     | string[]
     | null
     | undefined;
-  const [company, setCompany] = useState<string>("");
+  // The bar chosen at the top of the sidebar; old ?company= links still work
+  const [scoped, setCompany] = useScopePick("");
   useEffect(() => {
     const fromUrl = new URLSearchParams(window.location.search).get("company");
-    if (!company && companies?.length) {
-      setCompany(
-        fromUrl && companies.includes(fromUrl) ? fromUrl : (companies[0] ?? "")
-      );
+    if (fromUrl) {
+      setCompany(fromUrl);
     }
-  }, [companies, company]);
+  }, [setCompany]);
+  const company =
+    scoped && companies?.includes(scoped) ? scoped : (companies?.[0] ?? "");
   const [preset, setPreset] = useState<Preset>("thisMonth");
   const [custom, setCustom] = useState<DayRange | null>(null);
   const range = rangeOf(preset, today, null, custom ?? undefined);
