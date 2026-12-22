@@ -267,7 +267,7 @@ export function WinesView() {
   const canEdit = can(["products", "stock"]);
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4 p-4 md:p-6">
+    <div className="flex w-full flex-col gap-4 p-3 sm:p-4 lg:p-6">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
           { label: tx("Rótulos"), value: String(wines.length) },

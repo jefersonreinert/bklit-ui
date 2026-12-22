@@ -265,7 +265,7 @@ export function RegisterView({
   );
 
   return (
-    <div className="mx-auto grid h-full w-full max-w-6xl gap-4 p-4 lg:grid-cols-[1fr_380px]">
+    <div className="grid h-full w-full gap-4 p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:p-6 xl:grid-cols-[minmax(0,1fr)_420px]">
       <div className="flex min-w-0 flex-col gap-4 pb-28 lg:pb-4">
         <div className="flex items-center gap-2">
           <div className="flex rounded-full bg-muted p-1">

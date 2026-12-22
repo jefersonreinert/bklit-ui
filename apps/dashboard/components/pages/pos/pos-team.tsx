@@ -384,7 +384,7 @@ export function TeamView() {
     d.toLocaleDateString(locale, { weekday: "short", day: "numeric" });
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-4 p-4 md:p-6">
+    <div className="flex w-full flex-col gap-4 p-3 sm:p-4 lg:p-6">
       <ClockCard />
 
       <div className="flex flex-wrap items-center gap-2">

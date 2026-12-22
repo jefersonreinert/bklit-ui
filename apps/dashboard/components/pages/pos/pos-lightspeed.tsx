@@ -125,7 +125,7 @@ export function LightspeedApp() {
     return null;
   }
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 pb-8">
+    <div className="flex w-full flex-col gap-4 p-3 pb-8 sm:p-4 lg:p-6">
       <div className="flex items-start gap-3 rounded-2xl border border-sky-500/30 bg-sky-500/5 px-3 py-2.5 text-sm">
         <Icon className="mt-0.5 size-4 shrink-0 text-sky-600" name="IconChainLink1" />
         <div className="min-w-0 flex-1">

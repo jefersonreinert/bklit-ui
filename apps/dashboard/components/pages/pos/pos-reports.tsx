@@ -176,7 +176,7 @@ export function ReportsView() {
   const hourly = periodId === "today";
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-8">
+    <div className="flex w-full flex-col gap-4 p-3 pb-8 sm:p-4 lg:p-6">
       <div className="flex gap-1 self-start rounded-full bg-muted p-1">
         {PERIODS.map((p) => (
           <button

@@ -235,7 +235,7 @@ export function TablesView({
   const selected = area?.tables.find((t) => t.id === selectedId) ?? null;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 p-4 pb-8">
+    <div className="flex w-full flex-col gap-3 p-3 pb-8 sm:p-4 lg:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <div className="-mx-1 flex min-w-0 flex-1 basis-full gap-1.5 overflow-x-auto px-1 sm:basis-auto">
           {areas.map((a) => (

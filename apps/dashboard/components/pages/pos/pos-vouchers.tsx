@@ -429,7 +429,7 @@ export function VouchersView() {
   const [batch, setBatch] = useState<string[] | null>(null);
   const batchList = (list ?? []).filter((v) => batch?.includes(v.code));
   return (
-    <div className="mx-auto grid w-full max-w-5xl gap-4 p-4 pb-8 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+    <div className="grid w-full gap-4 p-3 pb-8 sm:p-4 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:p-6 xl:grid-cols-[minmax(0,440px)_minmax(0,1fr)]">
       <div className="flex flex-col gap-4">
         {can("settings") ? <CreateForm onCreated={setBatch} /> : null}
         <Checker />

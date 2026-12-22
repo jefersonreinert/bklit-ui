@@ -152,7 +152,7 @@ export function SommelierView() {
     1_000_000;
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4 p-4">
+    <div className="w-full space-y-4 p-3 sm:p-4 lg:p-6">
       <section className="rounded-2xl border bg-card p-4">
         <div className="flex items-start gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#e6c88d] to-[#b0803f] text-[#2a1c08]">

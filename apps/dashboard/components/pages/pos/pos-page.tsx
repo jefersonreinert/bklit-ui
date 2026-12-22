@@ -327,18 +327,22 @@ function PosApp() {
           <div className={cn("mx-auto flex w-max items-center gap-1", lightspeed && "hidden")}>
             {tabs.map((t) => (
               <button
+                aria-label={tr(t.label)}
                 className={cn(
-                  "flex shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-sm transition-colors",
+                  "flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-sm transition-colors 2xl:px-3.5",
                   tab === t.id
                     ? "bg-foreground text-background"
-                    : "text-muted-foreground hover:bg-muted"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
                 key={t.id}
                 onClick={() => setTab(t.id)}
+                title={tr(t.label)}
                 type="button"
               >
-                <Icon className="size-4" name={t.icon} />
-                {tr(t.label)}
+                <Icon className="size-4 shrink-0" name={t.icon} />
+                <span className={cn(tab !== t.id && "hidden 2xl:inline")}>
+                  {tr(t.label)}
+                </span>
               </button>
             ))}
           </div>

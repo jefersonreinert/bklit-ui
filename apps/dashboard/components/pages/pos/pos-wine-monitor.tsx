@@ -1507,7 +1507,7 @@ export function WineMonitorView() {
   const [section, setSection] = useState<Section>("machines");
   const [card, setCard] = useState<string | null>(null);
   return (
-    <div className="mx-auto max-w-6xl space-y-4 p-4 md:p-6">
+    <div className="w-full space-y-4 p-3 sm:p-4 lg:p-6">
       <div className="flex flex-wrap items-center gap-3">
         <div className="max-w-full overflow-x-auto">
           <Pills items={SECTIONS} onChange={setSection} value={section} />

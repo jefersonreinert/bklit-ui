@@ -301,7 +301,7 @@ export function OrdersView({
   const cur = data.settings.currency;
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 p-4 pb-8">
+    <div className="flex w-full flex-col gap-3 p-3 pb-8 sm:p-4 lg:p-6">
       <Summary data={data} />
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex gap-1 rounded-full bg-muted p-1">

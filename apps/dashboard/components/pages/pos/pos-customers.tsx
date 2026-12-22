@@ -1057,8 +1057,8 @@ export function CustomersView() {
   const [section, setSection] =
     useState<(typeof SECTIONS)[number]["id"]>("customers");
   return (
-    <div className="space-y-4">
-      <div className="flex gap-1 overflow-x-auto rounded-full border bg-card p-1">
+    <div className="w-full space-y-4 p-3 pb-8 sm:p-4 lg:p-6">
+      <div className="flex gap-1 overflow-x-auto rounded-full border bg-card p-1 [scrollbar-width:none]">
         {SECTIONS.map((s) => (
           <button
             className={cn(

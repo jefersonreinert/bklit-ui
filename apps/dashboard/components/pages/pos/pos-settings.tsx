@@ -38,8 +38,8 @@ export function SettingsView() {
   const [picked, setSection] = useState<Section | null>(null);
   const section = picked ?? sections[0]?.id ?? "printers";
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-8">
-      <div className="flex gap-1 self-start overflow-x-auto rounded-full bg-muted p-1">
+    <div className="flex w-full flex-col gap-4 p-3 pb-8 sm:p-4 lg:p-6">
+      <div className="flex max-w-full gap-1 self-start overflow-x-auto rounded-full bg-muted p-1 [scrollbar-width:none]">
         {sections.map((s) => (
           <button
             className={cn(
@@ -57,12 +57,12 @@ export function SettingsView() {
         ))}
       </div>
       {section === "users" ? (
-        <div className="mx-auto w-full max-w-2xl">
+        <div className="w-full max-w-4xl">
           <UsersCard />
         </div>
       ) : null}
       {section === "companies" ? (
-        <div className="mx-auto w-full max-w-2xl">
+        <div className="w-full max-w-4xl">
           <CompaniesSettings />
         </div>
       ) : null}
@@ -70,12 +70,12 @@ export function SettingsView() {
       {section === "malta" ? <MaltaCompliance /> : null}
       {section === "api" ? <PosApiSettings /> : null}
       {section === "printers" ? (
-        <div className="mx-auto w-full max-w-2xl">
+        <div className="w-full max-w-4xl">
           <PrintersCard />
         </div>
       ) : null}
       {section === "general" ? (
-        <div className="mx-auto w-full max-w-2xl">
+        <div className="w-full max-w-4xl">
           <PosSettingsCard settings={data.settings} />
         </div>
       ) : null}
