@@ -4,6 +4,7 @@ import { useConvex, useMutation, useQuery } from "convex/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { useSoftQuery } from "@/lib/sync/use-soft-query";
 import {
   decodeArchive,
   type Interval,
@@ -122,7 +123,7 @@ export interface Mt5Feed {
 
 /** The terminal that sends this platform symbol, if any. */
 export function useMt5Feed(label: string): Mt5Feed | null | undefined {
-  const feeds = useQuery(api.ohlc.feeds, {});
+  const feeds = useSoftQuery(api.ohlc.feeds, {});
   return useMemo(() => {
     if (feeds === undefined) {
       return undefined;
@@ -291,7 +292,8 @@ export function useMt5Candles(
     () => (account && feedSymbol ? { account, symbol: feedSymbol } : null),
     [account, feedSymbol]
   );
-  const live = useQuery(api.ohlc.live, args ?? "skip");
+  // Every tick: a busy moment of the database must not break the page
+  const live = useSoftQuery(api.ohlc.live, args ?? "skip");
   const now = useNow(5000);
   const align: AlignOptions = useMemo(() => {
     const off = (feed?.offsetSec ?? 0) * 1000;

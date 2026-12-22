@@ -1,8 +1,8 @@
 "use client";
 
-import { useQuery } from "convex/react";
 import { useMemo } from "react";
 import { api } from "@/convex/_generated/api";
+import { useSoftQuery } from "@/lib/sync/use-soft-query";
 import { MT5_PREFIX, MT5_SECTION, matchFeedSymbol } from "./mt5-candles";
 import { isCrypto } from "./sections";
 import type { Quote, WatchItem } from "./trading";
@@ -78,6 +78,6 @@ export function mergeEaQuotes(
 
 /** Live EA quotes (needs a ConvexProvider). */
 export function useEaQuotes(): EaQuote[] {
-  const res = useQuery(api.ohlc.quotes, {});
+  const res = useSoftQuery(api.ohlc.quotes, {});
   return useMemo(() => res?.quotes ?? [], [res]);
 }
