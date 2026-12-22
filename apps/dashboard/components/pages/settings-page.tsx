@@ -380,7 +380,8 @@ function RadiusCard() {
 
 export function SettingsPage() {
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 md:gap-6">
+    // Full width on desktop: the cards flow in two columns (one on phones)
+    <div className="flex w-full flex-col gap-4 md:gap-6">
       <div>
         <h2 className="font-semibold text-xl tracking-tight">Configurações</h2>
         <p className="text-muted-foreground text-sm">
@@ -389,6 +390,7 @@ export function SettingsPage() {
           IA.
         </p>
       </div>
+      <div className="flex flex-col gap-4 md:gap-6 xl:block xl:columns-2 xl:gap-6 xl:[&>*]:mb-6 xl:[&>*]:break-inside-avoid">
       <ProfileCard />
       <BrandNameCard />
       <IconCard />
@@ -408,6 +410,7 @@ export function SettingsPage() {
       <VenuesCard />
       <AiProvidersCard />
       <LightspeedCard />
+      </div>
     </div>
   );
 }
