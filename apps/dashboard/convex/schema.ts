@@ -804,7 +804,17 @@ export default defineSchema({
     action: v.string(),
     combos: v.array(v.string()),
     updatedAt: v.number(),
-  }).index("by_action", ["action"]),
+  }).index("by_action", ["action"]),
+
+  /** Keyboard shortcuts created in Configurações / Gráficos (open a symbol…). */
+  customHotkeys: defineTable({
+    scope: v.string(),
+    kind: v.string(),
+    value: v.string(),
+    label: v.string(),
+    combo: v.string(),
+    updatedAt: v.number(),
+  }).index("by_scope", ["scope"]),
 
   venues: defineTable({
     key: v.string(),

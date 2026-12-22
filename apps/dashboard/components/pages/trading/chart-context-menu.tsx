@@ -1,6 +1,7 @@
 "use client";
 
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { combosOf, useHotkeyOverrides } from "@/lib/hotkeys";
 import type { Side } from "@/lib/journal/lot";
 import { openOrder, setDraft } from "@/lib/journal/quick-trade";
 import { useToolFavs } from "@/lib/markets/chart-extras";
@@ -16,12 +17,12 @@ import {
   type MenuEntry,
   toast,
 } from "./chart-menus";
-import type { ChartPointer } from "./mt5/tv/drawing-layer";
 import {
   type Drawing,
   type DrawToolType,
   themedStyle,
 } from "./mt5/tv/drawing-engine";
+import type { ChartPointer } from "./mt5/tv/drawing-layer";
 import { createAlert } from "./price-alerts";
 import { toolLabel } from "./trading-tools";
 
@@ -34,6 +35,12 @@ import { toolLabel } from "./trading-tools";
 
 /** Copied drawing, shared between charts of this tab. */
 let clipboard: Drawing | null = null;
+
+/** Copies a drawing for Ctrl+V (keyboard shortcut). */
+export function copyDrawing(d: Drawing) {
+  clipboard = d;
+  toast("Desenho copiado", "ok");
+}
 
 export interface ChartMenuArgs {
   symbol: string;
@@ -65,6 +72,9 @@ const newDrawing = (type: DrawToolType, price: number, time: number): Drawing =>
 });
 
 export function useChartMenu(a: ChartMenuArgs) {
+  // Hints show the keys as they are now (Configurações → Atalhos de teclado)
+  const overrides = useHotkeyOverrides();
+  const hk = (id: string) => combosOf(id, overrides)[0];
   const [at, setAt] = useState<ChartPointer | null>(null);
   const close = useCallback(() => setAt(null), []);
   const px = (p: number) => formatPx(p, a.digits);
@@ -103,7 +113,7 @@ export function useChartMenu(a: ChartMenuArgs) {
     const locked = all.length > 0 && all.every((d) => d.locked);
     return [
       { kind: "label", label: `${a.label} · ${px(p.price)}` },
-      { label: "Redefinir visão do gráfico", icon: "IconArrowsRepeatCircle", hint: "Alt+R", onClick: a.onResetView },
+      { label: "Redefinir visão do gráfico", icon: "IconArrowsRepeatCircle", hint: hk("charts.resetView"), onClick: a.onResetView },
       {
         label: `Copiar preço ${px(p.price)}`,
         icon: "IconSquareBehindSquare1",
@@ -115,13 +125,13 @@ export function useChartMenu(a: ChartMenuArgs) {
       {
         label: `Criar alerta em ${px(p.price)}`,
         icon: "IconBell",
-        hint: "Alt+A",
+        hint: hk("charts.createAlert"),
         onClick: () => createAlert(a.symbol, a.label, p.price, a.price, a.digits),
       },
       {
         label: `Linha horizontal em ${px(p.price)}`,
         icon: "IconMinusLarge",
-        hint: "Alt+H",
+        hint: hk("charts.tool.hline"),
         onClick: () => a.change([...all, newDrawing("hline", p.price, p.time)]),
       },
       {
@@ -153,7 +163,7 @@ export function useChartMenu(a: ChartMenuArgs) {
           {
             label: "Colar desenho",
             icon: "IconClipboard",
-            hint: "Ctrl+V",
+            hint: hk("charts.pasteDrawing"),
             disabled: !clipboard,
             onClick: () => paste(p.price),
           },
@@ -185,14 +195,14 @@ export function useChartMenu(a: ChartMenuArgs) {
           },
         ],
       },
-      { label: "Ir para data…", icon: "IconCalendarClock", hint: "Alt+G", onClick: a.onGoTo },
+      { label: "Ir para data…", icon: "IconCalendarClock", hint: hk("charts.goTo"), onClick: a.onGoTo },
       { label: "Alertas de preço…", icon: "IconClockAlert", onClick: a.onAlerts },
       {
         label: "Imagem do gráfico",
         icon: "IconCamera1",
         submenu: [
-          { label: "Baixar PNG", icon: "IconFileDownload", hint: "Alt+S", onClick: () => snapshot("download") },
-          { label: "Copiar imagem", icon: "IconSquareBehindSquare1", hint: "Ctrl+Shift+S", onClick: () => snapshot("copy") },
+          { label: "Baixar PNG", icon: "IconFileDownload", hint: hk("charts.snapshotDownload"), onClick: () => snapshot("download") },
+          { label: "Copiar imagem", icon: "IconSquareBehindSquare1", hint: hk("charts.snapshotCopy"), onClick: () => snapshot("copy") },
         ],
       },
       { kind: "sep" },
@@ -228,7 +238,7 @@ export function useChartMenu(a: ChartMenuArgs) {
       {
         label: "Clonar",
         icon: "IconSquareBehindSquare1",
-        hint: "Ctrl+D",
+        hint: hk("charts.cloneDrawing"),
         onClick: () => {
           const copy = { ...d, id: crypto.randomUUID(), points: d.points.map((q) => ({ ...q, price: q.price * 1.001 })) };
           a.change([...all, copy]);
@@ -238,7 +248,7 @@ export function useChartMenu(a: ChartMenuArgs) {
       {
         label: "Copiar",
         icon: "IconClipboard",
-        hint: "Ctrl+C",
+        hint: hk("charts.copyDrawing"),
         onClick: () => {
           clipboard = d;
           toast("Desenho copiado · Ctrl+V cola em qualquer gráfico", "ok");
@@ -329,9 +339,9 @@ export function useChartMenu(a: ChartMenuArgs) {
 type MenuRef = ReturnType<typeof useChartMenu>["ref"];
 
 /**
- * Chart keyboard: type an interval (15, 4h, 1D…) + Enter; Alt+letters pick
- * a drawing tool; Alt+R resets the view; Ctrl+C/V/D copy, paste and clone
- * the selected drawing; Alt+S saves a snapshot.
+ * Chart keyboard: type an interval (15, 4h, 1D…) + Enter, and Alt+1..9 for
+ * the favourite tools. Every other key is a command of lib/hotkeys-core
+ * (changeable), run by the trading page.
  */
 export function useChartKeys({
   menu,
@@ -349,16 +359,6 @@ export function useChartKeys({
   state.current = { typed, selected, onTf, favs };
 
   useEffect(() => {
-    const ALT_TOOLS: Record<string, DrawToolType> = {
-      t: "trendline",
-      h: "hline",
-      j: "hray",
-      v: "vline",
-      c: "crossline",
-      f: "fibonacci",
-      m: "measure",
-      x: "text",
-    };
     const bump = () => {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setTyped(""), 3000);
@@ -368,69 +368,17 @@ export function useChartKeys({
       if (el.closest("input, textarea, select, [contenteditable], [role=dialog], .xterm")) {
         return;
       }
-      const { a, paste, snapshot } = menu.current;
       const s = state.current;
-      const k = e.key.toLowerCase();
-      if (e.altKey && !e.ctrlKey && !e.metaKey) {
-        const tool = ALT_TOOLS[k];
-        if (tool) {
-          e.preventDefault();
-          a.onPickTool(tool);
-          toast(`${toolLabel(tool)}: clique no gráfico`);
-          return;
-        }
-        if (k === "r") {
-          e.preventDefault();
-          a.onResetView();
-          return;
-        }
-        if (k === "g") {
-          e.preventDefault();
-          a.onGoTo();
-          return;
-        }
-        if (k === "s") {
-          e.preventDefault();
-          snapshot("download");
-          return;
-        }
-        if (k === "a" && a.price !== undefined) {
-          e.preventDefault();
-          createAlert(a.symbol, a.label, a.price, a.price, a.digits);
-          return;
-        }
-        // Alt+1..9: favourite tools in order
+      // Alt+1..9: favourite tools in order (the other keys: lib/hotkeys-core)
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
         const n = Number(e.key);
         if (n >= 1 && n <= 9 && s.favs.tools[n - 1]) {
           e.preventDefault();
-          a.onPickTool(s.favs.tools[n - 1] as DrawToolType);
+          menu.current.a.onPickTool(s.favs.tools[n - 1] as DrawToolType);
           return;
         }
       }
-      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-        if (k === "s" && e.shiftKey) {
-          e.preventDefault();
-          snapshot("copy");
-          return;
-        }
-        if (k === "c" && s.selected && !window.getSelection()?.toString()) {
-          clipboard = s.selected;
-          toast("Desenho copiado", "ok");
-          return;
-        }
-        if (k === "v" && clipboard) {
-          e.preventDefault();
-          paste();
-          return;
-        }
-        if (k === "d" && s.selected) {
-          e.preventDefault();
-          const d = s.selected;
-          const copy = { ...d, id: crypto.randomUUID(), points: d.points.map((q) => ({ ...q, price: q.price * 1.001 })) };
-          a.change([...a.drawings, copy]);
-          a.select(copy.id);
-          return;
-        }
+      if (e.ctrlKey || e.metaKey) {
         return;
       }
       if (e.altKey) {

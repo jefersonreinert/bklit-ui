@@ -10,7 +10,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
-import { useHotkeyAction } from "@/lib/hotkeys";
 import { Icon, type IconName } from "@/lib/icons";
 import { useDraft } from "@/lib/journal/quick-trade";
 import { useAlerts, useGrid } from "@/lib/markets/chart-extras";
@@ -46,6 +45,7 @@ import { cn } from "@/lib/utils";
 import { UnlockCard } from "../browser/unlock-card";
 import { useChartKeys, useChartMenu } from "./chart-context-menu";
 import { ChartGrid } from "./chart-grid";
+import { ChartHotkeysSheet } from "./chart-hotkeys-sheet";
 import { ChartsLogoutButton } from "./charts-login";
 import { DesktopTopBar } from "./desktop-top-bar";
 import { ExploreView } from "./explore-view";
@@ -87,6 +87,7 @@ import { SymbolOverview } from "./symbol-overview";
 import { SymbolSearch } from "./symbol-search";
 import { FavoritesBar, ToolRail, toolLabel } from "./trading-tools";
 import { changeClass, pct, Watchlist } from "./trading-watchlist";
+import { useChartHotkeys } from "./use-chart-hotkeys";
 
 type Panel = "watchlist" | "search" | "settings" | "goto" | null;
 type View = MobileView;
@@ -173,14 +174,6 @@ function useDrawingState(symbol: string, drawings: Drawing[]) {
     setTool(null);
     setSelectedId(null);
   };
-
-  // Desktop shortcuts (keys can be changed in Configurações → Atalhos de
-  // teclado): Delete removes the selected drawing, Esc cancels
-  useHotkeyAction("charts.deleteDrawing", () => remove());
-  useHotkeyAction("charts.cancelTool", () => {
-    setTool(null);
-    setSelectedId(null);
-  });
 
   const actions = {
     active: tool,
@@ -666,6 +659,77 @@ function TradingScreen({
     () => watchlist.map((w) => w.symbol).filter((s) => s !== symbol),
     [watchlist, symbol]
   );
+  // Desktop undo / redo of drawings (top bar)
+  const undoDrawing = () => {
+    const last = drawings.at(-1);
+    if (last) {
+      setRedo((r) => [...r, last]);
+      draw.change(drawings.slice(0, -1));
+    }
+  };
+  const redoDrawing = () => {
+    const back = redo.at(-1);
+    if (back) {
+      setRedo((r) => r.slice(0, -1));
+      draw.change([...drawings, back]);
+    }
+  };
+  const [hotkeysOpen, setHotkeysOpen] = useState(false);
+  const orderOpen = useDraft().open;
+  // Every keyboard command (Configurações → Atalhos de teclado)
+  useChartHotkeys({
+    symbol,
+    label,
+    digits,
+    price,
+    candles,
+    drawings,
+    selected,
+    change: draw.change,
+    remove: draw.remove,
+    clone: draw.clone,
+    reset: draw.reset,
+    pickTool: draw.actions.onPick,
+    toggleHidden: draw.actions.onToggleHidden,
+    askClear: draw.actions.onClear,
+    undo: undoDrawing,
+    redo: redoDrawing,
+    replay: {
+      active: replay.active,
+      toggle: toggleReplay,
+      togglePlay: replay.togglePlay,
+      forward: replay.stepForward,
+      back: replay.stepBackward,
+    },
+    orderOpen,
+    ui: {
+      search: () => setPanel("search"),
+      indicators: () => setIndicators(true),
+      layouts: () => setLayoutsOpen(true),
+      newLayout: layouts.fresh,
+      settings: () => setPanel("settings"),
+      goTo: () => setPanel("goto"),
+      resetView: () => {
+        setGoTo(null);
+        setResetKey((k) => k + 1);
+      },
+      snapshot: (mode) => menu.ref.current.snapshot(mode),
+      paste: () => menu.ref.current.paste(),
+      overview: () => setOverview(symbol),
+      pine: () => openPine(null),
+      hotkeys: () => setHotkeysOpen(true),
+      cycle: nav.cycle,
+      journal: () => {
+        setJournalTab("summary");
+        setView("journal");
+      },
+      alerts: () => setAlertsOpen(true),
+      watchlist: () => setPanel("watchlist"),
+      toolRail: () => setRail((r) => !r),
+      drawSettings: () => setDrawSettings(true),
+      pickSymbol,
+    },
+  });
 
   if (feed.error === "locked" || locked) {
     return (
@@ -686,22 +750,6 @@ function TradingScreen({
       draw.change(drawings.map((d) => ({ ...d, locked: lock })));
     },
   };
-  // Desktop undo / redo of drawings (top bar)
-  const undoDrawing = () => {
-    const last = drawings.at(-1);
-    if (last) {
-      setRedo((r) => [...r, last]);
-      draw.change(drawings.slice(0, -1));
-    }
-  };
-  const redoDrawing = () => {
-    const back = redo.at(-1);
-    if (back) {
-      setRedo((r) => r.slice(0, -1));
-      draw.change([...drawings, back]);
-    }
-  };
-
   const shown = visibleDrawings(drawings, draw.hidden);
 
   return (
@@ -754,6 +802,7 @@ function TradingScreen({
             onExplore={() => setView("explore")}
             onGoTo={() => setPanel("goto")}
             onGuard={() => setView("guard")}
+            onHotkeys={() => setHotkeysOpen(true)}
             onIndicators={() => setIndicators(true)}
             onJournal={() => {
               setJournalTab("summary");
@@ -949,6 +998,10 @@ function TradingScreen({
         symbol={symbol}
       />
       <LayoutsSheet onClose={() => setLayoutsOpen(false)} open={layoutsOpen} />
+      <ChartHotkeysSheet
+        onClose={() => setHotkeysOpen(false)}
+        open={hotkeysOpen}
+      />
       {drawSettings && selected ? (
         <DrawingSettingsDialog
           drawing={selected}
@@ -1390,6 +1443,7 @@ function ChartViewport({
           )}
         >
           <SVGChart
+            commands
             data={chartData}
             drawingProps={{
               drawings,

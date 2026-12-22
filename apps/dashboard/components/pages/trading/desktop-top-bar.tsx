@@ -105,6 +105,8 @@ export interface DesktopTopBarProps {
   onConnector: () => void;
   onGoTo: () => void;
   onSettings: () => void;
+  /** Keyboard shortcuts of the charts. */
+  onHotkeys: () => void;
   onWatchlist: () => void;
   onAlerts: () => void;
   onLayouts: () => void;
@@ -261,6 +263,11 @@ export function DesktopTopBar(p: DesktopTopBarProps) {
         icon="IconSettingsGear1"
         label="Configurações do gráfico"
         onClick={p.onSettings}
+      />
+      <IconButton
+        icon="IconKeyboard"
+        label="Atalhos de teclado (Shift + /)"
+        onClick={p.onHotkeys}
       />
       <span className="lg:hidden">
         <IconButton

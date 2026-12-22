@@ -11,7 +11,8 @@ import {
 } from "react";
 import { cn } from "@/lib/utils";
 import { ChartProvider, type LineConfig, type Margin } from "./chart-context";
-import { useChartInteraction } from "./use-chart-interaction";
+import { useChartInteraction } from "./use-chart-interaction";
+import { onChartCommand } from "@/lib/markets/chart-commands";
 
 export interface OHLCDataPoint {
   date: Date;
@@ -39,6 +40,8 @@ export interface CandlestickChartProps {
   onReachStart?: () => void;
   /** Visible window, for panes drawn under the chart (Pine indicators). */
   onView?: (view: { start: number; count: number }) => void;
+  /** Follows the keyboard's move / zoom commands (the main chart only). */
+  commands?: boolean;
   children: ReactNode;
 }
 
@@ -59,6 +62,7 @@ function ChartInner({
   followLast,
   onReachStart,
   onView,
+  commands,
   children,
   containerRef,
 }: any) {
@@ -386,6 +390,28 @@ function ChartInner({
   const handlePanRef = useRef(handlePan);
   handlePanRef.current = handlePan;
 
+  // Keyboard: move, zoom, first / last bar (lib/markets/chart-commands)
+  const zoomByRef = useRef(zoomBy);
+  zoomByRef.current = zoomBy;
+  const lengthRef = useRef(fullData.length);
+  lengthRef.current = fullData.length;
+  useEffect(() => {
+    if (!commands) return;
+    return onChartCommand((c) => {
+      if (c.type === "pan") {
+        handlePanRef.current(c.bars);
+      } else if (c.type === "zoom") {
+        zoomByRef.current(c.factor, 1);
+      } else {
+        const last = Math.max(0, lengthRef.current - 1);
+        setViewRange(([s, e]) => {
+          const n = e - s;
+          return c.to === "first" ? [0, Math.min(last, n)] : [Math.max(0, last - n), last];
+        });
+      }
+    });
+  }, [commands]);
+
   return (
     <ChartProvider value={finalContext}>
       <svg
@@ -473,6 +499,7 @@ export function CandlestickChart({
   followLast,
   onReachStart,
   onView,
+  commands,
   children,
 }: CandlestickChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -500,6 +527,7 @@ export function CandlestickChart({
             followLast={followLast}
             onReachStart={onReachStart}
             onView={onView}
+            commands={commands}
             containerRef={containerRef}
           >
             {children}

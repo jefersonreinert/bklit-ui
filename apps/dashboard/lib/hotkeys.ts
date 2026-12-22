@@ -6,6 +6,7 @@ import {
   actionById,
   BROWSER_WARN,
   type Combo,
+  customActionId,
   HOTKEY_ACTIONS,
   reservedReason,
 } from "@/lib/hotkeys-core";
@@ -111,11 +112,31 @@ function typing(target: EventTarget | null) {
   );
 }
 
+/** Inside a dialog, sheet or terminal (the chart behind must not react). */
+function inOverlay(target: EventTarget | null) {
+  const el = target as HTMLElement | null;
+  return Boolean(el?.closest?.("[role=dialog], [role=menu], .xterm"));
+}
+
+/** Plain keys never fire while typing; Ctrl/Alt ones only if allowed. */
+function blocked(
+  b: { inFields?: boolean; inDialogs?: boolean },
+  target: EventTarget | null,
+  hasMod: boolean
+) {
+  if (typing(target) && !(b.inFields && hasMod)) {
+    return true;
+  }
+  return b.inDialogs === false && inOverlay(target);
+}
+
 export interface HotkeyBinding {
   combos: Combo[];
   run: (e: KeyboardEvent) => void;
   /** Also while typing in a field (e.g. Ctrl+S). */
   inFields?: boolean;
+  /** Also while a dialog or sheet has the focus. */
+  inDialogs?: boolean;
 }
 
 /** Listens for the given combinations while the component is shown. */
@@ -133,11 +154,7 @@ export function useHotkeys(bindings: HotkeyBinding[]) {
       }
       const hasMod = combo.includes("+");
       for (const b of ref.current) {
-        if (!b.combos.includes(combo)) {
-          continue;
-        }
-        // Plain keys never fire while typing; Ctrl/Alt ones only if allowed
-        if (typing(e.target) && !(b.inFields && hasMod)) {
+        if (!b.combos.includes(combo) || blocked(b, e.target, hasMod)) {
           continue;
         }
         e.preventDefault();
@@ -183,6 +200,76 @@ export function useHotkeyAction(
   useHotkeys([
     { combos: combosOf(actionId, overrides), run, inFields: opts.inFields },
   ]);
+}
+
+/* ------------------------------- created -------------------------------- */
+
+export interface CustomHotkey {
+  id: string;
+  scope: string;
+  kind: string;
+  value: string;
+  label: string;
+  combo: Combo;
+}
+
+/** Shortcuts the team created (Configurações / Gráficos). */
+export function useCustomHotkeys(scope?: string): CustomHotkey[] {
+  const rows = usePosQuery(api.hotkeys.listCustom, {}) as
+    | CustomHotkey[]
+    | null
+    | undefined;
+  return (rows ?? []).filter((r) => !scope || r.scope === scope);
+}
+
+/** Taken entries of created shortcuts (for conflict checks). */
+export const customTaken = (rows: CustomHotkey[]): Taken[] =>
+  rows.map((r) => ({
+    combo: r.combo,
+    label: r.label,
+    id: customActionId(r.id),
+  }));
+
+/**
+ * Every built-in command of a scope on its current keys, plus the created
+ * shortcuts. Commands without a handler here are skipped. Off while a
+ * dialog or sheet has the focus, except commands listed in `everywhere`.
+ */
+export function useScopeHotkeys(
+  scope: string,
+  handlers: Record<string, (() => void) | undefined>,
+  opts: {
+    custom?: (h: CustomHotkey) => void;
+    inFields?: string[];
+    everywhere?: string[];
+  } = {}
+) {
+  const overrides = useHotkeyOverrides();
+  const custom = useCustomHotkeys(scope);
+  const bindings: HotkeyBinding[] = [];
+  for (const a of HOTKEY_ACTIONS) {
+    const run = handlers[a.id];
+    if (a.scope !== scope || !run) {
+      continue;
+    }
+    bindings.push({
+      combos: combosOf(a.id, overrides),
+      run: () => run(),
+      inFields: opts.inFields?.includes(a.id),
+      inDialogs: opts.everywhere?.includes(a.id) ?? false,
+    });
+  }
+  const onCustom = opts.custom;
+  if (onCustom) {
+    for (const h of custom) {
+      bindings.push({
+        combos: [h.combo],
+        run: () => onCustom(h),
+        inDialogs: false,
+      });
+    }
+  }
+  useHotkeys(bindings);
 }
 
 /* ------------------------------ conflicts ------------------------------- */

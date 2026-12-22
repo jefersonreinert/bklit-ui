@@ -41,6 +41,8 @@ interface SVGChartProps {
   onReachStart?: () => void;
   /** Pine Script® indicators on the chart */
   pine?: PineOutput[];
+  /** Follows the keyboard's move / zoom commands (the main chart). */
+  commands?: boolean;
 }
 
 /** Phones: one line of OHLC at the top instead of the floating tooltip. */
@@ -68,7 +70,7 @@ function OhlcLegend({ precision }: { precision: number }) {
   );
 }
 
-export function SVGChart({ data, settings: chosen, drawingProps, goToDate, followLast, onReachStart, pine = [] }: SVGChartProps) {
+export function SVGChart({ data, settings: chosen, drawingProps, goToDate, followLast, onReachStart, pine = [], commands }: SVGChartProps) {
   const [ref, bounds] = useMeasure();
   const { resolvedTheme } = useTheme();
   const dark = resolvedTheme === "dark";
@@ -149,6 +151,7 @@ export function SVGChart({ data, settings: chosen, drawingProps, goToDate, follo
         followLast={followLast}
         onReachStart={onReachStart}
         onView={setView}
+        commands={commands}
       >
         {settings.gridEnabled ? (
           <Grid stroke={settings.gridColor} strokeOpacity={0.3} vertical horizontal />
