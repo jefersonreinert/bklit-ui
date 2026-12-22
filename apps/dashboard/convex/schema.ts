@@ -776,6 +776,46 @@ export default defineSchema({
    * One document per business (key "main" is the first one): settings,
    * floor plan, receipt design and its profile (name, color, modules).
    */
+  /**
+   * Registry of venues (bars and restaurants): one row per business key, the
+   * same key every other table stores in `company`. Identity, branding,
+   * legal entity, grouping (brand, region) and which modules it uses.
+   */
+  venues: defineTable({
+    key: v.string(),
+    name: v.string(),
+    active: v.boolean(),
+    /** Accent colour (hex). */
+    color: v.string(),
+    tagline: v.optional(v.string()),
+    /** Public path or URL of the colour logo. */
+    logo: v.optional(v.string()),
+    brand: v.optional(v.string()),
+    region: v.optional(v.string()),
+    legalName: v.optional(v.string()),
+    address: v.optional(v.string()),
+    /** Letterhead footer lines (contacts). */
+    footer: v.optional(v.array(v.string())),
+    currency: v.optional(v.string()),
+    timezone: v.optional(v.string()),
+    /** Tableo restaurant slug (app.tableo.com/…). */
+    tableoSlug: v.optional(v.string()),
+    /** How the venue is found on Google Places the first time. */
+    googleQuery: v.optional(v.string()),
+    modules: v.object({
+      wine: v.optional(v.boolean()),
+      tableo: v.optional(v.boolean()),
+      lightspeed: v.optional(v.boolean()),
+      wineMonitor: v.optional(v.boolean()),
+    }),
+    /** Position in lists; lower first. */
+    order: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_key", ["key"])
+    .index("by_brand", ["brand"])
+    .index("by_region", ["region"]),
+
   posMeta: defineTable({
     key: v.string(),
     profile: v.optional(v.any()),

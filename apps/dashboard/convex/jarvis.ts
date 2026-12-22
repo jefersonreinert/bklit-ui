@@ -209,7 +209,7 @@ export const context = query({
       return null;
     }
     const now = Date.now();
-    const metas = await ctx.db.query("posMeta").take(20);
+    const metas = await ctx.db.query("posMeta").collect();
     return {
       now: new Intl.DateTimeFormat("pt-BR", {
         timeZone: TZ,

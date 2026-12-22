@@ -17,6 +17,7 @@ import {
   requireStaff,
   worksIn,
 } from "./access";
+import { syncFromPos } from "./venues";
 import { codeToItem, originToTwins } from "./inv";
 import { requirePanel } from "./lib";
 import { settleLoyalty } from "./loyalty";
@@ -151,7 +152,7 @@ function profileOf(m: Doc<"posMeta">): CompanyProfile {
 export const companies = query({
   args: { session: v.optional(v.string()) },
   handler: async (ctx, { session }) => {
-    const metas = await ctx.db.query("posMeta").take(50);
+    const metas = await ctx.db.query("posMeta").collect();
     const panel = await isPanelUser(ctx, session);
     const user = panel.user;
     if (!(panel.panel || user)) {
@@ -202,10 +203,12 @@ export const saveCompany = mutation({
           ? { ...(current.settings ?? {}), currency }
           : current.settings,
       });
+      await syncFromPos(ctx, key, profile, currency);
       await audit(ctx, user, "Editou empresa", profile.name, key);
       return key;
     }
     await ctx.db.insert("posMeta", await newMeta(ctx, key, profile, currency));
+    await syncFromPos(ctx, key, profile, currency);
     await audit(ctx, user, "Criou empresa", profile.name, key);
     return key;
   },

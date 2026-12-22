@@ -84,7 +84,7 @@ export const status = query({
     }
     const a = await authRow(ctx);
     const locations = await ctx.db.query("lskLocations").take(100);
-    const companies = (await ctx.db.query("posMeta").take(50)).map((m) => ({
+    const companies = (await ctx.db.query("posMeta").collect()).map((m) => ({
       key: m.key,
       name:
         ((m.profile ?? {}) as { name?: string }).name ??

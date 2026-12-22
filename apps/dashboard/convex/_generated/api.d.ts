@@ -64,6 +64,7 @@ import type * as tbmirror from "../tbmirror.js";
 import type * as team from "../team.js";
 import type * as telegram from "../telegram.js";
 import type * as tgmedia from "../tgmedia.js";
+import type * as venues from "../venues.js";
 import type * as vouchers from "../vouchers.js";
 import type * as winemonitor from "../winemonitor.js";
 
@@ -130,6 +131,7 @@ declare const fullApi: ApiFromModules<{
   team: typeof team;
   telegram: typeof telegram;
   tgmedia: typeof tgmedia;
+  venues: typeof venues;
   vouchers: typeof vouchers;
   winemonitor: typeof winemonitor;
 }>;
