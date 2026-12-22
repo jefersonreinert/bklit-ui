@@ -15,10 +15,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { savePdf } from "@/lib/hr/contract-pdf";
+import { Icon, type IconName } from "@/lib/icons";
 import { blankSheetPdf, fillingPdf, kitPdf, VENUES } from "@/lib/ops/sheet-pdf";
 import { FREQUENCY_LABEL, type Frequency } from "@/lib/ops/templates";
 import { cn } from "@/lib/utils";
@@ -59,63 +60,212 @@ export function OpsPage() {
 
 type Tab = "forms" | "history" | "docs" | "depts" | "contracts";
 
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: "forms", label: "Formulários", icon: "IconChecklist" },
+  { id: "history", label: "Histórico", icon: "IconHistory" },
+  { id: "docs", label: "Documentos", icon: "IconFileText" },
+  { id: "depts", label: "Departamentos", icon: "IconFolders" },
+  { id: "contracts", label: "Contratos", icon: "IconPeople" },
+];
+
+function VenueLogo({
+  company,
+  className,
+}: {
+  company: string;
+  className?: string;
+}) {
+  const venue = VENUES[company];
+  return (
+    <span
+      className={cn(
+        "flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 ring-1 ring-foreground/10",
+        className
+      )}
+    >
+      {venue?.logo ? (
+        // biome-ignore lint/performance/noImgElement: static brand file
+        <img
+          alt=""
+          className="max-h-full max-w-full object-contain"
+          height={32}
+          src={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}${venue.logo}`}
+          width={32}
+        />
+      ) : (
+        <span
+          className="font-semibold text-sm"
+          style={{ color: venue?.accent }}
+        >
+          {(venue?.name ?? company).slice(0, 2).toUpperCase()}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function Stat({
+  icon,
+  label,
+  value,
+  hint,
+}: {
+  icon: IconName;
+  label: string;
+  value: string | number;
+  hint?: string;
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border bg-card p-3 sm:p-4">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted">
+        <Icon className="size-5" name={icon} />
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-muted-foreground text-xs">{label}</p>
+        <p className="font-semibold text-xl tabular-nums leading-tight">
+          {value}
+        </p>
+        {hint ? (
+          <p className="truncate text-muted-foreground text-xs">{hint}</p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function Ops() {
   const [company, setCompany] = useState<string>("the-brew");
   const [tab, setTab] = useState<Tab>("forms");
   const data = useQuery(api.ops.overview, { company });
+  const history = useQuery(api.ops.history, { company });
   if (data === null) {
     return <PanelUnlock what="usar Operations" />;
   }
+  const day = today();
+  const filledToday = history?.filter((s) => s.day === day) ?? [];
+  const complete = filledToday.filter(
+    (s) => s.done.length >= s.items.length
+  ).length;
+  const counts: Partial<Record<Tab, number>> = data
+    ? {
+        forms: data.forms.length,
+        history: history?.length,
+        docs: data.documents.length,
+        depts: data.departments.length,
+      }
+    : {};
+
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-      <div>
-        <h2 className="font-semibold text-xl">Operations</h2>
-        <p className="text-muted-foreground text-sm">
+    <div className="flex w-full flex-col gap-5">
+      <header className="flex flex-col gap-1">
+        <h2 className="font-semibold text-2xl tracking-tight">Operations</h2>
+        <p className="max-w-3xl text-muted-foreground text-sm">
           Checklists de limpeza e fechamento, departamentos, documentos e
           contratos de trabalho de cada bar. Preencha no app ou imprima em PDF
           com o logo do bar.
         </p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {COMPANIES.map((c) => (
-          <button
-            className={cn(
-              "flex items-center gap-2 rounded-full border py-1 pr-3 pl-1.5 text-sm",
-              company === c
-                ? "border-foreground bg-foreground text-background"
-                : "hover:bg-muted"
-            )}
-            key={c}
-            onClick={() => setCompany(c)}
-            type="button"
-          >
-            {VENUES[c]?.logo ? (
-              <span className="flex size-6 items-center justify-center rounded-full bg-white p-0.5">
-                {/* biome-ignore lint/performance/noImgElement: static brand file */}
-                <img
-                  alt=""
-                  className="max-h-full max-w-full object-contain"
-                  height={20}
-                  src={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}${VENUES[c]?.logo}`}
-                  width={20}
-                />
+      </header>
+
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        {COMPANIES.map((c) => {
+          const active = company === c;
+          return (
+            <button
+              aria-pressed={active}
+              className={cn(
+                "group relative flex items-center gap-3 overflow-hidden rounded-2xl border bg-card p-2.5 text-left transition-all sm:p-3",
+                active
+                  ? "border-foreground/40 shadow-sm ring-2 ring-foreground/80"
+                  : "hover:border-foreground/20 hover:bg-muted/40"
+              )}
+              key={c}
+              onClick={() => setCompany(c)}
+              type="button"
+            >
+              <span
+                className="absolute inset-y-0 left-0 w-1"
+                style={{ background: VENUES[c]?.accent }}
+              />
+              <VenueLogo className="size-10 sm:size-11" company={c} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium text-sm">
+                  {VENUES[c]?.name ?? c}
+                </span>
+                <span className="block truncate text-muted-foreground text-xs">
+                  {active ? "Selecionado" : "Abrir"}
+                </span>
               </span>
-            ) : null}
-            {VENUES[c]?.name ?? c}
-          </button>
-        ))}
+              {active ? (
+                <Icon className="size-4 shrink-0" name="IconCheckmark2Small" />
+              ) : null}
+            </button>
+          );
+        })}
       </div>
-      <Tabs onValueChange={(v) => setTab(v as Tab)} value={tab}>
-        <TabsList>
-          <TabsTrigger value="forms">Formulários</TabsTrigger>
-          <TabsTrigger value="history">Histórico</TabsTrigger>
-          <TabsTrigger value="docs">Documentos</TabsTrigger>
-          <TabsTrigger value="depts">Departamentos</TabsTrigger>
-          <TabsTrigger value="contracts">Contratos</TabsTrigger>
-        </TabsList>
-      </Tabs>
+
+      {data ? (
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          <Stat
+            hint={`${data.departments.length} departamentos`}
+            icon="IconChecklist"
+            label="Formulários"
+            value={data.forms.length}
+          />
+          <Stat
+            hint={`${complete} completos`}
+            icon="IconCheckCircle2"
+            label="Preenchidos hoje"
+            value={history ? filledToday.length : "…"}
+          />
+          <Stat
+            hint="últimos registros"
+            icon="IconHistory"
+            label="Histórico"
+            value={history ? history.length : "…"}
+          />
+          <Stat
+            hint="manuais, licenças, guias"
+            icon="IconFileText"
+            label="Documentos"
+            value={data.documents.length}
+          />
+        </div>
+      ) : null}
+
+      <div className="-mx-1 overflow-x-auto px-1 pb-1">
+        <div className="flex w-max gap-1 rounded-xl border bg-muted/40 p-1">
+          {TABS.map((t) => {
+            const active = tab === t.id;
+            const n = counts[t.id];
+            return (
+              <button
+                className={cn(
+                  "flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition-colors",
+                  active
+                    ? "bg-background font-medium shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                type="button"
+              >
+                <Icon className="size-4" name={t.icon} />
+                {t.label}
+                {n ? (
+                  <span className="rounded-full bg-foreground/10 px-1.5 text-[11px] tabular-nums">
+                    {n}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {data === undefined ? (
-        <p className="text-muted-foreground text-sm">Carregando…</p>
+        <div className="flex justify-center py-16">
+          <Spinner />
+        </div>
       ) : (
         <>
           {tab === "forms" ? <FormsTab company={company} data={data} /> : null}
@@ -143,6 +293,17 @@ function FormsTab({ company, data }: { company: string; data: Overview }) {
   const [editing, setEditing] = useState<Form | "new" | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const venue = VENUES[company] ?? { name: company, accent: "#333" };
+  const history = useQuery(api.ops.history, { company });
+  const lastOf = useMemo(() => {
+    const m = new Map<string, NonNullable<typeof history>[number]>();
+    for (const h of history ?? []) {
+      const prev = m.get(h.formId as string);
+      if (!prev || h.day > prev.day) {
+        m.set(h.formId as string, h);
+      }
+    }
+    return m;
+  }, [history]);
 
   const print = async (f: Form) => {
     setBusy(f.id);
@@ -177,14 +338,20 @@ function FormsTab({ company, data }: { company: string; data: Overview }) {
 
   if (data.forms.length === 0) {
     return (
-      <div className="flex flex-col items-start gap-3 rounded-2xl border bg-card p-4">
-        <p className="text-sm">
-          Nenhum formulário em {venue.name} ainda. Crie os modelos prontos
-          (banheiros, cozinha, bar, salão e fechamentos do gerente) e depois
-          ajuste como quiser.
-        </p>
-        <div className="flex gap-2">
+      <div className="flex flex-col items-center gap-4 rounded-2xl border border-dashed bg-card/60 px-6 py-12 text-center">
+        <span className="flex size-14 items-center justify-center rounded-2xl bg-muted">
+          <Icon className="size-7" name="IconChecklist" />
+        </span>
+        <div className="max-w-md space-y-1">
+          <p className="font-semibold">Nenhum formulário em {venue.name}</p>
+          <p className="text-muted-foreground text-sm">
+            Crie os modelos prontos (banheiros, cozinha, bar, salão e
+            fechamentos do gerente) e depois ajuste como quiser.
+          </p>
+        </div>
+        <div className="flex flex-wrap justify-center gap-2">
           <Button onClick={() => seed({ company })}>
+            <Icon className="size-4" name="IconSparklesSoft" />
             Criar modelos prontos
           </Button>
           {data.departments.length ? (
@@ -207,8 +374,9 @@ function FormsTab({ company, data }: { company: string; data: Overview }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button onClick={() => setEditing("new")} size="sm">
+          <Icon className="size-4" name="IconPlusSmall" />
           Novo formulário
         </Button>
         <Button
@@ -217,6 +385,7 @@ function FormsTab({ company, data }: { company: string; data: Overview }) {
           size="sm"
           variant="outline"
         >
+          <Icon className="size-4" name="IconPrinter" />
           {busy === "kit" ? "Montando o kit…" : "Kit completo (PDF)"}
         </Button>
         <Button onClick={() => seed({ company })} size="sm" variant="ghost">
@@ -229,42 +398,87 @@ function FormsTab({ company, data }: { company: string; data: Overview }) {
           return null;
         }
         return (
-          <section className="flex flex-col gap-2" key={d.id}>
-            <p className="font-semibold">{d.name}</p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {forms.map((f) => (
-                <div
-                  className="flex flex-col gap-2 rounded-2xl border bg-card p-3"
-                  key={f.id}
-                >
-                  <div>
-                    <p className="font-medium text-sm">{f.title}</p>
-                    <p className="text-muted-foreground text-xs">
-                      {FREQUENCY_LABEL[f.frequency]} · {f.items.length} itens
+          <section className="flex flex-col gap-3" key={d.id}>
+            <div className="flex items-center gap-2">
+              <span
+                className="size-2 rounded-full"
+                style={{ background: venue.accent }}
+              />
+              <p className="font-semibold">{d.name}</p>
+              <span className="text-muted-foreground text-xs">
+                {forms.length}{" "}
+                {forms.length === 1 ? "formulário" : "formulários"}
+              </span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {forms.map((f) => {
+                const last = lastOf.get(f.id as string);
+                return (
+                  <div
+                    className="group flex flex-col gap-3 rounded-2xl border bg-card p-4 transition-shadow hover:shadow-md"
+                    key={f.id}
+                  >
+                    <div className="flex items-start gap-3">
+                      <span
+                        className="flex size-10 shrink-0 items-center justify-center rounded-xl"
+                        style={{
+                          background: `color-mix(in oklab, ${venue.accent} 14%, transparent)`,
+                          color: venue.accent,
+                        }}
+                      >
+                        <Icon className="size-5" name="IconChecklist" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-sm leading-snug">
+                          {f.title}
+                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="rounded-full bg-muted px-2 py-0.5">
+                            {FREQUENCY_LABEL[f.frequency]}
+                          </span>
+                          <span className="text-muted-foreground">
+                            {f.items.length} itens
+                          </span>
+                        </div>
+                      </div>
+                      <Button
+                        aria-label="Editar formulário"
+                        className="opacity-60 group-hover:opacity-100"
+                        onClick={() => setEditing(f)}
+                        size="icon-sm"
+                        variant="ghost"
+                      >
+                        <Icon className="size-4" name="IconPencil" />
+                      </Button>
+                    </div>
+                    <p className="flex items-center gap-1.5 text-muted-foreground text-xs">
+                      <Icon className="size-3.5" name="IconClock" />
+                      {last
+                        ? `Último: ${last.day.split("-").reverse().join("/")}${last.slot ? ` ${last.slot}` : ""} · ${last.by}`
+                        : "Ainda não preenchido"}
                     </p>
+                    <div className="mt-auto flex gap-2">
+                      <Button
+                        className="flex-1"
+                        onClick={() => setFilling(f)}
+                        size="sm"
+                      >
+                        <Icon className="size-4" name="IconCheckCircle2" />
+                        Preencher
+                      </Button>
+                      <Button
+                        disabled={busy === f.id}
+                        onClick={() => print(f)}
+                        size="sm"
+                        variant="outline"
+                      >
+                        <Icon className="size-4" name="IconFilePdf" />
+                        {busy === f.id ? "Gerando…" : "PDF"}
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button onClick={() => setFilling(f)} size="sm">
-                      Preencher
-                    </Button>
-                    <Button
-                      disabled={busy === f.id}
-                      onClick={() => print(f)}
-                      size="sm"
-                      variant="outline"
-                    >
-                      {busy === f.id ? "Gerando…" : "PDF para imprimir"}
-                    </Button>
-                    <Button
-                      onClick={() => setEditing(f)}
-                      size="sm"
-                      variant="ghost"
-                    >
-                      Editar
-                    </Button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         );
@@ -651,29 +865,47 @@ function HistoryTab({ company, data }: { company: string; data: Overview }) {
   }
   if (rows.length === 0) {
     return (
-      <p className="text-muted-foreground text-sm">
-        Nenhum formulário preenchido ainda.
-      </p>
+      <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed bg-card/60 px-6 py-12 text-center">
+        <Icon className="size-7 text-muted-foreground" name="IconHistory" />
+        <p className="text-muted-foreground text-sm">
+          Nenhum formulário preenchido ainda.
+        </p>
+      </div>
     );
   }
   return (
-    <ul className="divide-y rounded-2xl border bg-card">
+    <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
       {rows.map((s) => {
         const total = s.items.length;
         const missing = s.items.filter((i) => !s.done.includes(i.id));
         return (
-          <li className="p-3 text-sm" key={s.id}>
+          <li
+            className="p-3 text-sm transition-colors hover:bg-muted/30 sm:px-4"
+            key={s.id}
+          >
             <button
               className="flex w-full items-center justify-between gap-3 text-left"
               onClick={() => setOpen(open === s.id ? null : s.id)}
               type="button"
             >
-              <span>
-                <span className="block font-medium">{s.title}</span>
-                <span className="block text-muted-foreground text-xs">
-                  {s.day}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{s.title}</span>
+                <span className="block truncate text-muted-foreground text-xs">
+                  {s.day.split("-").reverse().join("/")}
                   {s.slot ? ` ${s.slot}` : ""} · {s.by}
+                  {deptOf(s.formId) ? ` · ${deptOf(s.formId)}` : ""}
                 </span>
+              </span>
+              <span className="hidden h-1.5 w-32 overflow-hidden rounded-full bg-muted sm:block">
+                <span
+                  className={cn(
+                    "block h-full rounded-full",
+                    missing.length ? "bg-amber-500" : "bg-emerald-500"
+                  )}
+                  style={{
+                    width: `${total ? (s.done.length / total) * 100 : 0}%`,
+                  }}
+                />
               </span>
               <span
                 className={cn(
@@ -737,6 +969,9 @@ function HandbookCard({ company }: { company: string }) {
   };
   return (
     <div className="flex flex-col gap-3 rounded-2xl border bg-card p-4 sm:flex-row sm:items-center">
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted">
+        <Icon className="size-6" name="IconFilePdf" />
+      </span>
       <div className="min-w-0 flex-1">
         <p className="font-semibold">Employee Handbook · {venue.name}</p>
         <p className="text-muted-foreground text-sm">
@@ -813,45 +1048,47 @@ function DocsTab({ company, data }: { company: string; data: Overview }) {
   }
   return (
     <div className="flex flex-col gap-4">
-      <HandbookCard company={company} />
-      <form
-        className="flex flex-col gap-2 rounded-2xl border bg-card p-3 text-sm"
-        onSubmit={upload}
-      >
-        <p className="font-medium">Adicionar documento</p>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <SelectField
-            aria-label="Departamento"
-            className="h-9 rounded-md border bg-transparent px-2"
-            onChange={(e) => setDept(e.target.value)}
-            value={dept}
-          >
-            {data.departments.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </SelectField>
-          <Input
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Título (ex.: Manual de alergênicos)"
-            value={title}
+      <div className="grid gap-4 xl:grid-cols-2">
+        <HandbookCard company={company} />
+        <form
+          className="flex flex-col gap-3 rounded-2xl border bg-card p-4 text-sm"
+          onSubmit={upload}
+        >
+          <p className="font-medium">Adicionar documento</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <SelectField
+              aria-label="Departamento"
+              className="h-9 rounded-md border bg-transparent px-2"
+              onChange={(e) => setDept(e.target.value)}
+              value={dept}
+            >
+              {data.departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </SelectField>
+            <Input
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Título (ex.: Manual de alergênicos)"
+              value={title}
+            />
+          </div>
+          <input
+            accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx"
+            ref={fileRef}
+            type="file"
           />
-        </div>
-        <input
-          accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx"
-          ref={fileRef}
-          type="file"
-        />
-        <div className="flex items-center gap-3">
-          <Button size="sm" type="submit">
-            Enviar
-          </Button>
-          {status ? (
-            <span className="text-muted-foreground">{status}</span>
-          ) : null}
-        </div>
-      </form>
+          <div className="flex items-center gap-3">
+            <Button size="sm" type="submit">
+              Enviar
+            </Button>
+            {status ? (
+              <span className="text-muted-foreground">{status}</span>
+            ) : null}
+          </div>
+        </form>
+      </div>
       {data.departments.map((d) => {
         const docs = data.documents.filter((x) => x.departmentId === d.id);
         if (docs.length === 0) {
@@ -860,13 +1097,18 @@ function DocsTab({ company, data }: { company: string; data: Overview }) {
         return (
           <section className="flex flex-col gap-2" key={d.id}>
             <p className="font-semibold">{d.name}</p>
-            <ul className="divide-y rounded-2xl border bg-card">
+            <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
               {docs.map((doc) => (
                 <li
-                  className="flex items-center gap-2 p-3 text-sm"
+                  className="flex items-center gap-3 rounded-2xl border bg-card p-3 text-sm"
                   key={doc.id}
                 >
-                  <span className="min-w-0 flex-1 truncate">{doc.title}</span>
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
+                    <Icon className="size-4" name="IconFileText" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-medium">
+                    {doc.title}
+                  </span>
                   {doc.url ? (
                     <a
                       className="underline"
@@ -910,7 +1152,7 @@ function DeptRow({ company, d }: { company: string; d: Dept }) {
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   return (
-    <li className="flex flex-col gap-1 p-3">
+    <li className="flex flex-col gap-1 rounded-2xl border bg-card p-3">
       <div className="flex items-center gap-2">
         <Input onChange={(e) => setName(e.target.value)} value={name} />
         <Button
@@ -952,7 +1194,7 @@ function DeptsTab({ company, data }: { company: string; data: Overview }) {
   return (
     <div className="flex flex-col gap-3">
       <form
-        className="flex gap-2"
+        className="flex max-w-xl gap-2"
         onSubmit={async (e) => {
           e.preventDefault();
           if (name.trim()) {
@@ -968,7 +1210,7 @@ function DeptsTab({ company, data }: { company: string; data: Overview }) {
         />
         <Button type="submit">Adicionar</Button>
       </form>
-      <ul className="divide-y rounded-2xl border bg-card text-sm">
+      <ul className="grid gap-2 text-sm lg:grid-cols-2 2xl:grid-cols-3">
         {data.departments.map((d) => (
           <DeptRow company={company} d={d} key={d.id} />
         ))}
