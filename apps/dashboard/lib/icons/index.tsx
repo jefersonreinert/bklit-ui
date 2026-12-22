@@ -9,6 +9,9 @@ import data from "./icon-data.json";
 
 const ICONS = data as Record<string, string>;
 
+/** Every icon this app ships (for icon pickers). */
+export const ICON_NAMES = Object.keys(ICONS).sort() as IconName[];
+
 export type { IconName } from "@bklitui/icons";
 
 export interface IconProps

@@ -781,6 +781,22 @@ export default defineSchema({
    * same key every other table stores in `company`. Identity, branding,
    * legal entity, grouping (brand, region) and which modules it uses.
    */
+  /**
+   * Dashboard shortcut buttons, per venue ("all" = the all-bars view):
+   * a label, the page it opens, and an icon or an uploaded picture.
+   */
+  shortcuts: defineTable({
+    venue: v.string(),
+    label: v.string(),
+    href: v.string(),
+    icon: v.optional(v.string()),
+    /** Small uploaded picture (data URL, resized in the browser). */
+    image: v.optional(v.string()),
+    color: v.optional(v.string()),
+    order: v.number(),
+    updatedAt: v.number(),
+  }).index("by_venue", ["venue", "order"]),
+
   venues: defineTable({
     key: v.string(),
     name: v.string(),

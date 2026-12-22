@@ -7,8 +7,8 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Icon } from "@/lib/icons";
-import { setCompany, useCompany } from "@/lib/pos/store";
-import { ALL_BARS, setScope, useScope } from "@/lib/scope";
+import { getCompany, setCompany, useCompany } from "@/lib/pos/store";
+import { ALL_BARS, getScope, setScope, useScope } from "@/lib/scope";
 import { cn } from "@/lib/utils";
 import { useActiveVenues, type Venue, venueLogo } from "@/lib/venues";
 
@@ -59,23 +59,34 @@ function AllMark({ className }: { className?: string }) {
   );
 }
 
-/** Keeps the POS business and the global bar in step, both ways. */
-function useFollowPos(scope: string) {
+/**
+ * Keeps the POS business and the global bar in step, both ways. Reads the
+ * live values (not the first render's, which during page load are the
+ * defaults) so a ?bar= link is never overridden by the POS's last business.
+ */
+function useFollowPos() {
   const company = useCompany();
-  const mounted = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on POS change only
+  const last = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when the POS business changes
   useEffect(() => {
-    if (!mounted.current) {
+    const scope = getScope();
+    const live = getCompany();
+    if (last.current === null) {
       // On load the chosen bar wins (e.g. a ?bar= link)
-      mounted.current = true;
-      if (scope !== ALL_BARS && company !== scope) {
+      last.current = live;
+      if (scope !== ALL_BARS && live !== scope) {
         setCompany(scope);
+        last.current = scope;
       }
       return;
     }
+    if (live === last.current) {
+      return;
+    }
+    last.current = live;
     // Later, switching business inside the POS moves the whole app
-    if (scope !== ALL_BARS && company !== scope) {
-      setScope(company);
+    if (scope !== ALL_BARS && live !== scope) {
+      setScope(live);
     }
   }, [company]);
 }
@@ -93,7 +104,7 @@ export function ScopeSwitcher({
   onPick?: () => void;
 }) {
   const scope = useScope();
-  useFollowPos(scope);
+  useFollowPos();
   const venues = useActiveVenues();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");

@@ -55,6 +55,7 @@ import type * as recipes from "../recipes.js";
 import type * as reservations from "../reservations.js";
 import type * as rollout from "../rollout.js";
 import type * as sales from "../sales.js";
+import type * as shortcuts from "../shortcuts.js";
 import type * as sommelier from "../sommelier.js";
 import type * as staff from "../staff.js";
 import type * as stores from "../stores.js";
@@ -122,6 +123,7 @@ declare const fullApi: ApiFromModules<{
   reservations: typeof reservations;
   rollout: typeof rollout;
   sales: typeof sales;
+  shortcuts: typeof shortcuts;
   sommelier: typeof sommelier;
   staff: typeof staff;
   stores: typeof stores;
