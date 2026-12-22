@@ -10,8 +10,10 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
+import { useHotkeyAction } from "@/lib/hotkeys";
 import { Icon, type IconName } from "@/lib/icons";
 import { useDraft } from "@/lib/journal/quick-trade";
+import { useAlerts, useGrid } from "@/lib/markets/chart-extras";
 import {
   type ChartFeed,
   useChartCandles,
@@ -42,10 +44,15 @@ import {
 import { convexClient, useSyncStatus } from "@/lib/sync/convex-client";
 import { cn } from "@/lib/utils";
 import { UnlockCard } from "../browser/unlock-card";
+import { useChartKeys, useChartMenu } from "./chart-context-menu";
+import { ChartGrid } from "./chart-grid";
+import { ChartsLogoutButton } from "./charts-login";
+import { DesktopTopBar } from "./desktop-top-bar";
 import { ExploreView } from "./explore-view";
 import { FloatingTimeframes } from "./floating-timeframes";
 import { GuardianPanel } from "./guardian/guardian-panel";
 import { JournalPanel, type JournalTab } from "./journal/journal-panel";
+import { LayoutsSheet, useLayoutActions } from "./layout-manager";
 import {
   ChartToolbar,
   type MobileView,
@@ -61,6 +68,7 @@ import type {
   DrawingStyle,
   DrawToolType,
 } from "./mt5/tv/drawing-engine";
+import type { ChartPointer } from "./mt5/tv/drawing-layer";
 import { DrawingPropertiesBar } from "./mt5/tv/drawing-properties-bar";
 import { DrawingSettingsDialog } from "./mt5/tv/drawing-settings-dialog";
 import { GoToDateDialog } from "./mt5/tv/go-to-date-dialog";
@@ -72,17 +80,10 @@ import type { OverviewFocus } from "./overview-focus";
 import { IndicatorsSheet } from "./pine/indicator-gallery";
 import { PineEditor } from "./pine/pine-editor";
 import { PineSync } from "./pine/pine-sync";
+import { AlertsSheet, useAlertWatcher } from "./price-alerts";
+import { ResizableAside } from "./resizable-aside";
 import { SymbolIcon } from "./symbol-icon";
 import { SymbolOverview } from "./symbol-overview";
-import { ChartsLogoutButton } from "./charts-login";
-import { useChartKeys, useChartMenu } from "./chart-context-menu";
-import { ChartGrid } from "./chart-grid";
-import { AlertsSheet, useAlertWatcher } from "./price-alerts";
-import { LayoutsSheet, useLayoutActions } from "./layout-manager";
-import { useAlerts, useGrid } from "@/lib/markets/chart-extras";
-import type { ChartPointer } from "./mt5/tv/drawing-layer";
-import { DesktopTopBar } from "./desktop-top-bar";
-import { ResizableAside } from "./resizable-aside";
 import { SymbolSearch } from "./symbol-search";
 import { FavoritesBar, ToolRail, toolLabel } from "./trading-tools";
 import { changeClass, pct, Watchlist } from "./trading-watchlist";
@@ -173,23 +174,13 @@ function useDrawingState(symbol: string, drawings: Drawing[]) {
     setSelectedId(null);
   };
 
-  // Desktop shortcuts: Delete removes the selected drawing, Esc cancels
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (target.closest("input, textarea, [contenteditable]")) {
-        return;
-      }
-      if (e.key === "Delete" || e.key === "Backspace") {
-        remove();
-      } else if (e.key === "Escape") {
-        setTool(null);
-        setSelectedId(null);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [remove]);
+  // Desktop shortcuts (keys can be changed in Configurações → Atalhos de
+  // teclado): Delete removes the selected drawing, Esc cancels
+  useHotkeyAction("charts.deleteDrawing", () => remove());
+  useHotkeyAction("charts.cancelTool", () => {
+    setTool(null);
+    setSelectedId(null);
+  });
 
   const actions = {
     active: tool,
@@ -755,6 +746,7 @@ function TradingScreen({
             digits={digits}
             label={label}
             name={chartName}
+            onAlerts={() => setAlertsOpen(true)}
             onConnector={() => {
               setJournalTab("connector");
               setView("journal");
@@ -767,19 +759,18 @@ function TradingScreen({
               setJournalTab("summary");
               setView("journal");
             }}
+            onLayouts={() => setLayoutsOpen(true)}
             onOverview={() => setOverview(symbol)}
             onPine={() => openPine(null)}
             onRedo={redoDrawing}
             onReplay={toggleReplay}
             onSearch={() => setPanel("search")}
             onSettings={() => setPanel("settings")}
+            onSnapshot={() => menu.ref.current.snapshot("download")}
             onTf={setTimeframe}
             onTrade={() => setView("trade")}
             onUndo={undoDrawing}
             onWatchlist={() => setPanel("watchlist")}
-            onAlerts={() => setAlertsOpen(true)}
-            onLayouts={() => setLayoutsOpen(true)}
-            onSnapshot={() => menu.ref.current.snapshot("download")}
             price={price}
             replayActive={replay.active}
             suggestions={suggestions}
@@ -1383,11 +1374,11 @@ function ChartViewport({
   const linked = grid.layout !== "1" && grid.syncCrosshair;
   return (
     <div
-      ref={boxRef}
       className={cn(
         "relative min-h-0 flex-1 overflow-hidden",
         replay.active && "pt-9"
       )}
+      ref={boxRef}
     >
       {candles.length > 0 ? (
         <div

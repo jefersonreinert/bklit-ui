@@ -2,20 +2,36 @@
 
 import { ConvexError } from "convex/values";
 import Link from "next/link";
-import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  type Dispatch,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
+import { HotkeyInput, Kbd } from "@/components/ui/hotkey-input";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { SelectField } from "@/components/ui/select-field";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import {
+  conflictOf,
+  type Taken,
+  takenIn,
+  useHotkeyOverrides,
+  useHotkeys,
+} from "@/lib/hotkeys";
 import { ICON_NAMES, Icon, type IconName } from "@/lib/icons";
 import { navItems, navSections } from "@/lib/nav";
 import { getSession, usePosQuery } from "@/lib/pos/store";
@@ -25,18 +41,20 @@ import { cn } from "@/lib/utils";
 import { useVenueMap } from "@/lib/venues";
 
 /**
- * Dashboard shortcuts: buttons for the modules each bar uses most, with an
- * icon or an uploaded logo. Add, edit, move (drag or arrows) and remove.
- * Each bar has its own set; "Todos os bares" has one too.
+ * Dashboard shortcuts: a clean row of outlined buttons (icon or logo) for
+ * the modules each bar uses most, and a "+" at the end. Each can have a
+ * keyboard shortcut that works on the Dashboard. Every bar has its own set
+ * ("Todos os bares" too). Drag to reorder; the pencil edits.
  */
 
-interface Shortcut {
+export interface Shortcut {
   id: Id<"shortcuts">;
   label: string;
   href: string;
   icon?: string;
   image?: string;
   color?: string;
+  hotkey?: string;
 }
 
 interface Draft {
@@ -47,6 +65,7 @@ interface Draft {
   icon?: string;
   image?: string;
   color?: string;
+  hotkey?: string;
 }
 
 const COLORS = [
@@ -59,17 +78,16 @@ const COLORS = [
   "#2563eb",
   "#7c3aed",
   "#db2777",
-  "#525252",
+  "#737373",
 ];
 const EXTERNAL = "__external__";
 const IMAGE_SIZE = 128;
-const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
-function errText(e: unknown) {
+export function errText(e: unknown) {
   return e instanceof ConvexError ? String(e.data) : "Não foi possível salvar.";
 }
 
-function call<T>(
+export function call<T>(
   fn: (
     client: NonNullable<ReturnType<typeof convexClient>>,
     session: string | undefined
@@ -82,7 +100,7 @@ function call<T>(
   return fn(client, getSession() ?? undefined);
 }
 
-/** Reads a picture and shrinks it to a small square (cover), as a data URL. */
+/** Reads a picture and fits it in a small square (no cropping). */
 function shrinkImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -96,7 +114,6 @@ function shrinkImage(file: File): Promise<string> {
         reject(new Error("canvas"));
         return;
       }
-      // Fit the whole logo inside the square (no cropping)
       const scale = Math.min(IMAGE_SIZE / img.width, IMAGE_SIZE / img.height);
       const w = img.width * scale;
       const h = img.height * scale;
@@ -112,37 +129,61 @@ function shrinkImage(file: File): Promise<string> {
   });
 }
 
+/** Keys already used on a bar's Dashboard (built-ins + its buttons). */
+export function dashboardTaken(
+  items: { id: string; label: string; hotkey?: string }[],
+  overrides: Record<string, string[]>
+): Taken[] {
+  return takenIn(
+    "dashboard",
+    overrides,
+    items.flatMap((s) =>
+      s.hotkey ? [{ combo: s.hotkey, label: s.label, id: s.id }] : []
+    )
+  );
+}
+
 /* --------------------------------- tiles --------------------------------- */
 
-function TileFace({
+/** The outlined button face: icon in its colour, or the uploaded logo. */
+export function ShortcutFace({
   s,
   size = "md",
 }: {
-  s: Pick<Draft, "icon" | "image" | "color" | "label">;
-  size?: "md" | "lg";
+  s: Pick<Draft, "icon" | "image" | "color">;
+  size?: "sm" | "md" | "lg";
 }) {
-  const color = s.color ?? "#c96442";
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center justify-center overflow-hidden rounded-2xl ring-1 ring-foreground/10 transition-transform group-hover:scale-105",
-        size === "lg" ? "size-20" : "size-14",
-        s.image ? "bg-white p-1.5" : ""
+        "flex shrink-0 items-center justify-center border-foreground/20 border-dotted transition-colors",
+        size === "lg" && "size-20 rounded-3xl border-2",
+        size === "md" && "size-14 rounded-2xl border-2",
+        size === "sm" && "size-9 rounded-xl border-[1.5px]"
       )}
-      style={s.image ? undefined : { background: `${color}1f`, color }}
+      style={{ color: s.color ?? undefined }}
     >
       {s.image ? (
         // biome-ignore lint/performance/noImgElement: small uploaded logo
         <img
           alt=""
-          className="max-h-full max-w-full object-contain"
+          className={cn(
+            "object-contain",
+            size === "lg" && "size-12",
+            size === "md" && "size-9",
+            size === "sm" && "size-6"
+          )}
           height={IMAGE_SIZE}
           src={s.image}
           width={IMAGE_SIZE}
         />
       ) : (
         <Icon
-          className={size === "lg" ? "size-9" : "size-7"}
+          className={cn(
+            size === "lg" && "size-8",
+            size === "md" && "size-6",
+            size === "sm" && "size-4"
+          )}
           name={(s.icon ?? "IconApps") as IconName}
         />
       )}
@@ -150,123 +191,85 @@ function TileFace({
   );
 }
 
-function ShortcutTile({ s }: { s: Shortcut }) {
-  const body = (
-    <>
-      <TileFace s={s} />
-      <span className="line-clamp-2 w-full text-center text-xs leading-tight">
-        {s.label}
-      </span>
-    </>
-  );
-  const className =
-    "group flex min-w-0 flex-col items-center gap-2 rounded-2xl p-2 transition-colors hover:bg-muted/60";
-  if (s.href.startsWith("https://")) {
-    return (
-      <a className={className} href={s.href} rel="noopener" target="_blank">
-        {body}
-      </a>
-    );
-  }
-  return (
-    <Link className={className} href={s.href}>
-      {body}
-    </Link>
-  );
-}
-
-function EditTile({
+function Tile({
   s,
-  first,
-  last,
   dragging,
-  onMove,
   onEdit,
   onDragStart,
-  onDragOver,
   onDrop,
 }: {
   s: Shortcut;
-  first: boolean;
-  last: boolean;
   dragging: boolean;
-  onMove: (dir: -1 | 1) => void;
   onEdit: () => void;
   onDragStart: () => void;
-  onDragOver: (e: DragEvent) => void;
   onDrop: () => void;
 }) {
+  const title = s.hotkey ? `${s.label} (${s.hotkey})` : s.label;
+  const face = <ShortcutFace s={s} />;
+  const faceClass =
+    "flex rounded-2xl outline-none transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-brand [&>span]:hover:border-foreground/45";
   return (
-    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: drag to reorder; arrows do the same by keyboard
-    // biome-ignore lint/a11y/noStaticElementInteractions: drag to reorder; arrows do the same by keyboard
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: drag to reorder; the editor moves too
+    // biome-ignore lint/a11y/noStaticElementInteractions: drag to reorder; the editor moves too
     <div
       className={cn(
-        "relative flex min-w-0 cursor-grab flex-col items-center gap-2 rounded-2xl border border-dashed p-2 active:cursor-grabbing",
-        dragging && "opacity-40"
+        "group relative flex w-16 flex-col items-center gap-1.5",
+        dragging && "opacity-30"
       )}
       draggable
-      onDragOver={onDragOver}
+      onDragOver={(e) => e.preventDefault()}
       onDragStart={onDragStart}
       onDrop={onDrop}
     >
+      {s.href.startsWith("https://") ? (
+        <a
+          aria-label={title}
+          className={faceClass}
+          href={s.href}
+          rel="noopener"
+          target="_blank"
+          title={title}
+        >
+          {face}
+        </a>
+      ) : (
+        <Link
+          aria-label={title}
+          className={faceClass}
+          href={s.href}
+          title={title}
+        >
+          {face}
+        </Link>
+      )}
+      <span className="w-full truncate text-center text-[11px] text-muted-foreground leading-tight">
+        {s.label}
+      </span>
       <button
         aria-label={`Editar ${s.label}`}
-        className="flex flex-col items-center gap-2"
+        className="absolute -top-1.5 right-0 flex size-6 items-center justify-center rounded-full border bg-background text-muted-foreground opacity-0 shadow-sm transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
         onClick={onEdit}
         type="button"
       >
-        <TileFace s={s} />
-        <span className="line-clamp-2 w-full text-center text-xs leading-tight">
-          {s.label}
-        </span>
+        <Icon className="size-3" name="IconPencil" />
       </button>
-      <span className="flex items-center gap-0.5">
-        <button
-          aria-label="Mover para a esquerda"
-          className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-30"
-          disabled={first}
-          onClick={() => onMove(-1)}
-          type="button"
-        >
-          <Icon className="size-3.5" name="IconChevronLeft" />
-        </button>
-        <button
-          aria-label={`Editar ${s.label}`}
-          className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
-          onClick={onEdit}
-          type="button"
-        >
-          <Icon className="size-3.5" name="IconPencil" />
-        </button>
-        <button
-          aria-label="Mover para a direita"
-          className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-30"
-          disabled={last}
-          onClick={() => onMove(1)}
-          type="button"
-        >
-          <Icon className="size-3.5" name="IconChevronRight" />
-        </button>
-      </span>
     </div>
   );
 }
 
-/* ---------------------------------- bar ---------------------------------- */
+/* ---------------------------------- row ---------------------------------- */
 
 export function DashboardShortcuts({ venue }: { venue: string }) {
+  const router = useRouter();
   const list = usePosQuery(api.shortcuts.list, { venue }) as
     | Shortcut[]
     | null
     | undefined;
-  const venues = useVenueMap();
-  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [order, setOrder] = useState<Id<"shortcuts">[] | null>(null);
   const [dragId, setDragId] = useState<Id<"shortcuts"> | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // A local order while a move is being saved (no jump back)
   const items = useMemo(() => {
     const all = list ?? [];
     if (!order) {
@@ -274,21 +277,42 @@ export function DashboardShortcuts({ venue }: { venue: string }) {
     }
     const byId = new Map(all.map((s) => [s.id, s]));
     const sorted = order.flatMap((id) => byId.get(id) ?? []);
-    const rest = all.filter((s) => !order.includes(s.id));
-    return [...sorted, ...rest];
+    return [...sorted, ...all.filter((s) => !order.includes(s.id))];
   }, [list, order]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the server list changes
   useEffect(() => setOrder(null), [list]);
 
+  // Keyboard shortcuts of this bar's buttons (only while on the Dashboard,
+  // and not while the editor is open)
+  useHotkeys(
+    draft
+      ? []
+      : items.flatMap((s) =>
+          s.hotkey
+            ? [
+                {
+                  combos: [s.hotkey],
+                  run: () => {
+                    if (s.href.startsWith("https://")) {
+                      window.open(s.href, "_blank", "noopener");
+                    } else {
+                      router.push(s.href);
+                    }
+                  },
+                },
+              ]
+            : []
+        )
+  );
+
   if (list === null) {
     return null;
   }
-  const where =
-    venue === ALL_BARS ? "Todos os bares" : (venues[venue]?.name ?? venue);
 
   const saveOrder = async (ids: Id<"shortcuts">[]) => {
     setOrder(ids);
+    setError(null);
     try {
       await call((client, session) =>
         client.mutation(api.shortcuts.reorder, { session, venue, ids })
@@ -298,157 +322,115 @@ export function DashboardShortcuts({ venue }: { venue: string }) {
       setError(errText(e));
     }
   };
-  const move = (index: number, dir: -1 | 1) => {
+  const move = (id: Id<"shortcuts">, dir: -1 | 1) => {
     const ids = items.map((s) => s.id);
-    const to = index + dir;
-    if (to < 0 || to >= ids.length) {
+    const from = ids.indexOf(id);
+    const to = from + dir;
+    if (from < 0 || to < 0 || to >= ids.length) {
       return;
     }
-    const here = ids[index];
-    const there = ids[to];
-    if (!(here && there)) {
-      return;
-    }
-    ids[index] = there;
-    ids[to] = here;
+    ids.splice(from, 1);
+    ids.splice(to, 0, id);
     saveOrder(ids);
   };
   const dropOn = (target: Id<"shortcuts">) => {
-    if (!dragId || dragId === target) {
-      setDragId(null);
+    const from = dragId;
+    setDragId(null);
+    if (!from || from === target) {
       return;
     }
-    const ids = items.map((s) => s.id).filter((id) => id !== dragId);
-    ids.splice(ids.indexOf(target), 0, dragId);
-    setDragId(null);
+    const ids = items.map((s) => s.id).filter((id) => id !== from);
+    ids.splice(ids.indexOf(target), 0, from);
     saveOrder(ids);
   };
-  const add = () =>
-    setDraft({ label: "", href: "", external: false, color: COLORS[0] });
-
-  if (list !== undefined && items.length === 0 && !editing) {
-    return (
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed p-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-            <Icon className="size-5" name="IconApps" />
-          </span>
-          <div className="min-w-0">
-            <p className="font-medium text-sm">Atalhos · {where}</p>
-            <p className="text-muted-foreground text-xs">
-              Botões para os módulos que você mais usa neste bar, com ícone ou
-              logo.
-            </p>
-          </div>
-        </div>
-        <Button onClick={add} size="sm" variant="outline">
-          <Icon className="size-4" name="IconPlusSmall" />
-          Adicionar atalho
-        </Button>
-        {draft ? (
-          <ShortcutEditor
-            draft={draft}
-            onClose={() => setDraft(null)}
-            venue={venue}
-          />
-        ) : null}
-      </section>
-    );
-  }
 
   return (
-    <section className="flex flex-col gap-2 rounded-2xl border bg-card p-3 sm:p-4">
-      <div className="flex items-center justify-between gap-2">
-        <p className="font-medium text-sm">
-          Atalhos{" "}
-          <span className="font-normal text-muted-foreground">· {where}</span>
-        </p>
-        <div className="flex items-center gap-1">
-          {editing ? (
-            <Button onClick={add} size="sm" variant="outline">
-              <Icon className="size-4" name="IconPlusSmall" />
-              Adicionar
-            </Button>
-          ) : null}
-          <Button
-            onClick={() => setEditing((x) => !x)}
-            size="sm"
-            variant={editing ? "default" : "ghost"}
-          >
-            <Icon
-              className="size-4"
-              name={editing ? "IconCheckmark2Small" : "IconPencil"}
-            />
-            {editing ? "Pronto" : "Editar"}
-          </Button>
-        </div>
-      </div>
-      {editing ? (
-        <p className="text-muted-foreground text-xs">
-          Arraste para mudar a ordem (ou use as setas). Toque num atalho para
-          editar ou remover.
-        </p>
-      ) : null}
-      {error ? <p className="text-destructive text-xs">{error}</p> : null}
-      <div className="grid grid-cols-3 gap-1 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 2xl:grid-cols-12">
-        {items.map((s, i) =>
-          editing ? (
-            <EditTile
-              dragging={dragId === s.id}
-              first={i === 0}
-              key={s.id}
-              last={i === items.length - 1}
-              onDragOver={(e) => e.preventDefault()}
-              onDragStart={() => setDragId(s.id)}
-              onDrop={() => dropOn(s.id)}
-              onEdit={() =>
-                setDraft({
-                  ...s,
-                  external: s.href.startsWith("https://"),
-                })
-              }
-              onMove={(dir) => move(i, dir)}
-              s={s}
-            />
-          ) : (
-            <ShortcutTile key={s.id} s={s} />
-          )
-        )}
-        {editing ? (
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-start gap-x-2 gap-y-3">
+        {items.map((s) => (
+          <Tile
+            dragging={dragId === s.id}
+            key={s.id}
+            onDragStart={() => setDragId(s.id)}
+            onDrop={() => dropOn(s.id)}
+            onEdit={() =>
+              setDraft({ ...s, external: s.href.startsWith("https://") })
+            }
+            s={s}
+          />
+        ))}
+        <div className="flex w-16 flex-col items-center">
           <button
-            className="flex min-w-0 flex-col items-center gap-2 rounded-2xl border border-dashed p-2 text-muted-foreground hover:bg-muted/60"
-            onClick={add}
+            aria-label="Adicionar atalho"
+            className="flex size-14 items-center justify-center rounded-2xl border-2 border-foreground/20 border-dotted text-muted-foreground transition-colors hover:border-foreground/45 hover:text-foreground"
+            onClick={() =>
+              setDraft({
+                label: "",
+                href: "",
+                external: false,
+                color: COLORS[0],
+              })
+            }
+            title="Adicionar atalho"
             type="button"
           >
-            <span className="flex size-14 items-center justify-center rounded-2xl bg-muted">
-              <Icon className="size-6" name="IconPlusLarge" />
-            </span>
-            <span className="text-xs">Adicionar</span>
+            <Icon className="size-6" name="IconPlusLarge" />
           </button>
-        ) : null}
+        </div>
       </div>
+      {error ? <p className="text-destructive text-xs">{error}</p> : null}
       {draft ? (
         <ShortcutEditor
           draft={draft}
+          items={items}
           onClose={() => setDraft(null)}
+          onMove={move}
           venue={venue}
         />
       ) : null}
-    </section>
+    </div>
   );
 }
 
 /* --------------------------------- editor -------------------------------- */
 
+function Section({
+  title,
+  aside,
+  children,
+}: {
+  title: string;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="flex flex-col gap-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-medium text-[11px] text-muted-foreground uppercase tracking-wider">
+          {title}
+        </h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 function ShortcutEditor({
   draft,
+  items,
   venue,
   onClose,
+  onMove,
 }: {
   draft: Draft;
+  items: Shortcut[];
   venue: string;
   onClose: () => void;
+  onMove: (id: Id<"shortcuts">, dir: -1 | 1) => void;
 }) {
+  const venues = useVenueMap();
+  const overrides = useHotkeyOverrides();
   const [d, setD] = useState<Draft>(draft);
   const [mode, setMode] = useState<"icon" | "image">(
     draft.image ? "image" : "icon"
@@ -459,10 +441,10 @@ function ShortcutEditor({
   const [error, setError] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
-  const pages = navSections().map((g) => ({
-    label: g.label,
-    items: g.items,
-  }));
+  const where =
+    venue === ALL_BARS ? "Todos os bares" : (venues[venue]?.name ?? venue);
+  const index = d.id ? items.findIndex((s) => s.id === d.id) : -1;
+  const taken = dashboardTaken(items, overrides);
   const icons = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q
@@ -480,7 +462,7 @@ function ShortcutEditor({
       ...p,
       external: false,
       href: value,
-      // Fill the name and icon from the page the first time
+      // The page's name and icon the first time
       label: p.label || item?.label || "",
       icon: p.icon || item?.icon,
     }));
@@ -513,6 +495,7 @@ function ShortcutEditor({
           icon: mode === "icon" ? (d.icon ?? "IconApps") : undefined,
           image: mode === "image" ? d.image : undefined,
           color: d.color,
+          hotkey: d.hotkey,
         })
       );
       onClose();
@@ -524,7 +507,8 @@ function ShortcutEditor({
   };
 
   const remove = async () => {
-    if (!d.id) {
+    const id = d.id;
+    if (!id) {
       return;
     }
     if (!confirmDelete) {
@@ -533,7 +517,6 @@ function ShortcutEditor({
     }
     setBusy(true);
     try {
-      const id = d.id;
       await call((client, session) =>
         client.mutation(api.shortcuts.remove, { session, id })
       );
@@ -546,113 +529,121 @@ function ShortcutEditor({
   };
 
   const preview = {
-    ...d,
+    color: d.color,
     icon: mode === "icon" ? d.icon : undefined,
     image: mode === "image" ? d.image : undefined,
   };
 
   return (
     <Sheet onOpenChange={(open) => (open ? null : onClose())} open>
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-lg">
-        <SheetHeader>
-          <SheetTitle>{d.id ? "Editar atalho" : "Novo atalho"}</SheetTitle>
-          <SheetDescription>
-            Um botão no Dashboard que abre um módulo do app.
-          </SheetDescription>
-        </SheetHeader>
-
-        <div className="flex flex-col gap-5 p-4 pt-0">
-          <div className="flex items-center gap-4 rounded-2xl border bg-muted/30 p-4">
-            <TileFace s={preview} size="lg" />
-            <div className="min-w-0">
-              <p className="truncate font-medium">
-                {d.label || "Nome do atalho"}
-              </p>
-              <p className="truncate text-muted-foreground text-xs">
-                {d.href ? d.href.replace(BASE, "") : "Escolha a página"}
-              </p>
+      <SheetContent className="w-full gap-0 p-0 sm:max-w-md md:w-[440px] md:max-w-[440px]">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <div className="flex flex-col items-center gap-3 px-6 pt-10 pb-6 text-center">
+            <ShortcutFace s={preview} size="lg" />
+            <div className="flex flex-col items-center gap-1">
+              <SheetTitle className="font-semibold text-base">
+                {d.label || (d.id ? "Atalho" : "Novo atalho")}
+              </SheetTitle>
+              <SheetDescription className="text-xs">
+                Dashboard · {where}
+              </SheetDescription>
+              {d.hotkey ? <Kbd className="mt-1" combo={d.hotkey} /> : null}
             </div>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="sc-page">Abre</Label>
-            <SelectField
-              id="sc-page"
-              onValueChange={pickPage}
-              value={d.external ? EXTERNAL : d.href}
-            >
-              <option value="">Escolha um módulo…</option>
-              {pages.map((g) => (
-                <optgroup key={g.label} label={g.label}>
-                  {g.items.map((i) => (
-                    <option key={i.href} value={i.href}>
-                      {i.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-              <optgroup label="Outro">
-                <option value={EXTERNAL}>Link externo (https://)</option>
-              </optgroup>
-            </SelectField>
-            {d.external ? (
-              <Input
-                aria-label="Link externo"
-                onChange={(e) => setD((p) => ({ ...p, href: e.target.value }))}
-                placeholder="https://"
-                value={d.href}
-              />
-            ) : null}
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="sc-label">Nome</Label>
-            <Input
-              id="sc-label"
-              maxLength={40}
-              onChange={(e) => setD((p) => ({ ...p, label: e.target.value }))}
-              placeholder="Ex.: Caixa, Estoque, Escala"
-              value={d.label}
-            />
-          </div>
-
-          <Appearance
-            d={d}
-            file={file}
-            icons={icons}
-            mode={mode}
-            query={query}
-            setD={setD}
-            setMode={setMode}
-            setQuery={setQuery}
-            upload={upload}
-          />
-
-          {error ? <p className="text-destructive text-sm">{error}</p> : null}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              disabled={busy || !d.href || !d.label.trim()}
-              onClick={save}
-            >
-              {busy ? "Salvando…" : "Salvar"}
-            </Button>
-            <Button onClick={onClose} variant="outline">
-              Cancelar
-            </Button>
-            {d.id ? (
-              <Button
-                className="ml-auto"
-                disabled={busy}
-                onClick={remove}
-                variant={confirmDelete ? "destructive" : "ghost"}
+          <div className="flex flex-col gap-7 px-6 pb-6">
+            <Section title="Abre">
+              <SelectField
+                className="w-full"
+                onValueChange={pickPage}
+                value={d.external ? EXTERNAL : d.href}
               >
-                <Icon className="size-4" name="IconTrashCan" />
-                {confirmDelete ? "Confirmar remoção" : "Remover"}
-              </Button>
-            ) : null}
+                <option value="">Escolha um módulo…</option>
+                {navSections().map((g) => (
+                  <optgroup key={g.id} label={g.label}>
+                    {g.items.map((i) => (
+                      <option key={i.href} value={i.href}>
+                        {i.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                <optgroup label="Outro">
+                  <option value={EXTERNAL}>Link externo (https://)</option>
+                </optgroup>
+              </SelectField>
+              {d.external ? (
+                <Input
+                  aria-label="Link externo"
+                  onChange={(e) =>
+                    setD((p) => ({ ...p, href: e.target.value }))
+                  }
+                  placeholder="https://"
+                  value={d.href}
+                />
+              ) : null}
+            </Section>
+
+            <Section title="Nome">
+              <Input
+                aria-label="Nome do atalho"
+                maxLength={40}
+                onChange={(e) => setD((p) => ({ ...p, label: e.target.value }))}
+                placeholder="Ex.: Caixa, Estoque, Escala"
+                value={d.label}
+              />
+            </Section>
+
+            <Appearance
+              d={d}
+              file={file}
+              icons={icons}
+              mode={mode}
+              query={query}
+              setD={setD}
+              setMode={setMode}
+              setQuery={setQuery}
+              upload={upload}
+            />
+
+            <Section
+              aside={
+                <Link
+                  className="text-muted-foreground text-xs hover:text-foreground"
+                  href="/configuracoes#atalhos-de-teclado"
+                >
+                  Todos os atalhos
+                </Link>
+              }
+              title="Atalho de teclado"
+            >
+              <HotkeyInput
+                check={(c) => conflictOf(c, taken, d.id ?? "")}
+                onChange={(hotkey) => setD((p) => ({ ...p, hotkey }))}
+                placeholder="Opcional · ex.: Alt + E"
+                value={d.hotkey}
+              />
+              <p className="text-muted-foreground text-xs">
+                Funciona na aba Dashboard deste bar.
+              </p>
+            </Section>
+
+            {error ? <p className="text-destructive text-sm">{error}</p> : null}
           </div>
         </div>
+
+        <EditorFooter
+          busy={busy}
+          canMoveLeft={index > 0}
+          canMoveRight={index >= 0 && index < items.length - 1}
+          canSave={Boolean(d.href && d.label.trim())}
+          confirmDelete={confirmDelete}
+          editing={Boolean(d.id)}
+          onClose={onClose}
+          onMove={(dir) => d.id && onMove(d.id, dir)}
+          onRemove={remove}
+          onSave={save}
+        />
       </SheetContent>
     </Sheet>
   );
@@ -670,138 +661,226 @@ function Appearance({
   upload,
 }: {
   d: Draft;
-  setD: React.Dispatch<React.SetStateAction<Draft>>;
+  setD: Dispatch<SetStateAction<Draft>>;
   mode: "icon" | "image";
   setMode: (m: "icon" | "image") => void;
   query: string;
   setQuery: (q: string) => void;
   icons: IconName[];
-  file: React.RefObject<HTMLInputElement | null>;
+  file: RefObject<HTMLInputElement | null>;
   upload: (f: File | undefined) => void;
 }) {
   return (
-    <>
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <Label>Aparência</Label>
-          <div className="flex rounded-lg border p-0.5 text-xs">
-            {(["icon", "image"] as const).map((m) => (
-              <button
-                className={cn(
-                  "rounded-md px-2.5 py-1",
-                  mode === m
-                    ? "bg-foreground text-background"
-                    : "text-muted-foreground"
-                )}
-                key={m}
-                onClick={() => setMode(m)}
-                type="button"
-              >
-                {m === "icon" ? "Ícone" : "Imagem / logo"}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {mode === "icon" ? (
-          <>
-            <div className="flex items-center gap-2 rounded-lg border px-2">
-              <Icon
-                className="size-4 text-muted-foreground"
-                name="IconSearchMenu"
-              />
-              <input
-                aria-label="Buscar ícone"
-                className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none"
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar ícone (ex.: beer, chart, people)…"
-                value={query}
-              />
-            </div>
-            <div className="grid max-h-56 grid-cols-8 gap-1 overflow-y-auto rounded-lg border p-1.5">
-              {icons.map((n) => (
-                <button
-                  aria-label={n.slice(4)}
-                  className={cn(
-                    "flex aspect-square items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground",
-                    d.icon === n && "bg-foreground text-background"
-                  )}
-                  key={n}
-                  onClick={() => setD((p) => ({ ...p, icon: n }))}
-                  title={n.slice(4)}
-                  type="button"
-                >
-                  <Icon className="size-5" name={n} />
-                </button>
-              ))}
-              {icons.length === 0 ? (
-                <p className="col-span-8 py-4 text-center text-muted-foreground text-xs">
-                  Nenhum ícone com esse nome.
-                </p>
-              ) : null}
-            </div>
-          </>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              accept="image/png,image/jpeg,image/webp,image/svg+xml"
-              className="hidden"
-              onChange={(e) => upload(e.target.files?.[0])}
-              ref={file}
-              type="file"
-            />
-            <Button
-              onClick={() => file.current?.click()}
-              size="sm"
-              variant="outline"
+    <Section
+      aside={
+        <div className="flex rounded-lg bg-muted p-0.5 text-xs">
+          {(["icon", "image"] as const).map((m) => (
+            <button
+              className={cn(
+                "rounded-md px-2.5 py-1 transition-colors",
+                mode === m
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground"
+              )}
+              key={m}
+              onClick={() => setMode(m)}
+              type="button"
             >
-              <Icon className="size-4" name="IconCloudUpload" />
-              {d.image ? "Trocar imagem" : "Enviar imagem"}
-            </Button>
-            {d.image ? (
-              <Button
-                onClick={() => setD((p) => ({ ...p, image: undefined }))}
-                size="sm"
-                variant="ghost"
-              >
-                Remover imagem
-              </Button>
-            ) : null}
-            <p className="w-full text-muted-foreground text-xs">
-              PNG, JPG, WEBP ou SVG. A imagem é reduzida para um quadrado
-              pequeno, sem cortar.
-            </p>
-          </div>
-        )}
-      </div>
-
-      {mode === "icon" ? (
-        <div className="flex flex-col gap-2">
-          <Label>Cor</Label>
-          <div className="flex flex-wrap items-center gap-2">
-            {COLORS.map((c) => (
-              <button
-                aria-label={`Cor ${c}`}
-                className={cn(
-                  "size-7 rounded-full ring-offset-2 ring-offset-background",
-                  d.color === c && "ring-2 ring-foreground"
-                )}
-                key={c}
-                onClick={() => setD((p) => ({ ...p, color: c }))}
-                style={{ background: c }}
-                type="button"
-              />
-            ))}
-            <input
-              aria-label="Outra cor"
-              className="size-7 cursor-pointer rounded-full border bg-transparent"
-              onChange={(e) => setD((p) => ({ ...p, color: e.target.value }))}
-              type="color"
-              value={d.color ?? COLORS[0]}
-            />
-          </div>
+              {m === "icon" ? "Ícone" : "Foto / logo"}
+            </button>
+          ))}
         </div>
-      ) : null}
+      }
+      title="Visual"
+    >
+      {mode === "icon" ? (
+        <IconPicker
+          d={d}
+          icons={icons}
+          query={query}
+          setD={setD}
+          setQuery={setQuery}
+        />
+      ) : (
+        <>
+          <input
+            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+            className="hidden"
+            onChange={(e) => upload(e.target.files?.[0])}
+            ref={file}
+            type="file"
+          />
+          <button
+            className="flex flex-col items-center gap-2 rounded-2xl border-2 border-foreground/15 border-dashed px-4 py-6 text-muted-foreground transition-colors hover:border-foreground/35 hover:text-foreground"
+            onClick={() => file.current?.click()}
+            type="button"
+          >
+            <Icon className="size-6" name="IconCloudUpload" />
+            <span className="text-sm">
+              {d.image ? "Trocar foto ou logo" : "Enviar foto ou logo"}
+            </span>
+            <span className="text-xs">PNG, JPG, WEBP ou SVG</span>
+          </button>
+          {d.image ? (
+            <button
+              className="self-start text-muted-foreground text-xs hover:text-foreground"
+              onClick={() => setD((p) => ({ ...p, image: undefined }))}
+              type="button"
+            >
+              Remover imagem
+            </button>
+          ) : null}
+        </>
+      )}
+    </Section>
+  );
+}
+
+function IconPicker({
+  d,
+  setD,
+  query,
+  setQuery,
+  icons,
+}: {
+  d: Draft;
+  setD: Dispatch<SetStateAction<Draft>>;
+  query: string;
+  setQuery: (q: string) => void;
+  icons: IconName[];
+}) {
+  return (
+    <>
+      <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-2.5">
+        <Icon className="size-4 text-muted-foreground" name="IconSearchMenu" />
+        <input
+          aria-label="Buscar ícone"
+          className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none"
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Buscar ícone (beer, chart, people…)"
+          value={query}
+        />
+      </div>
+      <div className="grid max-h-56 grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))] gap-0.5 overflow-y-auto">
+        {icons.map((n) => (
+          <button
+            aria-label={n.slice(4)}
+            className={cn(
+              "flex h-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+              d.icon === n &&
+                "bg-foreground text-background hover:bg-foreground hover:text-background"
+            )}
+            key={n}
+            onClick={() => setD((p) => ({ ...p, icon: n }))}
+            title={n.slice(4)}
+            type="button"
+          >
+            <Icon className="size-[18px]" name={n} />
+          </button>
+        ))}
+        {icons.length === 0 ? (
+          <p className="col-span-full py-6 text-center text-muted-foreground text-xs">
+            Nenhum ícone com esse nome.
+          </p>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        {COLORS.map((c) => (
+          <button
+            aria-label={`Cor ${c}`}
+            className={cn(
+              "size-6 rounded-full ring-offset-2 ring-offset-background transition-transform hover:scale-110",
+              d.color === c && "ring-2 ring-foreground"
+            )}
+            key={c}
+            onClick={() => setD((p) => ({ ...p, color: c }))}
+            style={{ background: c }}
+            type="button"
+          />
+        ))}
+        <label
+          className="relative flex size-6 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-dashed text-muted-foreground"
+          title="Outra cor"
+        >
+          <Icon className="size-3" name="IconPlusSmall" />
+          <input
+            aria-label="Outra cor"
+            className="absolute inset-0 cursor-pointer opacity-0"
+            onChange={(e) => setD((p) => ({ ...p, color: e.target.value }))}
+            type="color"
+            value={d.color ?? COLORS[0]}
+          />
+        </label>
+      </div>
     </>
+  );
+}
+
+function EditorFooter({
+  editing,
+  busy,
+  confirmDelete,
+  canMoveLeft,
+  canMoveRight,
+  canSave,
+  onRemove,
+  onMove,
+  onClose,
+  onSave,
+}: {
+  editing: boolean;
+  busy: boolean;
+  confirmDelete: boolean;
+  canMoveLeft: boolean;
+  canMoveRight: boolean;
+  canSave: boolean;
+  onRemove: () => void;
+  onMove: (dir: -1 | 1) => void;
+  onClose: () => void;
+  onSave: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-1 border-t px-4 py-3">
+      {editing ? (
+        <>
+          <Button
+            aria-label={confirmDelete ? "Confirmar remoção" : "Remover"}
+            disabled={busy}
+            onClick={onRemove}
+            size={confirmDelete ? "sm" : "icon-sm"}
+            variant={confirmDelete ? "destructive" : "ghost"}
+          >
+            <Icon className="size-4" name="IconTrashCan" />
+            {confirmDelete ? "Remover?" : null}
+          </Button>
+          <Button
+            aria-label="Mover para a esquerda"
+            disabled={!canMoveLeft}
+            onClick={() => onMove(-1)}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <Icon className="size-4" name="IconChevronLeft" />
+          </Button>
+          <Button
+            aria-label="Mover para a direita"
+            disabled={!canMoveRight}
+            onClick={() => onMove(1)}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <Icon className="size-4" name="IconChevronRight" />
+          </Button>
+        </>
+      ) : null}
+      <div className="ml-auto flex items-center gap-2">
+        <Button onClick={onClose} size="sm" variant="ghost">
+          Cancelar
+        </Button>
+        <Button disabled={busy || !canSave} onClick={onSave} size="sm">
+          {busy ? "Salvando…" : "Salvar"}
+        </Button>
+      </div>
+    </div>
   );
 }

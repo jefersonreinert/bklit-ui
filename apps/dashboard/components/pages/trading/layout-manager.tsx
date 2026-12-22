@@ -7,6 +7,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useHotkeyAction } from "@/lib/hotkeys";
 import { Icon } from "@/lib/icons";
 import {
   getGrid,
@@ -179,16 +180,10 @@ export function useLayoutShortcuts(
 ) {
   const ref = useRef({ save, saveQuiet });
   ref.current = { save, saveQuiet };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        ref.current.save();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // Ctrl+S by default (changeable in Configurações → Atalhos de teclado)
+  useHotkeyAction("charts.saveLayout", () => ref.current.save(), {
+    inFields: true,
+  });
   useEffect(() => {
     if (!(autosave && current)) {
       return;

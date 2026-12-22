@@ -793,9 +793,18 @@ export default defineSchema({
     /** Small uploaded picture (data URL, resized in the browser). */
     image: v.optional(v.string()),
     color: v.optional(v.string()),
+    /** Keyboard shortcut on the Dashboard ("Ctrl+E"), unique per bar. */
+    hotkey: v.optional(v.string()),
     order: v.number(),
     updatedAt: v.number(),
   }).index("by_venue", ["venue", "order"]),
+
+  /** Changed keys of built-in commands (lib/hotkeys-core HOTKEY_ACTIONS). */
+  hotkeys: defineTable({
+    action: v.string(),
+    combos: v.array(v.string()),
+    updatedAt: v.number(),
+  }).index("by_action", ["action"]),
 
   venues: defineTable({
     key: v.string(),

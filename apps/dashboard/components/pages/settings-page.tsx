@@ -30,9 +30,10 @@ import {
 import { cn } from "@/lib/utils";
 import { AiProvidersCard } from "./settings-ai-providers";
 import { CalendarCard, ChartsCard } from "./settings-charts";
+import { HotkeysCard } from "./settings-hotkeys";
 import { IconCard, PhotoPicker } from "./settings-images";
 import { LightspeedCard } from "./settings-lightspeed";
-import { SaveStatus } from "./settings-status";
+import { SaveStatus } from "./settings-status";
 import { VenuesCard } from "./settings-venues";
 
 function ProfileCard() {
@@ -411,6 +412,7 @@ export function SettingsPage() {
       <AiProvidersCard />
       <LightspeedCard />
       </div>
+      <HotkeysCard />
     </div>
   );
 }

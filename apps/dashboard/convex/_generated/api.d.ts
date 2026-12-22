@@ -24,6 +24,7 @@ import type * as greviews from "../greviews.js";
 import type * as guardian from "../guardian.js";
 import type * as guests from "../guests.js";
 import type * as home from "../home.js";
+import type * as hotkeys from "../hotkeys.js";
 import type * as hr from "../hr.js";
 import type * as http from "../http.js";
 import type * as i18n from "../i18n.js";
@@ -92,6 +93,7 @@ declare const fullApi: ApiFromModules<{
   guardian: typeof guardian;
   guests: typeof guests;
   home: typeof home;
+  hotkeys: typeof hotkeys;
   hr: typeof hr;
   http: typeof http;
   i18n: typeof i18n;

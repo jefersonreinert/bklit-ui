@@ -1,4 +1,9 @@
 import { ConvexError, v } from "convex/values";
+import {
+  HOTKEY_ACTIONS,
+  reservedReason,
+  validCombo,
+} from "../lib/hotkeys-core";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { audit, isPanelUser, requireStaff } from "./access";
@@ -46,7 +51,86 @@ export const list = query({
       icon: s.icon,
       image: s.image,
       color: s.color,
+      hotkey: s.hotkey,
     }));
+  },
+});
+
+/** Every bar's shortcuts (Configurações → Atalhos de teclado). */
+export const listAll = query({
+  args: { session: v.optional(v.string()) },
+  handler: async (ctx, { session }) => {
+    const { panel, user } = await isPanelUser(ctx, session);
+    if (!(panel || user)) {
+      return null;
+    }
+    const all = await ctx.db.query("shortcuts").collect();
+    return all
+      .sort((a, b) => a.venue.localeCompare(b.venue) || a.order - b.order)
+      .map((s) => ({
+        id: s._id,
+        venue: s.venue,
+        label: s.label,
+        href: s.href,
+        icon: s.icon,
+        image: s.image,
+        color: s.color,
+        hotkey: s.hotkey,
+      }));
+  },
+});
+
+/** Checks a Dashboard key: well formed, not the app's, free in this bar. */
+async function checkHotkey(
+  ctx: QueryCtx,
+  venue: string,
+  hotkey: string | undefined,
+  self?: string
+) {
+  if (!hotkey) {
+    return;
+  }
+  if (!validCombo(hotkey)) {
+    throw new ConvexError("Atalho de teclado inválido.");
+  }
+  const reserved = reservedReason(hotkey);
+  if (reserved) {
+    throw new ConvexError(`${hotkey} é reservado pelo app (${reserved}).`);
+  }
+  const changed = new Map(
+    (await ctx.db.query("hotkeys").collect()).map((r) => [r.action, r.combos])
+  );
+  const builtIn = HOTKEY_ACTIONS.find(
+    (a) =>
+      a.scope === "dashboard" &&
+      (changed.get(a.id) ?? a.defaults).includes(hotkey)
+  );
+  if (builtIn) {
+    throw new ConvexError(`${hotkey} já é usado por “${builtIn.label}”.`);
+  }
+  const other = (await rows(ctx, venue)).find(
+    (s) => s.hotkey === hotkey && s._id !== self
+  );
+  if (other) {
+    throw new ConvexError(`${hotkey} já abre “${other.label}” neste bar.`);
+  }
+}
+
+/** Sets or clears only the keyboard shortcut of a shortcut. */
+export const setHotkey = mutation({
+  args: {
+    session: v.optional(v.string()),
+    id: v.id("shortcuts"),
+    hotkey: v.optional(v.string()),
+  },
+  handler: async (ctx, { session, id, hotkey }) => {
+    await canEdit(ctx, session);
+    const row = await ctx.db.get(id);
+    if (!row) {
+      throw new ConvexError("Atalho não encontrado.");
+    }
+    await checkHotkey(ctx, row.venue, hotkey, id);
+    await ctx.db.patch(id, { hotkey, updatedAt: Date.now() });
   },
 });
 
@@ -90,10 +174,12 @@ export const save = mutation({
     icon: v.optional(v.string()),
     image: v.optional(v.string()),
     color: v.optional(v.string()),
+    hotkey: v.optional(v.string()),
   },
   handler: async (ctx, { session, id, ...a }) => {
     const user = await canEdit(ctx, session);
     check(a);
+    await checkHotkey(ctx, a.venue, a.hotkey, id);
     const data = { ...a, label: a.label.trim(), updatedAt: Date.now() };
     if (id) {
       const row = await ctx.db.get(id);
