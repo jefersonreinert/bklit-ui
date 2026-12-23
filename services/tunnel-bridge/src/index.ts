@@ -24,7 +24,9 @@ interface Targets {
 }
 
 const KEY = "targets";
-const TUNNEL = /^https:\/\/[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com$/;
+/** A Cloudflare quick tunnel, or the PC's fixed Tailscale Funnel address. */
+const TUNNEL =
+  /^https:\/\/([a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com|[a-z0-9-]+\.[a-z0-9-]+\.ts\.net(:(8443|10000))?)$/;
 
 let cache: { at: number; value: Targets | null } | null = null;
 
