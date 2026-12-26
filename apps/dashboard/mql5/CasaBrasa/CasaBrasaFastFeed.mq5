@@ -97,7 +97,7 @@ bool Has(const string &list[], const string s)
 
 void AddSymbol(string &list[], const string s)
   {
-   if(s == "" || Has(list, s) || !SymbolSelect(s, true))
+   if(s == "" || Has(list, s) || (!SymbolSelect(s, true) && !SymbolInfoInteger(s, SYMBOL_SELECT)))
       return;
    int k = ArraySize(list);
    ArrayResize(list, k + 1);
@@ -244,7 +244,7 @@ void AddLive(const string s)
    if(s == "" || Has(g_syms, s))
       return;
    int k = ArraySize(g_syms);
-   if(k >= InpMaxSymbols || !SymbolSelect(s, true))
+   if(k >= InpMaxSymbols || (!SymbolSelect(s, true) && !SymbolInfoInteger(s, SYMBOL_SELECT)))
      {
       g_out += "X|" + s + "\n";
       return;

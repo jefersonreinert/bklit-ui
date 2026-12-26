@@ -5,30 +5,33 @@
 //|  • Cada negócio da conta → Gráficos → Diário                     |
 //|  • Todos os ativos da corretora (ISIN, setor, spread, swaps,     |
 //|    margens, horários) → Gráficos → Detalhes do ativo             |
+//|  • Preço ao vivo, tick a tick → relay local → Gráficos           |
 //| Só lê dados: nunca envia ordens.                                 |
 //|                                                                  |
 //| Gerado por scripts/build-mt5-all-in-one.mjs a partir de          |
-//| CasaBrasaOHLCExport, CasaBrasaJournal e CasaBrasaSymbolScan      |
-//| (não edite aqui).                                                |
+//| CasaBrasaOHLCExport, CasaBrasaJournal, CasaBrasaSymbolScan e     |
+//| CasaBrasaFastFeed (não edite aqui).                              |
 //|                                                                  |
 //| Instalação:                                                      |
-//|  1. Ferramentas → Opções → Expert Advisors → "Permitir WebRequest |
-//|     para as URLs listadas" → adicione https://<deployment>.convex.site |
-//|     e 127.0.0.1 (catálogo de ativos para o relay, no VPS)        |
+//|  1. Ferramentas → Opções → Expert Advisors → marque "Permitir     |
+//|     Algo Trading" e "Permitir WebRequest para as URLs listadas" → |
+//|     adicione https://casa-brasa-api.casabrasa.workers.dev        |
+//|     e 127.0.0.1 (relay local: catálogo e preço ao vivo)          |
 //|  2. Ferramentas → Opções → Gráficos → "Máx. barras no gráfico" =  |
 //|     Unlimited.                                                   |
 //|  3. Anexe o EA a UM gráfico e preencha:                          |
-//|     InpUrl        = URL do webhook de velas (.../ohlc/mt5?token=…) |
-//|     InpJournalUrl = URL do webhook do Diário (com ?token=…)      |
-//|     Desligue uma parte com InpOhlc / InpJournal / InpScan.       |
+//|     InpUrl        = .../ohlc/mt5        InpToken = token do app  |
+//|     InpJournalUrl = .../journal/mt5?token=…                      |
+//|     Desligue uma parte com InpOhlc / InpJournal / InpScan /      |
+//|     InpLive.                                                     |
 //| O COT (CFTC) não precisa de EA: o app busca direto da CFTC.      |
 //|  4. Deixe o terminal aberto.                                     |
 //| Não rode junto com os EAs separados (duplicaria os envios).      |
 //+------------------------------------------------------------------+
 #property copyright "Casa Brasa"
-#property version   "1.10"
+#property version   "1.20"
 #property strict
-#property description "Velas OHLC + ticks, negócios da conta e catálogo de ativos num só EA."
+#property description "Velas OHLC + ticks, negócios da conta, catálogo de ativos e preço ao vivo num só EA."
 #property description "Só lê dados: nunca envia ordens."
 
 enum OhlcTransport
@@ -552,10 +555,13 @@ input group "Velas OHLC e ticks (Gráficos → Operar)"
 input bool          InpOhlc          = true;               // Ligar o envio de velas e ticks
 input group "Envio"
 input OhlcTransport InpTransport     = OHLC_HTTP;          // Transporte
-input string        InpUrl           = "";                 // URL do webhook (.../ohlc/mt5)
-input string        InpToken         = "";                 // Token (cabeçalho X-Feed-Token)
+input string        InpUrlSet           = "";                 // URL do webhook (.../ohlc/mt5)
+string InpUrl;
+input string        InpTokenSet         = "";                 // Token (cabeçalho X-Feed-Token)
+string InpToken;
 input group "Dados"
-input string        InpSymbols       = "";                 // Ativos: vazio = do gráfico, * = Observação do Mercado, ou lista
+input string        InpSymbolsSet       = "";                 // Ativos: vazio = do gráfico, * = Observação do Mercado, ou lista
+string InpSymbols;
 input string        InpTimeframes    = "ALL";              // Tempos gráficos: ALL ou lista (M1,M5,H1,D1)
 input int           InpHistoryBars   = 500;                // Velas do snapshot inicial por série
 input OhlcBackfill  InpBackfill      = OHLC_BACKFILL_ON_DEMAND; // Histórico (backfill)
@@ -1540,7 +1546,7 @@ void Cycle()
 //--- Configuração ------------------------------------------------------------------
 bool AddSymbol(const string symbol, const bool ticks)
   {
-   if(!SymbolSelect(symbol, true))
+   if(!SymbolSelect(symbol, true) && !SymbolInfoInteger(symbol, SYMBOL_SELECT))
      {
       Log("ativo desconhecido na corretora: " + symbol);
       return false;
@@ -1662,7 +1668,8 @@ void OhlcOnTick()
 //+------------------------------------------------------------------+
 input group "Diário de trades (Gráficos → Diário)"
 input bool   InpJournal        = true;  // Ligar o envio dos negócios
-input string InpJournalUrl     = "";    // URL do webhook do Diário (com ?token=…)
+input string InpJournalUrlSet     = "";    // URL do webhook do Diário (com ?token=…)
+string InpJournalUrl;
 input int    InpJournalDays    = 90;    // Dias de histórico enviados ao iniciar
 input int    InpJournalRetrySec = 15;   // Nova tentativa de envios que falharam (s)
 
@@ -2038,6 +2045,595 @@ void ScanRun()
 
 
 //+------------------------------------------------------------------+
+//| Preço ao vivo (cada tick → relay local → app)                    |
+//+------------------------------------------------------------------+
+input group "Preço ao vivo (Gráficos: tick a tick, sem banco de dados)"
+input bool   InpLive            = true;        // Ligar o preço ao vivo
+input string InpLiveHost        = "127.0.0.1"; // Relay (host)
+input int    InpLivePort        = 8787;        // Relay (porta TCP)
+input string InpLiveSymbolsSet     = "*";         // Ativos: * = Observação do Mercado (+ extras: *,US500)
+string InpLiveSymbols;
+input int    InpLiveHistoryBars = 2000;        // Velas por série quando um gráfico do app abre
+input int    InpLiveTimerMs     = 20;          // Verificação dos ticks (ms)
+input int    InpLiveMaxSymbols  = 400;         // Máximo de ativos (pedidos pelo app incluídos)
+input bool   InpLiveTicks       = true;        // Enviar ticks (false: só velas)
+
+ulong g_ohlcLastTimer = 0;
+
+#define FF_TF_COUNT 21
+#define FF_D1_INDEX 18
+ENUM_TIMEFRAMES FF_TFS[FF_TF_COUNT] =
+  {
+   PERIOD_M1, PERIOD_M2, PERIOD_M3, PERIOD_M4, PERIOD_M5, PERIOD_M6,
+   PERIOD_M10, PERIOD_M12, PERIOD_M15, PERIOD_M20, PERIOD_M30,
+   PERIOD_H1, PERIOD_H2, PERIOD_H3, PERIOD_H4, PERIOD_H6, PERIOD_H8,
+   PERIOD_H12, PERIOD_D1, PERIOD_W1, PERIOD_MN1
+  };
+string FF_TF_NAMES[FF_TF_COUNT] =
+  {
+   "M1", "M2", "M3", "M4", "M5", "M6", "M10", "M12", "M15", "M20", "M30",
+   "H1", "H2", "H3", "H4", "H6", "H8", "H12", "D1", "W1", "MN1"
+  };
+
+string   g_ff_syms[];
+int      g_ff_digits[];
+long     g_ff_lastMsc[];
+double   g_ff_lastBid[];
+double   g_ff_lastAsk[];
+datetime g_ff_m1[];
+int      g_ff_histTf[];    // ativo pedido pelo app: próximo tf do histórico (-1: pronto)
+int      g_ff_histTry[];   // tentativas no tf atual (o MT5 ainda baixa as velas)
+ulong    g_ff_histAt[];    // próxima tentativa
+string   g_ff_in = "";
+ulong    g_ff_d1Check = 0;     // retry of yesterday's close (D1 still loading)
+bool     g_ff_d1Sent[];
+// History asked by the relay when a chart opens ("H|SYMBOL|TF")
+int      g_ff_reqSym[];
+int      g_ff_reqTf[];
+int      g_ff_reqTry[];
+ulong    g_ff_reqAt[];     // pedidos do relay ainda sem fim de linha
+// Series a chart in the app opened (sym × tf), newest last: only these get
+// their closed/new candle each minute (all 21 tfs × every symbol made the
+// terminal build thousands of series and its ticks fell minutes behind)
+#define FF_MAX_ACTIVE 150
+int      g_ff_actSym[];
+int      g_ff_actTf[];
+int      g_ff_sock = INVALID_HANDLE;
+ulong    g_ff_nextConnect = 0;
+ulong    g_ff_lastBeat = 0;
+int      g_ff_snap = 0;          // próxima série do envio inicial (ativo × tf)
+bool     g_ff_snapDone = true;
+string   g_ff_out = "";
+bool     g_ff_warned = false;
+
+void FfLog(const string msg)
+  {
+   Print("CasaBrasaMT5 [ao vivo]: ", msg);
+  }
+
+string FfClean(const string s)
+  {
+   string r = s;
+   StringReplace(r, "|", "/");
+   StringReplace(r, "\n", " ");
+   StringReplace(r, "\r", " ");
+   return r;
+  }
+
+bool FfHas(const string &list[], const string s)
+  {
+   for(int i = 0; i < ArraySize(list); i++)
+      if(list[i] == s)
+         return true;
+   return false;
+  }
+
+void FfAddSymbol(string &list[], const string s)
+  {
+   if(s == "" || FfHas(list, s) || (!SymbolSelect(s, true) && !SymbolInfoInteger(s, SYMBOL_SELECT)))
+      return;
+   int k = ArraySize(list);
+   ArrayResize(list, k + 1);
+   list[k] = s;
+  }
+
+/** "*" = Observação do Mercado; "*,US500" = ela + extras; ou lista. */
+void FfBuildSymbols()
+  {
+   string text = InpLiveSymbols;
+   StringReplace(text, ";", ",");
+   StringReplace(text, " ", "");
+   string items[];
+   int n = StringSplit(text, ',', items);
+   string list[];
+   for(int i = 0; i < n; i++)
+     {
+      if(items[i] != "*")
+        {
+         FfAddSymbol(list, items[i]);
+         continue;
+        }
+      for(int j = 0; j < SymbolsTotal(true); j++)
+         FfAddSymbol(list, SymbolName(j, true));
+     }
+   if(ArraySize(list) == 0)
+      FfAddSymbol(list, _Symbol);
+   int total = ArraySize(list);
+   ArrayResize(g_ff_syms, total);
+   ArrayResize(g_ff_digits, total);
+   ArrayResize(g_ff_lastMsc, total);
+   ArrayResize(g_ff_lastBid, total);
+   ArrayResize(g_ff_lastAsk, total);
+   ArrayResize(g_ff_m1, total);
+   ArrayResize(g_ff_histTf, total);
+   ArrayResize(g_ff_histTry, total);
+   ArrayResize(g_ff_histAt, total);
+   ArrayResize(g_ff_d1Sent, total);
+   for(int i = 0; i < total; i++)
+     {
+      g_ff_syms[i] = list[i];
+      g_ff_digits[i] = (int)SymbolInfoInteger(list[i], SYMBOL_DIGITS);
+      g_ff_lastMsc[i] = 0;
+      g_ff_lastBid[i] = 0;
+      g_ff_lastAsk[i] = 0;
+      g_ff_m1[i] = 0;
+      g_ff_histTf[i] = -1;
+      g_ff_histTry[i] = 0;
+      g_ff_histAt[i] = 0;
+      g_ff_d1Sent[i] = false;
+     }
+  }
+
+long FfOffsetSec()
+  {
+   return (long)MathRound((double)(TimeTradeServer() - TimeGMT()) / 900.0) * 900;
+  }
+
+//--- Socket local -----------------------------------------------------
+void FfDisconnect()
+  {
+   if(g_ff_sock != INVALID_HANDLE)
+      SocketClose(g_ff_sock);
+   g_ff_sock = INVALID_HANDLE;
+   g_ff_out = "";
+   g_ff_nextConnect = GetTickCount64() + 1000;
+  }
+
+bool FfFlush()
+  {
+   if(g_ff_out == "" || g_ff_sock == INVALID_HANDLE)
+      return g_ff_sock != INVALID_HANDLE;
+   uchar data[];
+   int len = StringToCharArray(g_ff_out, data, 0, WHOLE_ARRAY, CP_UTF8) - 1;
+   int sent = SocketSend(g_ff_sock, data, len);
+   if(sent != len)
+     {
+      FfLog("relay desconectado (erro " + IntegerToString(GetLastError()) + "); reconectando…");
+      FfDisconnect();
+      return false;
+     }
+   g_ff_out = "";
+   return true;
+  }
+
+void FfSymbolInfoLines()
+  {
+   for(int i = 0; i < ArraySize(g_ff_syms); i++)
+     {
+      string s = g_ff_syms[i];
+      bool last = SymbolInfoInteger(s, SYMBOL_CHART_MODE) == SYMBOL_CHART_MODE_LAST;
+      g_ff_out += "I|" + s + "|" + IntegerToString(g_ff_digits[i]) + "|" + (last ? "last" : "bid") + "|" +
+               FfClean(SymbolInfoString(s, SYMBOL_DESCRIPTION)) + "|" + FfClean(SymbolInfoString(s, SYMBOL_PATH)) + "\n";
+     }
+  }
+
+bool FfConnect()
+  {
+   g_ff_sock = SocketCreate();
+   if(g_ff_sock == INVALID_HANDLE)
+      return false;
+   if(!SocketConnect(g_ff_sock, InpLiveHost, InpLivePort, 1000))
+     {
+      int err = GetLastError();
+      if(!g_ff_warned)
+         FfLog(err == 4014 ? "endereço não liberado: Ferramentas → Opções → Expert Advisors → adicione http://" + InpLiveHost + ":" + IntegerToString(InpLivePort) :
+             "relay fora do ar em " + InpLiveHost + ":" + IntegerToString(InpLivePort) + " (erro " + IntegerToString(err) + "); tentando de novo a cada 1 s");
+      g_ff_warned = true;
+      SocketClose(g_ff_sock);
+      g_ff_sock = INVALID_HANDLE;
+      g_ff_nextConnect = GetTickCount64() + 1000;
+      return false;
+     }
+   g_ff_warned = false;
+   FfLog("conectado ao relay " + InpLiveHost + ":" + IntegerToString(InpLivePort) + " | " + IntegerToString(ArraySize(g_ff_syms)) + " ativos");
+   g_ff_out = "O|" + IntegerToString(FfOffsetSec()) + "\n";
+   FfSymbolInfoLines();
+   // Yesterday's close first: the app's daily change needs it right away
+   for(int i = 0; i < ArraySize(g_ff_syms); i++)
+      g_ff_d1Sent[i] = false;
+   FfDailyStep();
+   // No start-up history any more: the relay asks for the series a chart
+   // opens ("H|SYM|TF"), so ticks never wait behind millions of candles
+   g_ff_snapDone = true;
+   for(int i = 0; i < ArraySize(g_ff_syms); i++)
+     {
+      g_ff_lastMsc[i] = 0;
+      g_ff_m1[i] = 0;
+     }
+   return FfFlush();
+  }
+
+//--- Ativos pedidos pelo app (relay → "W|SYMBOL") -------------------------
+string FfInfoLine(const int i)
+  {
+   string s = g_ff_syms[i];
+   bool last = SymbolInfoInteger(s, SYMBOL_CHART_MODE) == SYMBOL_CHART_MODE_LAST;
+   return "I|" + s + "|" + IntegerToString(g_ff_digits[i]) + "|" + (last ? "last" : "bid") + "|" +
+          FfClean(SymbolInfoString(s, SYMBOL_DESCRIPTION)) + "|" + FfClean(SymbolInfoString(s, SYMBOL_PATH)) + "\n";
+  }
+
+void FfAddLive(const string s)
+  {
+   if(s == "" || FfHas(g_ff_syms, s))
+      return;
+   int k = ArraySize(g_ff_syms);
+   if(k >= InpLiveMaxSymbols || (!SymbolSelect(s, true) && !SymbolInfoInteger(s, SYMBOL_SELECT)))
+     {
+      g_ff_out += "X|" + s + "\n";
+      return;
+     }
+   ArrayResize(g_ff_syms, k + 1);
+   ArrayResize(g_ff_digits, k + 1);
+   ArrayResize(g_ff_lastMsc, k + 1);
+   ArrayResize(g_ff_lastBid, k + 1);
+   ArrayResize(g_ff_lastAsk, k + 1);
+   ArrayResize(g_ff_m1, k + 1);
+   ArrayResize(g_ff_histTf, k + 1);
+   ArrayResize(g_ff_histTry, k + 1);
+   ArrayResize(g_ff_histAt, k + 1);
+   ArrayResize(g_ff_d1Sent, k + 1);
+   g_ff_d1Sent[k] = false;
+   g_ff_syms[k] = s;
+   g_ff_digits[k] = (int)SymbolInfoInteger(s, SYMBOL_DIGITS);
+   g_ff_lastMsc[k] = 0;
+   g_ff_lastBid[k] = 0;
+   g_ff_lastAsk[k] = 0;
+   g_ff_m1[k] = 0;
+   g_ff_histTf[k] = -1;
+   g_ff_histTry[k] = 0;
+   g_ff_histAt[k] = 0;
+   g_ff_out += FfInfoLine(k);
+   FfLog("app pediu " + s + " (" + IntegerToString(k + 1) + " ativos)");
+  }
+
+/** "U|SYMBOL": tirar da Observação do Mercado (menos carga no terminal).
+ *  Sai da lista do EA no próximo reinício do MT5. */
+void FfRemoveLive(const string s)
+  {
+   if(s == "")
+      return;
+   if(SymbolSelect(s, false))
+      FfLog("app removeu " + s);
+   else
+      FfLog("não consegui remover " + s + " (" + IntegerToString(GetLastError()) + ")");
+  }
+
+/** Pedidos do relay: "W|SYMBOL" = enviar este ativo também. */
+void FfReadCommands()
+  {
+   if(g_ff_sock == INVALID_HANDLE)
+      return;
+   uint n = SocketIsReadable(g_ff_sock);
+   if(n == 0)
+      return;
+   uchar buf[];
+   int got = SocketRead(g_ff_sock, buf, n, 10);
+   if(got <= 0)
+      return;
+   int asked = 0;
+   g_ff_in += CharArrayToString(buf, 0, got, CP_UTF8);
+   int nl = StringFind(g_ff_in, "\n");
+   while(nl >= 0)
+     {
+      string line = StringSubstr(g_ff_in, 0, nl);
+      g_ff_in = StringSubstr(g_ff_in, nl + 1);
+      StringTrimRight(line);
+      if(StringSubstr(line, 0, 2) == "W|")
+        {
+         FfAddLive(StringSubstr(line, 2));
+         asked++;
+        }
+      else if(StringSubstr(line, 0, 2) == "H|")
+         FfRequest(line);
+      else if(StringSubstr(line, 0, 2) == "U|")
+         FfRemoveLive(StringSubstr(line, 2));
+      else if(StringSubstr(line, 0, 2) == "A|")
+         FfWatching(line);
+      nl = StringFind(g_ff_in, "\n");
+     }
+   if(asked > 1)
+      FfLog(IntegerToString(asked) + " pedidos do app recebidos (" + IntegerToString(ArraySize(g_ff_syms)) + " ativos)");
+  }
+
+int FfSymIndex(const string s)
+  {
+   for(int i = 0; i < ArraySize(g_ff_syms); i++)
+      if(g_ff_syms[i] == s)
+         return i;
+   return -1;
+  }
+
+/** Remember a series the app watches (moves to the end; oldest dropped). */
+void FfActivate(const int sym, const int tf)
+  {
+   int n = ArraySize(g_ff_actSym);
+   for(int q = 0; q < n; q++)
+      if(g_ff_actSym[q] == sym && g_ff_actTf[q] == tf)
+        {
+         for(int k = q; k < n - 1; k++)
+           {
+            g_ff_actSym[k] = g_ff_actSym[k + 1];
+            g_ff_actTf[k] = g_ff_actTf[k + 1];
+           }
+         g_ff_actSym[n - 1] = sym;
+         g_ff_actTf[n - 1] = tf;
+         return;
+        }
+   if(n >= FF_MAX_ACTIVE)
+     {
+      for(int k = 0; k < n - 1; k++)
+        {
+         g_ff_actSym[k] = g_ff_actSym[k + 1];
+         g_ff_actTf[k] = g_ff_actTf[k + 1];
+        }
+      n--;
+     }
+   ArrayResize(g_ff_actSym, n + 1);
+   ArrayResize(g_ff_actTf, n + 1);
+   g_ff_actSym[n] = sym;
+   g_ff_actTf[n] = tf;
+  }
+
+/** New minute: closed + new candle of the daily and of the watched series. */
+void FfMinuteLines(const int sym)
+  {
+   FfBarLines(sym, FF_D1_INDEX, 2);
+   for(int q = 0; q < ArraySize(g_ff_actSym); q++)
+      if(g_ff_actSym[q] == sym && g_ff_actTf[q] != FF_D1_INDEX)
+         FfBarLines(sym, g_ff_actTf[q], 2);
+  }
+
+/** "A|SYMBOL|TF": a chart shows this series (no history needed). */
+void FfWatching(const string line)
+  {
+   string f[];
+   if(StringSplit(line, '|', f) < 3)
+      return;
+   int i = FfSymIndex(f[1]);
+   if(i < 0)
+      return;
+   for(int t = 0; t < FF_TF_COUNT; t++)
+      if(FF_TF_NAMES[t] == f[2])
+        {
+         FfActivate(i, t);
+         return;
+        }
+  }
+
+/** "H|SYMBOL|TF": a chart in the app opened this series. */
+void FfRequest(const string line)
+  {
+   string f[];
+   if(StringSplit(line, '|', f) < 3)
+      return;
+   int i = FfSymIndex(f[1]);
+   if(i < 0)
+     {
+      FfAddLive(f[1]);
+      i = FfSymIndex(f[1]);
+      if(i < 0)
+         return;
+     }
+   int tf = -1;
+   for(int t = 0; t < FF_TF_COUNT; t++)
+      if(FF_TF_NAMES[t] == f[2])
+         tf = t;
+   if(tf < 0)
+      return;
+   FfActivate(i, tf);
+   for(int q = 0; q < ArraySize(g_ff_reqSym); q++)
+      if(g_ff_reqSym[q] == i && g_ff_reqTf[q] == tf)
+         return;
+   int k = ArraySize(g_ff_reqSym);
+   ArrayResize(g_ff_reqSym, k + 1);
+   ArrayResize(g_ff_reqTf, k + 1);
+   ArrayResize(g_ff_reqTry, k + 1);
+   ArrayResize(g_ff_reqAt, k + 1);
+   g_ff_reqSym[k] = i;
+   g_ff_reqTf[k] = tf;
+   g_ff_reqTry[k] = 0;
+   g_ff_reqAt[k] = 0;
+  }
+
+void FfDropRequest(const int q)
+  {
+   int last = ArraySize(g_ff_reqSym) - 1;
+   g_ff_reqSym[q] = g_ff_reqSym[last];
+   g_ff_reqTf[q] = g_ff_reqTf[last];
+   g_ff_reqTry[q] = g_ff_reqTry[last];
+   g_ff_reqAt[q] = g_ff_reqAt[last];
+   ArrayResize(g_ff_reqSym, last);
+   ArrayResize(g_ff_reqTf, last);
+   ArrayResize(g_ff_reqTry, last);
+   ArrayResize(g_ff_reqAt, last);
+  }
+
+/** Series asked by the app's charts, one at a time (the MT5 may still be loading them). */
+void FfRequestStep()
+  {
+   ulong start = GetTickCount64();
+   for(int q = 0; q < ArraySize(g_ff_reqSym) && GetTickCount64() - start < 25; )
+     {
+      if(GetTickCount64() < g_ff_reqAt[q])
+        {
+         q++;
+         continue;
+        }
+      int i = g_ff_reqSym[q];
+      int tf = g_ff_reqTf[q];
+      if(Bars(g_ff_syms[i], FF_TFS[tf]) <= 0 && g_ff_reqTry[q] < 40)
+        {
+         g_ff_reqTry[q]++;
+         g_ff_reqAt[q] = GetTickCount64() + 500;
+         q++;
+         continue;
+        }
+      FfBarLines(i, tf, InpLiveHistoryBars);
+      FfDropRequest(q);
+      if(!FfFlush())
+         return;
+     }
+  }
+
+/** Histórico dos ativos pedidos, aos poucos (o MT5 pode ainda estar baixando). */
+void FfHistoryStep()
+  {
+   ulong start = GetTickCount64();
+   for(int i = 0; i < ArraySize(g_ff_syms) && GetTickCount64() - start < 25; i++)
+     {
+      while(g_ff_histTf[i] >= 0 && GetTickCount64() >= g_ff_histAt[i] && GetTickCount64() - start < 25)
+        {
+         int tf = g_ff_histTf[i];
+         if(Bars(g_ff_syms[i], FF_TFS[tf]) <= 0 && g_ff_histTry[i] < 20)
+           {
+            g_ff_histTry[i]++;
+            g_ff_histAt[i] = GetTickCount64() + 500;
+            break;
+           }
+         FfBarLines(i, tf, InpLiveHistoryBars);
+         g_ff_histTry[i] = 0;
+         g_ff_histTf[i] = tf + 1 < FF_TF_COUNT ? tf + 1 : -1;
+         if(!FfFlush())
+            return;
+        }
+     }
+  }
+
+/** Last daily candles of each symbol as soon as the MT5 has them. */
+void FfDailyStep()
+  {
+   for(int i = 0; i < ArraySize(g_ff_syms); i++)
+      if(!g_ff_d1Sent[i] && Bars(g_ff_syms[i], PERIOD_D1) > 1)
+        {
+         FfBarLines(i, FF_D1_INDEX, 3);
+         g_ff_d1Sent[i] = true;
+        }
+  }
+
+//--- Velas ---------------------------------------------------------------
+void FfBarLines(const int sym, const int tf, const int count)
+  {
+   MqlRates r[];
+   int n = CopyRates(g_ff_syms[sym], FF_TFS[tf], 0, count, r);
+   int d = g_ff_digits[sym];
+   // Small pieces: MQL5 string += gets slow on big strings (a 2,000-candle
+   // block took seconds); sent every 200 lines instead
+   string part = "";
+   for(int k = 0; k < n; k++)
+     {
+      part += "B|" + g_ff_syms[sym] + "|" + FF_TF_NAMES[tf] + "|" + IntegerToString((long)r[k].time) + "|" +
+              DoubleToString(r[k].open, d) + "|" + DoubleToString(r[k].high, d) + "|" +
+              DoubleToString(r[k].low, d) + "|" + DoubleToString(r[k].close, d) + "|" +
+              IntegerToString(r[k].tick_volume) + "|" + IntegerToString(r[k].real_volume) + "|" +
+              IntegerToString(r[k].spread) + "\n";
+      if((k + 1) % 200 == 0 || k == n - 1)
+        {
+         g_ff_out += part;
+         part = "";
+         if(n > 200 && !FfFlush())
+            return;
+        }
+     }
+  }
+
+/** Envio inicial das velas, em pedaços de até ~25 ms por ciclo (os ticks vêm primeiro). */
+void FfSnapshotStep()
+  {
+   ulong start = GetTickCount64();
+   int total = ArraySize(g_ff_syms) * FF_TF_COUNT;
+   while(g_ff_snap < total && GetTickCount64() - start < 25)
+     {
+      int sym = g_ff_snap / FF_TF_COUNT;
+      int tf = g_ff_snap % FF_TF_COUNT;
+      if(Bars(g_ff_syms[sym], FF_TFS[tf]) > 0)
+         FfBarLines(sym, tf, InpLiveHistoryBars);
+      g_ff_snap++;
+      if(!FfFlush())
+         return;
+     }
+   if(g_ff_snap >= total && !g_ff_snapDone)
+     {
+      g_ff_snapDone = true;
+      FfLog("velas iniciais enviadas (" + IntegerToString(total) + " séries)");
+     }
+  }
+
+//--- Ciclo -----------------------------------------------------------------
+void FfPoll()
+  {
+   if(g_ff_sock == INVALID_HANDLE)
+     {
+      if(GetTickCount64() < g_ff_nextConnect || !FfConnect())
+         return;
+     }
+   for(int i = 0; i < ArraySize(g_ff_syms); i++)
+     {
+      MqlTick t;
+      if(!SymbolInfoTick(g_ff_syms[i], t))
+         continue;
+      if(t.time_msc == g_ff_lastMsc[i] && t.bid == g_ff_lastBid[i] && t.ask == g_ff_lastAsk[i])
+         continue;
+      g_ff_lastMsc[i] = t.time_msc;
+      g_ff_lastBid[i] = t.bid;
+      g_ff_lastAsk[i] = t.ask;
+      int d = g_ff_digits[i];
+      double vol = t.volume_real > 0 ? t.volume_real : (double)t.volume;
+      if(InpLiveTicks)
+         g_ff_out += "T|" + g_ff_syms[i] + "|" + IntegerToString(t.time_msc) + "|" + DoubleToString(t.bid, d) + "|" +
+               DoubleToString(t.ask, d) + "|" + DoubleToString(t.last, d) + "|" +
+               DoubleToString(vol, 2) + "|" + IntegerToString(t.flags) + "\n";
+      // Nova M1: confirma a vela que fechou e a nova (D1 + séries abertas no app)
+      datetime m1 = (datetime)(t.time_msc / 1000 / 60 * 60);
+      if(g_ff_snapDone && m1 != g_ff_m1[i])
+        {
+         if(g_ff_m1[i] != 0)
+            FfMinuteLines(i);
+         g_ff_m1[i] = m1;
+        }
+     }
+   ulong now = GetTickCount64();
+   if(now - g_ff_lastBeat >= 1000)
+     {
+      g_ff_out += "O|" + IntegerToString(FfOffsetSec()) + "\n";
+      g_ff_lastBeat = now;
+     }
+   if(!FfFlush())
+      return;
+   FfReadCommands();
+   if(now - g_ff_d1Check >= 2000)
+     {
+      FfDailyStep();
+      g_ff_d1Check = now;
+     }
+   // What the app's charts are waiting for
+   FfRequestStep();
+   FfHistoryStep();
+   if(!g_ff_snapDone)
+      FfSnapshotStep();
+  }
+
+
+//+------------------------------------------------------------------+
 //| Eventos: as duas partes no mesmo EA                              |
 //+------------------------------------------------------------------+
 bool JournalOn()
@@ -2045,11 +2641,52 @@ bool JournalOn()
    return InpJournal && InpJournalUrl != "";
   }
 
+/** MQL5\Files (pasta comum) CasaBrasa\config.txt: "chave=valor" por linha
+ *  (url, token, symbols, journal, live). Vence as entradas: assim o EA se
+ *  configura sem abrir a janela dele. */
+void CfgLoad()
+  {
+   InpUrl = InpUrlSet;
+   InpToken = InpTokenSet;
+   InpSymbols = InpSymbolsSet;
+   InpJournalUrl = InpJournalUrlSet;
+   InpLiveSymbols = InpLiveSymbolsSet;
+   int h = FileOpen("CasaBrasa\\config.txt", FILE_READ | FILE_TXT | FILE_COMMON | FILE_ANSI);
+   if(h == INVALID_HANDLE)
+      return;
+   while(!FileIsEnding(h))
+     {
+      string line = FileReadString(h);
+      StringTrimLeft(line);
+      StringTrimRight(line);
+      int eq = StringFind(line, "=");
+      if(eq <= 0 || StringSubstr(line, 0, 1) == "#")
+         continue;
+      string key = StringSubstr(line, 0, eq);
+      string val = StringSubstr(line, eq + 1);
+      StringTrimRight(key);
+      StringTrimLeft(val);
+      if(key == "url")
+         InpUrl = val;
+      else if(key == "token")
+         InpToken = val;
+      else if(key == "symbols")
+         InpSymbols = val;
+      else if(key == "journal")
+         InpJournalUrl = val;
+      else if(key == "live")
+         InpLiveSymbols = val;
+     }
+   FileClose(h);
+   Print("CasaBrasaMT5: configuração lida de Common\\Files\\CasaBrasa\\config.txt");
+  }
+
 int OnInit()
   {
-   if(!InpOhlc && !InpJournal && !InpScan)
+   CfgLoad();
+   if(!InpOhlc && !InpJournal && !InpScan && !InpLive)
      {
-      Print("CasaBrasaMT5: ligue InpOhlc, InpJournal e/ou InpScan.");
+      Print("CasaBrasaMT5: ligue InpOhlc, InpJournal, InpScan e/ou InpLive.");
       return INIT_PARAMETERS_INCORRECT;
      }
    if(InpJournal && InpJournalUrl == "")
@@ -2064,8 +2701,15 @@ int OnInit()
       if(r != INIT_SUCCEEDED)
          return r;
      }
-   else
-      EventSetMillisecondTimer(1000);
+   // one timer for the whole EA: fast when the live prices are on; the
+   // candles keep their own pace (InpIntervalMs) inside OnTimer
+   EventKillTimer();
+   EventSetMillisecondTimer(InpLive ? MathMax(1, InpLiveTimerMs) : (InpOhlc ? MathMax(100, InpIntervalMs) : 1000));
+   if(InpLive)
+     {
+      FfBuildSymbols();
+      FfPoll();
+     }
    if(JournalOn())
      {
       JrnSendHistory();
@@ -2073,10 +2717,11 @@ int OnInit()
      }
    if(InpScan && TerminalInfoInteger(TERMINAL_CONNECTED))
       ScanRun();
-   PrintFormat("CasaBrasaMT5: velas %s | diário %s | ativos %s",
+   PrintFormat("CasaBrasaMT5: velas %s | diário %s | ativos %s | ao vivo %s",
                InpOhlc ? "ligado" : "desligado",
                JournalOn() ? "ligado" : "desligado",
-               InpScan ? "ligado" : "desligado");
+               InpScan ? "ligado" : "desligado",
+               InpLive ? "ligado" : "desligado");
    return INIT_SUCCEEDED;
   }
 
@@ -2084,14 +2729,20 @@ void OnDeinit(const int reason)
   {
    if(InpOhlc)
       OhlcOnDeinit(reason);
-   else
-      EventKillTimer();
+   EventKillTimer();
+   if(InpLive)
+      FfDisconnect();
   }
 
 void OnTimer()
   {
-   if(InpOhlc)
+   if(InpLive)
+      FfPoll();
+   if(InpOhlc && GetTickCount64() - g_ohlcLastTimer >= (ulong)MathMax(100, InpIntervalMs))
+     {
+      g_ohlcLastTimer = GetTickCount64();
       OhlcOnTimer();
+     }
    if(JournalOn() && GetTickCount64() >= g_jrnNextFlush)
      {
       g_jrnNextFlush = GetTickCount64() + (ulong)MathMax(5, InpJournalRetrySec) * 1000;
@@ -2111,6 +2762,8 @@ void OnTimer()
 
 void OnTick()
   {
+   if(InpLive)
+      FfPoll();
    if(InpOhlc)
       OhlcOnTick();
   }

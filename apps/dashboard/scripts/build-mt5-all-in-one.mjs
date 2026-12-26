@@ -121,6 +121,66 @@ input int    InpScanHours  = 24;           // Repetir a cada N horas
 
 `;
 
+/* ------------------------------ live prices -------------------------------- */
+// CasaBrasaFastFeed: every tick of the watched symbols → the relay (TCP
+// 127.0.0.1:8787) → the app over WebSocket. Every name gets an Ff prefix so
+// nothing clashes with the other parts.
+let live = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "..", "mql5", "CasaBrasa", "CasaBrasaFastFeed.mq5"),
+  "utf8"
+).replace(/\r\n/g, "\n");
+const lStart = live.indexOf("#define TF_COUNT");
+const lEnd = live.indexOf("int OnInit()");
+if (lStart < 0 || lEnd < 0) throw new Error("FastFeed: layout changed");
+live = live.slice(lStart, lEnd);
+live = live.replace(/\bg_(\w+)/g, "g_ff_$1");
+const liveRenames = [
+  ["TF_COUNT", "FF_TF_COUNT"],
+  ["D1_INDEX", "FF_D1_INDEX"],
+  ["MAX_ACTIVE", "FF_MAX_ACTIVE"],
+  ["TFS", "FF_TFS"],
+  ["TF_NAMES", "FF_TF_NAMES"],
+  ["InpHost", "InpLiveHost"],
+  ["InpPort", "InpLivePort"],
+  ["InpSymbols", "InpLiveSymbols"],
+  ["InpHistoryBars", "InpLiveHistoryBars"],
+  ["InpTimerMs", "InpLiveTimerMs"],
+  ["InpMaxSymbols", "InpLiveMaxSymbols"],
+  ["InpSendTicks", "InpLiveTicks"],
+];
+const liveFunctions = [
+  "Log", "Clean", "Has", "AddSymbol", "BuildSymbols", "OffsetSec", "Disconnect",
+  "Flush", "SymbolInfoLines", "Connect", "InfoLine", "AddLive", "RemoveLive",
+  "ReadCommands", "SymIndex", "Activate", "MinuteLines", "Watching", "Request",
+  "DropRequest", "RequestStep", "HistoryStep", "DailyStep", "BarLines",
+  "SnapshotStep", "Poll",
+];
+for (const name of liveFunctions) {
+  liveRenames.push([name, `Ff${name}`]);
+}
+for (const [from, to] of liveRenames) {
+  live = live.replace(new RegExp(`\\b${from}\\b`, "g"), to);
+}
+live = live.replace('Print("FastFeed: ", msg);', 'Print("CasaBrasaMT5 [ao vivo]: ", msg);');
+if (!live.includes("CasaBrasaMT5 [ao vivo]")) throw new Error("FastFeed: Log not found");
+const liveInputs = `
+//+------------------------------------------------------------------+
+//| Preço ao vivo (cada tick → relay local → app)                    |
+//+------------------------------------------------------------------+
+input group "Preço ao vivo (Gráficos: tick a tick, sem banco de dados)"
+input bool   InpLive            = true;        // Ligar o preço ao vivo
+input string InpLiveHost        = "127.0.0.1"; // Relay (host)
+input int    InpLivePort        = 8787;        // Relay (porta TCP)
+input string InpLiveSymbols     = "*";         // Ativos: * = Observação do Mercado (+ extras: *,US500)
+input int    InpLiveHistoryBars = 2000;        // Velas por série quando um gráfico do app abre
+input int    InpLiveTimerMs     = 20;          // Verificação dos ticks (ms)
+input int    InpLiveMaxSymbols  = 400;         // Máximo de ativos (pedidos pelo app incluídos)
+input bool   InpLiveTicks       = true;        // Enviar ticks (false: só velas)
+
+ulong g_ohlcLastTimer = 0;
+
+`;
+
 /* --------------------------------- output --------------------------------- */
 const header = `//+------------------------------------------------------------------+
 //|                                                 CasaBrasaMT5.mq5 |
@@ -129,30 +189,33 @@ const header = `//+-------------------------------------------------------------
 //|  • Cada negócio da conta → Gráficos → Diário                     |
 //|  • Todos os ativos da corretora (ISIN, setor, spread, swaps,     |
 //|    margens, horários) → Gráficos → Detalhes do ativo             |
+//|  • Preço ao vivo, tick a tick → relay local → Gráficos           |
 //| Só lê dados: nunca envia ordens.                                 |
 //|                                                                  |
 //| Gerado por scripts/build-mt5-all-in-one.mjs a partir de          |
-//| CasaBrasaOHLCExport, CasaBrasaJournal e CasaBrasaSymbolScan      |
-//| (não edite aqui).                                                |
+//| CasaBrasaOHLCExport, CasaBrasaJournal, CasaBrasaSymbolScan e     |
+//| CasaBrasaFastFeed (não edite aqui).                              |
 //|                                                                  |
 //| Instalação:                                                      |
-//|  1. Ferramentas → Opções → Expert Advisors → "Permitir WebRequest |
-//|     para as URLs listadas" → adicione https://<deployment>.convex.site |
-//|     e 127.0.0.1 (catálogo de ativos para o relay, no VPS)        |
+//|  1. Ferramentas → Opções → Expert Advisors → marque "Permitir     |
+//|     Algo Trading" e "Permitir WebRequest para as URLs listadas" → |
+//|     adicione https://casa-brasa-api.casabrasa.workers.dev        |
+//|     e 127.0.0.1 (relay local: catálogo e preço ao vivo)          |
 //|  2. Ferramentas → Opções → Gráficos → "Máx. barras no gráfico" =  |
 //|     Unlimited.                                                   |
 //|  3. Anexe o EA a UM gráfico e preencha:                          |
-//|     InpUrl        = URL do webhook de velas (.../ohlc/mt5?token=…) |
-//|     InpJournalUrl = URL do webhook do Diário (com ?token=…)      |
-//|     Desligue uma parte com InpOhlc / InpJournal / InpScan.       |
+//|     InpUrl        = .../ohlc/mt5        InpToken = token do app  |
+//|     InpJournalUrl = .../journal/mt5?token=…                      |
+//|     Desligue uma parte com InpOhlc / InpJournal / InpScan /      |
+//|     InpLive.                                                     |
 //| O COT (CFTC) não precisa de EA: o app busca direto da CFTC.      |
 //|  4. Deixe o terminal aberto.                                     |
 //| Não rode junto com os EAs separados (duplicaria os envios).      |
 //+------------------------------------------------------------------+
 #property copyright "Casa Brasa"
-#property version   "1.10"
+#property version   "1.20"
 #property strict
-#property description "Velas OHLC + ticks, negócios da conta e catálogo de ativos num só EA."
+#property description "Velas OHLC + ticks, negócios da conta, catálogo de ativos e preço ao vivo num só EA."
 #property description "Só lê dados: nunca envia ordens."
 
 `;
@@ -180,11 +243,52 @@ bool JournalOn()
    return InpJournal && InpJournalUrl != "";
   }
 
+/** MQL5\\Files (pasta comum) CasaBrasa\\config.txt: "chave=valor" por linha
+ *  (url, token, symbols, journal, live). Vence as entradas: assim o EA se
+ *  configura sem abrir a janela dele. */
+void CfgLoad()
+  {
+   InpUrl = InpUrlSet;
+   InpToken = InpTokenSet;
+   InpSymbols = InpSymbolsSet;
+   InpJournalUrl = InpJournalUrlSet;
+   InpLiveSymbols = InpLiveSymbolsSet;
+   int h = FileOpen("CasaBrasa\\\\config.txt", FILE_READ | FILE_TXT | FILE_COMMON | FILE_ANSI);
+   if(h == INVALID_HANDLE)
+      return;
+   while(!FileIsEnding(h))
+     {
+      string line = FileReadString(h);
+      StringTrimLeft(line);
+      StringTrimRight(line);
+      int eq = StringFind(line, "=");
+      if(eq <= 0 || StringSubstr(line, 0, 1) == "#")
+         continue;
+      string key = StringSubstr(line, 0, eq);
+      string val = StringSubstr(line, eq + 1);
+      StringTrimRight(key);
+      StringTrimLeft(val);
+      if(key == "url")
+         InpUrl = val;
+      else if(key == "token")
+         InpToken = val;
+      else if(key == "symbols")
+         InpSymbols = val;
+      else if(key == "journal")
+         InpJournalUrl = val;
+      else if(key == "live")
+         InpLiveSymbols = val;
+     }
+   FileClose(h);
+   Print("CasaBrasaMT5: configuração lida de Common\\\\Files\\\\CasaBrasa\\\\config.txt");
+  }
+
 int OnInit()
   {
-   if(!InpOhlc && !InpJournal && !InpScan)
+   CfgLoad();
+   if(!InpOhlc && !InpJournal && !InpScan && !InpLive)
      {
-      Print("CasaBrasaMT5: ligue InpOhlc, InpJournal e/ou InpScan.");
+      Print("CasaBrasaMT5: ligue InpOhlc, InpJournal, InpScan e/ou InpLive.");
       return INIT_PARAMETERS_INCORRECT;
      }
    if(InpJournal && InpJournalUrl == "")
@@ -199,8 +303,15 @@ int OnInit()
       if(r != INIT_SUCCEEDED)
          return r;
      }
-   else
-      EventSetMillisecondTimer(1000);
+   // one timer for the whole EA: fast when the live prices are on; the
+   // candles keep their own pace (InpIntervalMs) inside OnTimer
+   EventKillTimer();
+   EventSetMillisecondTimer(InpLive ? MathMax(1, InpLiveTimerMs) : (InpOhlc ? MathMax(100, InpIntervalMs) : 1000));
+   if(InpLive)
+     {
+      FfBuildSymbols();
+      FfPoll();
+     }
    if(JournalOn())
      {
       JrnSendHistory();
@@ -208,10 +319,11 @@ int OnInit()
      }
    if(InpScan && TerminalInfoInteger(TERMINAL_CONNECTED))
       ScanRun();
-   PrintFormat("CasaBrasaMT5: velas %s | diário %s | ativos %s",
+   PrintFormat("CasaBrasaMT5: velas %s | diário %s | ativos %s | ao vivo %s",
                InpOhlc ? "ligado" : "desligado",
                JournalOn() ? "ligado" : "desligado",
-               InpScan ? "ligado" : "desligado");
+               InpScan ? "ligado" : "desligado",
+               InpLive ? "ligado" : "desligado");
    return INIT_SUCCEEDED;
   }
 
@@ -219,14 +331,20 @@ void OnDeinit(const int reason)
   {
    if(InpOhlc)
       OhlcOnDeinit(reason);
-   else
-      EventKillTimer();
+   EventKillTimer();
+   if(InpLive)
+      FfDisconnect();
   }
 
 void OnTimer()
   {
-   if(InpOhlc)
+   if(InpLive)
+      FfPoll();
+   if(InpOhlc && GetTickCount64() - g_ohlcLastTimer >= (ulong)MathMax(100, InpIntervalMs))
+     {
+      g_ohlcLastTimer = GetTickCount64();
       OhlcOnTimer();
+     }
    if(JournalOn() && GetTickCount64() >= g_jrnNextFlush)
      {
       g_jrnNextFlush = GetTickCount64() + (ulong)MathMax(5, InpJournalRetrySec) * 1000;
@@ -246,6 +364,8 @@ void OnTimer()
 
 void OnTick()
   {
+   if(InpLive)
+      FfPoll();
    if(InpOhlc)
       OhlcOnTick();
   }
@@ -270,15 +390,25 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
 // The OHLC body ends with "#endif" of OHLC_NO_EVENTS: keep everything inside it
 const endif = ohlc.lastIndexOf("#endif");
 if (endif < 0) throw new Error("OHLC: #endif not found");
-const out =
+let out =
   header +
   ohlc.slice(0, endif) +
   journalInputs +
   jrn +
   scanInputs +
   scan +
+  liveInputs +
+  live +
   combinedEvents +
   ohlc.slice(endif);
+
+// These four can also come from config.txt (CfgLoad): the input keeps a
+// *Set name and the code reads a plain global of the original name
+for (const name of ["InpUrl", "InpToken", "InpSymbols", "InpJournalUrl", "InpLiveSymbols"]) {
+  const decl = new RegExp(`^input string(\\s+)${name}\\b(.*)$`, "m");
+  if (!decl.test(out)) throw new Error(`input ${name} not found`);
+  out = out.replace(decl, `input string$1${name}Set$2\nstring ${name};`);
+}
 
 writeFileSync(join(dir, "CasaBrasaMT5.mq5"), out.replace(/\n/g, "\r\n"), "utf8");
 console.log(`CasaBrasaMT5.mq5 written (${out.length} chars)`);

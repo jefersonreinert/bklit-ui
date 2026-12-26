@@ -1535,7 +1535,7 @@ void Cycle()
 //--- Configuração ------------------------------------------------------------------
 bool AddSymbol(const string symbol, const bool ticks)
   {
-   if(!SymbolSelect(symbol, true))
+   if(!SymbolSelect(symbol, true) && !SymbolInfoInteger(symbol, SYMBOL_SELECT))
      {
       Log("ativo desconhecido na corretora: " + symbol);
       return false;

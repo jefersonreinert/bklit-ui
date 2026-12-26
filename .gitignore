@@ -47,3 +47,9 @@ apps/web/app/playground/lib/
 
 # Cursor rules (design system docs)
 .cursor/rules/animation-feeling-rules.mdc
+
+# robots on this PC (browser profiles, logins)
+services/.robots/
+services/.browsers/
+services/lightspeed-sync/node_modules
+services/tableo-sync/node_modules

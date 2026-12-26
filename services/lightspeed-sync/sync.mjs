@@ -24,6 +24,7 @@
 //   LSB_FORCE=1   run every report group now
 //   LSB_ONLY      run only this company
 
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
@@ -149,12 +150,62 @@ function dayRow(d) {
 
 /* ------------------------------ one browser ------------------------------ */
 
-async function openBrowser(profile, blocked) {
-  const ctx = await chromium.launchPersistentContext(profile, {
-    headless: true,
-    args: ["--no-sandbox"],
-  });
-  await ctx.route("**/*", (route) => {
+/**
+ * Each bar's profile has its own browser that stays open (minimized) on this
+ * PC, so the Lightspeed ID session, which lives only while the browser is
+ * open, survives between syncs and keeps renewing the Backoffice session.
+ * The person logs in once in that window; the sync only adds a tab to it.
+ */
+const KEEP_PORTS = { vinomad: 9321, "ribs-house": 9322, "the-brew": 9323 };
+const keepPort = (profile) => KEEP_PORTS[path.basename(profile)];
+const KEEP =
+  process.platform === "win32" &&
+  Boolean(process.env.ROBOT_BROWSER) &&
+  process.env.LSB_KEEP_BROWSER !== "0";
+
+async function attach(port) {
+  try {
+    return await chromium.connectOverCDP(`http://127.0.0.1:${port}`, {
+      timeout: 5000,
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** A browser has this profile open (Windows keeps its lockfile locked). */
+function profileOpen(profile) {
+  try {
+    fs.closeSync(fs.openSync(path.join(profile, "lockfile"), "r+"));
+    return false;
+  } catch (err) {
+    return err.code === "EBUSY" || err.code === "EPERM";
+  }
+}
+
+/** Opens the bar's kept browser, minimized, when it is not running. */
+function startKept(profile, port) {
+  spawn(
+    "cmd.exe",
+    [
+      "/c",
+      "start",
+      '""',
+      "/min",
+      `"${process.env.ROBOT_BROWSER}"`,
+      `--user-data-dir="${profile}"`,
+      `--remote-debugging-port=${port}`,
+      "--remote-debugging-address=127.0.0.1",
+      "--no-first-run",
+      "--no-default-browser-check",
+      `${BASE}/`,
+    ],
+    { detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true }
+  ).unref();
+}
+
+function readOnly(target, blocked) {
+  return target.route("**/*", (route) => {
     const r = route.request();
     if (!["GET", "HEAD", "OPTIONS"].includes(r.method())) {
       blocked.push(`${r.method()} ${r.url().slice(0, 100)}`);
@@ -165,8 +216,57 @@ async function openBrowser(profile, blocked) {
     }
     return route.continue();
   });
+}
+
+async function openBrowser(profile, blocked) {
+  const port = KEEP ? keepPort(profile) : undefined;
+  if (port) {
+    let browser = await attach(port);
+    if (!browser && profileOpen(profile)) {
+      // Opened the old way (no robot port): don't pop windows into it
+      throw loginError(
+        "the bar's Lightspeed window is open without the robot port: close it and open it again with login.ps1"
+      );
+    }
+    if (!browser) {
+      startKept(profile, port);
+      for (let i = 0; i < 15 && !browser; i++) {
+        await new Promise((ok) => setTimeout(ok, 1000));
+        browser = await attach(port);
+      }
+    }
+    if (browser) {
+      const ctx = browser.contexts()[0];
+      // Someone is logging in in this window right now: don't start a
+      // second sign-on beside theirs.
+      if (
+        ctx
+          .pages()
+          .some((p) => /id\.lightspeed\.app|challenges\.cloudflare/.test(p.url()))
+      ) {
+        throw loginError("Lightspeed login in progress in the bar's window");
+      }
+      // Reuse the window's own tab: a new page would pop up a new (blank)
+      // window every sync. The read-only rule is lifted again afterwards.
+      const page = ctx.pages()[0] ?? (await ctx.newPage());
+      await readOnly(page, blocked);
+      return {
+        ctx,
+        page,
+        close: async () => {
+          await page.unroute("**/*").catch(() => {});
+        },
+      };
+    }
+  }
+  const ctx = await chromium.launchPersistentContext(profile, {
+    headless: true,
+    ...(process.env.ROBOT_BROWSER ? { executablePath: process.env.ROBOT_BROWSER } : {}),
+    args: ["--no-sandbox"],
+  });
+  await readOnly(ctx, blocked);
   const page = ctx.pages()[0] ?? (await ctx.newPage());
-  return { ctx, page };
+  return { ctx, page, close: () => ctx.close() };
 }
 
 function loginError(msg) {
@@ -848,7 +948,7 @@ function inUse(profile) {
 }
 
 for (const [profile, accs] of byProfile) {
-  if (inUse(profile)) {
+  if (!(KEEP && keepPort(profile)) && inUse(profile)) {
     log(`${accs.map((a) => a.company).join(",")}: skipped, login in progress`);
     continue;
   }
@@ -913,7 +1013,7 @@ for (const [profile, accs] of byProfile) {
     );
     results.push({ snap, done, dayReportDays, productDayDays });
   }
-  await browser?.ctx.close().catch(() => {});
+  await browser?.close().catch(() => {});
 }
 
 if (DRY) {

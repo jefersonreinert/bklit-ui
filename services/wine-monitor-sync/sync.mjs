@@ -24,7 +24,7 @@ const TZ = "Europe/Malta";
 const SECRETS = process.env.WM_SECRETS || "/root/.secrets/bytheglass";
 const [user, pw] = fs
   .readFileSync(SECRETS, "utf8")
-  .split("\n")
+  .split(/\r?\n/)
   .map((s) => s.trim());
 const PAGER = /\$RadGridDetail\$ctl00\$ctl03\$ctl01\$ctl\d+$/;
 const FILTER_BOX = /\$FilterTextBox_\w+$/;
@@ -40,7 +40,9 @@ const ACTION =
 
 /* ------------------------------- browser ------------------------------- */
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(
+  process.env.ROBOT_BROWSER ? { executablePath: process.env.ROBOT_BROWSER } : {}
+);
 const ctx = await browser.newContext({
   viewport: { width: 1600, height: 1000 },
   locale: "en-US",

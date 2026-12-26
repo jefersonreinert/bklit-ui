@@ -1,11 +1,11 @@
-// Tableo → Casa Brasa: READ-ONLY mirror of each bar's reservations.
+﻿// Tableo â†’ Casa Brasa: READ-ONLY mirror of each bar's reservations.
 //
 // Opens the Tableo admin (app.tableo.com) with a saved browser session and
 // reads the same JSON its pages use (Laravel + Inertia: a GET with the
 // X-Inertia header returns the page props). Every request except GET is
 // blocked, apart from the login form itself when the session ran out.
 // Nothing is ever changed at Tableo. Posts the bookings of a moving window
-// (1st of this month … +60 days), today's capacity, the monthly Booking Insights
+// (1st of this month â€¦ +60 days), today's capacity, the monthly Booking Insights
 // and, a month per run, the history, to the Convex HTTP route
 // POST /tableo-bo/sync.
 //
@@ -21,9 +21,10 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
 import { createRequire } from "node:module";
 
-const require = createRequire("/opt/lightspeed-sync/package.json");
+const require = createRequire(process.env.TBS_REQUIRE || "/opt/lightspeed-sync/package.json");
 const { chromium } = require("playwright");
 
 const BASE = "https://app.tableo.com";
@@ -60,7 +61,7 @@ function addDays(day, n) {
   return d.toISOString().slice(0, 10);
 }
 const MONTHS = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
-/** "4 Dec 2026" → "2026-12-04". */
+/** "4 Dec 2026" â†’ "2026-12-04". */
 function isoDay(s) {
   const m = /^(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})$/.exec(String(s ?? "").trim());
   if (!(m && MONTHS[m[2]])) {
@@ -82,7 +83,7 @@ const secrets = Object.fromEntries(
   fs
     .readFileSync(process.env.TBS_SECRETS || "/root/.secrets/tableo.env", "utf8")
     .trim()
-    .split("\n")
+    .split(/\r?\n/)
     .map((l) => l.split(/=(.*)/s).slice(0, 2))
 );
 let loggingIn = false;
@@ -91,6 +92,7 @@ const LOGIN_POST =
 const blocked = [];
 const ctx = await chromium.launchPersistentContext(PROFILE, {
   headless: true,
+  ...(process.env.ROBOT_BROWSER ? { executablePath: process.env.ROBOT_BROWSER } : {}),
   args: ["--no-sandbox"],
 });
 await ctx.route("**/*", (route) => {
@@ -261,7 +263,7 @@ function booking(b) {
   };
 }
 
-/** Every booking for days from … to (all pages). */
+/** Every booking for days from â€¦ to (all pages). */
 async function bookings(slug, from, to) {
   const out = [];
   for (let p = 1; p <= 200; p++) {
@@ -276,7 +278,7 @@ async function bookings(slug, from, to) {
       const e2fa = r.props.enforcement;
       throw new Error(
         e2fa?.required && e2fa?.needsSetup
-          ? `Tableo requires two-factor authentication (deadline ${e2fa.deadline ?? "?"}): set it up in Tableo → Profile`
+          ? `Tableo requires two-factor authentication (deadline ${e2fa.deadline ?? "?"}): set it up in Tableo â†’ Profile`
           : `Tableo showed "${r.component}" instead of the bookings list`
       );
     }
@@ -289,7 +291,7 @@ async function bookings(slug, from, to) {
   return out.filter((b) => b.day);
 }
 
-/** Booking Insights of one month (overview, channels, countries…). */
+/** Booking Insights of one month (overview, channels, countriesâ€¦). */
 async function insights(slug, month) {
   const q = new URLSearchParams({ date_from: `${month}-01`, date_to: monthEnd(month) });
   const r = await props(`/admin/restaurants/${slug}/reports/bookings-report?${q}`);
@@ -407,7 +409,7 @@ for (const r of failed ? [] : await restaurants()) {
 }
 await ctx.close();
 if (!DRY) {
-  fs.mkdirSync(STATE.replace(/\/[^/]+$/, ""), { recursive: true });
+  fs.mkdirSync(path.dirname(STATE), { recursive: true });
   fs.writeFileSync(STATE, JSON.stringify(state, null, 1));
 }
 log(`done in ${Date.now() - t0} ms, blocked ${blocked.length} non-GET`);
