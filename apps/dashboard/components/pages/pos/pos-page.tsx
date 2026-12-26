@@ -39,6 +39,7 @@ import { TeamView } from "./pos-team";
 import { VouchersView } from "./pos-vouchers";
 import { WinesView } from "./pos-wine";
 import { SommelierView } from "./pos-sommelier";
+import { CocktailsSection } from "./manage/cocktails";
 
 export type PosTab =
   | "register"
@@ -46,6 +47,7 @@ export type PosTab =
   | "orders"
   | "wines"
   | "sommelier"
+  | "cocktails"
   | "team"
   | "customers"
   | "reports"
@@ -77,6 +79,12 @@ const TABS: { id: PosTab; label: string; icon: IconName; perm: PosPerm[] }[] = [
     label: "Sommelier IA",
     icon: "IconSparklesSoft",
     perm: ["settings", "products", "reports"],
+  },
+  {
+    id: "cocktails",
+    label: "Cocktail specs",
+    icon: "IconGlass",
+    perm: ["orders"],
   },
   {
     id: "team",
@@ -372,6 +380,7 @@ function PosApp() {
           {tab === "orders" ? <OrdersView onOpenOrder={openOrder} /> : null}
           {tab === "wines" ? <WinesView /> : null}
           {tab === "sommelier" ? <SommelierView /> : null}
+          {tab === "cocktails" ? <CocktailsSection /> : null}
           {tab === "team" ? <TeamView /> : null}
           {tab === "customers" ? <CustomersView /> : null}
           {tab === "reports" ? <ReportsView /> : null}
