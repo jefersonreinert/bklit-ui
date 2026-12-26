@@ -171,6 +171,7 @@ export function MediaPicker({
   logo,
   disabled,
   note,
+  kinds = ["image", "logo"],
 }: {
   company: string;
   target: "product" | "item";
@@ -180,6 +181,8 @@ export function MediaPicker({
   logo?: string;
   disabled?: boolean;
   note?: string;
+  /** Which pictures to offer (stock items show only the photo). */
+  kinds?: readonly Kind[];
 }) {
   const [busy, setBusy] = useState<{ kind: Kind; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -261,7 +264,7 @@ export function MediaPicker({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex gap-3">
-        {(["image", "logo"] as const).map((kind) => (
+        {kinds.map((kind) => (
           <Slot
             busy={busy?.kind === kind ? busy.text : null}
             disabled={off}
@@ -276,7 +279,9 @@ export function MediaPicker({
       </div>
       {id ? null : (
         <p className="text-muted-foreground text-xs">
-          Salve primeiro; depois envie a foto e o logo.
+          {kinds.length > 1
+            ? "Salve primeiro; depois envie a foto e o logo."
+            : "Salve primeiro; depois envie a foto."}
         </p>
       )}
       {note ? <p className="text-muted-foreground text-xs">{note}</p> : null}

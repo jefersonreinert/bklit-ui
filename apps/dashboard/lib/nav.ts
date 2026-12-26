@@ -268,28 +268,16 @@ export const NAV_GROUPS: NavGroup[] = [
     items: ["/", "/dashboard"],
   },
   {
-    id: "sales",
-    label: "Vendas e serviço",
-    space: "empresa",
-    items: ["/pos", "/reservas", "/tableo"],
-  },
-  {
     id: "menu",
     label: "Cardápio e produtos",
     space: "empresa",
     items: ["/cardapio", "/bebidas"],
   },
   {
-    id: "people",
-    label: "Pessoas",
-    space: "empresa",
-    items: ["/rh", "/staff"],
-  },
-  {
     id: "ops",
     label: "Operações",
     space: "empresa",
-    items: ["/operacoes", "/documentos"],
+    items: ["/documentos"],
   },
   { id: "finance", label: "Finanças", space: "empresa", items: ["/financas"] },
   {
@@ -341,13 +329,27 @@ export interface NavSection extends Omit<NavGroup, "items"> {
   items: NavItem[];
 }
 
+/**
+ * Pages reached from the buttons at the top of the Dashboard (per bar), not
+ * from the menu.
+ */
+export const NAV_INSIDE: string[] = [
+  "/pos",
+  "/rh",
+  "/staff",
+  "/operacoes",
+  "/reservas",
+  "/tableo",
+];
+
 /** The menu as groups of pages (unlisted pages go to "Outros"). */
 export function navSections(): NavSection[] {
   const byHref = new Map(navItems.map((i) => [i.href, i]));
-  const listed = new Set(NAV_GROUPS.flatMap((g) => g.items));
+  const inside = new Set(NAV_INSIDE);
+  const listed = new Set([...NAV_GROUPS.flatMap((g) => g.items), ...NAV_INSIDE]);
   const sections: NavSection[] = NAV_GROUPS.map((g) => ({
     ...g,
-    items: g.items.flatMap((h) => byHref.get(h) ?? []),
+    items: g.items.flatMap((h) => (inside.has(h) ? [] : (byHref.get(h) ?? []))),
   })).filter((g) => g.items.length > 0);
   const rest = navItems.filter((i) => !listed.has(i.href));
   if (rest.length > 0) {

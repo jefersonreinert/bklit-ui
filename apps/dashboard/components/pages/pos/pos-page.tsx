@@ -34,23 +34,19 @@ import { OrdersView } from "./pos-orders";
 import { RegisterView } from "./pos-register";
 import { ReportsView } from "./pos-reports";
 import { SettingsView } from "./pos-settings";
-import { ManageView } from "./manage/manage-view";
 import { TablesView } from "./pos-tables";
 import { TeamView } from "./pos-team";
 import { VouchersView } from "./pos-vouchers";
 import { WinesView } from "./pos-wine";
 import { SommelierView } from "./pos-sommelier";
-import { WineMonitorView } from "./pos-wine-monitor";
 
 export type PosTab =
   | "register"
   | "tables"
   | "orders"
   | "wines"
-  | "winemonitor"
   | "sommelier"
   | "team"
-  | "manage"
   | "customers"
   | "reports"
   | "vouchers"
@@ -77,12 +73,6 @@ const TABS: { id: PosTab; label: string; icon: IconName; perm: PosPerm[] }[] = [
     perm: ["orders", "products", "stock"],
   },
   {
-    id: "winemonitor",
-    label: "Wine Monitor",
-    icon: "IconBottle",
-    perm: ["products", "stock", "reports"],
-  },
-  {
     id: "sommelier",
     label: "Sommelier IA",
     icon: "IconSparklesSoft",
@@ -93,12 +83,6 @@ const TABS: { id: PosTab; label: string; icon: IconName; perm: PosPerm[] }[] = [
     label: "Equipe",
     icon: "IconUserGroup",
     perm: ["orders", "team"],
-  },
-  {
-    id: "manage",
-    label: "Gestão",
-    icon: "IconArchive",
-    perm: ["products", "stock"],
   },
   {
     id: "customers",
@@ -300,7 +284,7 @@ function PosApp() {
   const tabs = TABS.filter(
     (t) =>
       can(t.perm) &&
-      (!["wines", "winemonitor", "sommelier"].includes(t.id) || company?.wine)
+      (!["wines", "sommelier"].includes(t.id) || company?.wine)
   );
   const [picked, setTab] = useState<PosTab>("register");
   const tab = tabs.some((t) => t.id === picked)
@@ -387,10 +371,8 @@ function PosApp() {
           {tab === "tables" ? <TablesView onOpenOrder={openOrder} /> : null}
           {tab === "orders" ? <OrdersView onOpenOrder={openOrder} /> : null}
           {tab === "wines" ? <WinesView /> : null}
-          {tab === "winemonitor" ? <WineMonitorView /> : null}
           {tab === "sommelier" ? <SommelierView /> : null}
           {tab === "team" ? <TeamView /> : null}
-          {tab === "manage" ? <ManageView /> : null}
           {tab === "customers" ? <CustomersView /> : null}
           {tab === "reports" ? <ReportsView /> : null}
           {tab === "vouchers" ? <VouchersView /> : null}

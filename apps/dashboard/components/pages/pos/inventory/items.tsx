@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 
 import { CountryFlag, CountrySelect } from "@/components/country-select";
 import { FullPage } from "@/components/dashboard/full-page";
@@ -312,6 +312,98 @@ const copyable = (item: InvItem | null, unit: InvUnit) =>
 
 const UNIT_LABEL: Record<InvUnit, string> = { ml: "ml", g: "g", un: "unidade" };
 
+/** Photo, name, origin and a summary of the item. */
+function ItemHero({
+  company,
+  item,
+  d,
+  set,
+}: {
+  company: string;
+  item: InvItem | null;
+  d: Draft;
+  set: (patch: Partial<Draft>) => void;
+}) {
+  return (
+    <>
+    <section className={cn(CARD, "flex gap-4")}>
+      <div className="w-28 shrink-0 sm:w-36">
+        <MediaPicker
+          company={company}
+          id={item?._id ?? ""}
+          image={item?.image}
+          kinds={["image"]}
+          target="item"
+        />
+      </div>
+      <div className="min-w-0 flex-1 space-y-3">
+        <Field label="Nome">
+          <Input
+            autoFocus={!item}
+            onChange={(e) => set({ name: e.target.value })}
+            placeholder="Ex.: Gin Tanqueray 70cl"
+            value={d.name}
+          />
+        </Field>
+        <Field label="País de origem">
+          <CountrySelect
+            onChange={(country) => set({ country: country ?? "" })}
+            value={d.country || undefined}
+            wine={d.category === "wine"}
+          />
+        </Field>
+        <div className="flex flex-wrap gap-1.5 text-xs">
+          <span className="rounded-full bg-muted px-2.5 py-1">
+            {invCategoryLabel(d.category)}
+          </span>
+          {d.unit !== "un" && d.size ? (
+            <span className="rounded-full bg-muted px-2.5 py-1 tabular-nums">
+              {d.size} {UNIT_LABEL[d.unit]}
+            </span>
+          ) : null}
+          {d.abv !== undefined ? (
+            <span className="rounded-full bg-muted px-2.5 py-1 tabular-nums">
+              {d.abv}% vol.
+            </span>
+          ) : null}
+          {d.barcodes.length ? null : (
+            <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-amber-700 dark:text-amber-400">
+              Sem código de barras
+            </span>
+          )}
+        </div>
+      </div>
+    </section>
+    {item ? (
+      <p className="-mt-2 px-1 text-muted-foreground text-xs">
+        A foto também aparece no produto do POS com o mesmo nome.
+      </p>
+    ) : null}
+    </>
+  );
+}
+
+/** A titled card of the item editor. */
+function EditorSection({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={cn(CARD, "space-y-3")}>
+      <div>
+        <h3 className="font-medium text-sm">{title}</h3>
+        {hint ? <p className="text-muted-foreground text-xs">{hint}</p> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 function ItemEditor({
   item,
   code,
@@ -430,84 +522,79 @@ function ItemEditor({
       title={item ? item.name : "Novo item de estoque"}
     >
       <div className="mx-auto max-w-xl space-y-4 p-4">
-        <MediaPicker
-          company={company}
-          id={item?._id ?? ""}
-          image={item?.image}
-          logo={item?.logo}
-          note="A foto e o logo também aparecem no produto do POS com o mesmo nome."
-          target="item"
-        />
-        <Field label="Nome">
-          <Input
-            autoFocus={!item}
-            onChange={(e) => set({ name: e.target.value })}
-            placeholder="Ex.: Gin Tanqueray 70cl"
-            value={d.name}
-          />
-        </Field>
-        <Field label="País de origem">
-          <CountrySelect
-            onChange={(country) => set({ country: country ?? "" })}
-            value={d.country || undefined}
-            wine={d.category === "wine"}
-          />
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Categoria">
-            <SelectField
-              className={SELECT}
-              onChange={(e) => set({ category: e.target.value })}
-              value={d.category}
-            >
-              {INV_CATEGORIES.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </SelectField>
-          </Field>
-          <Field label="Unidade de controle">
-            <SelectField
-              className={SELECT}
-              onChange={(e) => {
-                const unit = e.target.value as InvUnit;
-                set({
-                  unit,
-                  size: unit === "un" ? 1 : d.size,
-                  container: unit === "un" ? "un" : d.container,
-                });
-              }}
-              value={d.unit}
-            >
-              <option value="ml">ml (líquidos)</option>
-              <option value="g">g (peso)</option>
-              <option value="un">unidade</option>
-            </SelectField>
-          </Field>
-        </div>
-        {d.unit !== "un" ? (
+        <ItemHero company={company} d={d} item={item} set={set} />
+
+        <EditorSection title="Produto">
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Embalagem">
-              <Input
-                onChange={(e) => set({ container: e.target.value })}
-                placeholder="garrafa, lata, pacote"
-                value={d.container}
-              />
+            <Field label="Categoria">
+              <SelectField
+                className={SELECT}
+                onChange={(e) => set({ category: e.target.value })}
+                value={d.category}
+              >
+                {INV_CATEGORIES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </SelectField>
             </Field>
-            <Field label={`Conteúdo (${UNIT_LABEL[d.unit]})`}>
+            <Field label="Unidade de controle">
+              <SelectField
+                className={SELECT}
+                onChange={(e) => {
+                  const unit = e.target.value as InvUnit;
+                  set({
+                    unit,
+                    size: unit === "un" ? 1 : d.size,
+                    container: unit === "un" ? "un" : d.container,
+                  });
+                }}
+                value={d.unit}
+              >
+                <option value="ml">ml (líquidos)</option>
+                <option value="g">g (peso)</option>
+                <option value="un">unidade</option>
+              </SelectField>
+            </Field>
+          </div>
+          <div
+            className={cn(
+              "grid gap-3",
+              d.unit === "un" ? "grid-cols-1" : "grid-cols-3"
+            )}
+          >
+            {d.unit !== "un" ? (
+              <>
+                <Field label="Embalagem">
+                  <Input
+                    onChange={(e) => set({ container: e.target.value })}
+                    placeholder="garrafa"
+                    value={d.container}
+                  />
+                </Field>
+                <Field label={`Conteúdo (${UNIT_LABEL[d.unit]})`}>
+                  <NumberInput
+                    onChange={(v) => set({ size: v })}
+                    placeholder="700"
+                    value={d.size}
+                  />
+                </Field>
+              </>
+            ) : null}
+            <Field label="Teor alcoólico (%)">
               <NumberInput
-                onChange={(v) => set({ size: v })}
-                placeholder="700"
-                value={d.size}
+                onChange={(v) => set({ abv: v })}
+                placeholder="40"
+                value={d.abv}
               />
             </Field>
           </div>
-        ) : null}
+        </EditorSection>
 
-        <Field
+        <EditorSection
           hint="Escaneie ou digite; um item pode ter vários códigos (garrafa e caixa)."
-          label="Códigos de barras"
+          title="Códigos de barras"
         >
           <div className="flex flex-wrap gap-1.5">
             {d.barcodes.map((b) => (
@@ -536,21 +623,40 @@ function ItemEditor({
               Adicionar
             </Button>
           </div>
-        </Field>
+        </EditorSection>
+
+        <EditorSection title="Estoque e custo">
+          <div className="grid grid-cols-2 gap-3">
+            <Field
+              label={`Mínimo (${d.unit === "un" ? "un" : `${d.container}s`})`}
+            >
+              <NumberInput onChange={(v) => set({ min: v })} value={d.min} />
+            </Field>
+            <Field
+              label={`Ideal / par (${d.unit === "un" ? "un" : `${d.container}s`})`}
+            >
+              <NumberInput onChange={(v) => set({ par: v })} value={d.par} />
+            </Field>
+          </div>
+          {seeCosts ? (
+            <Field
+              hint="Até os invoices entrarem, informe o custo de compra sem IVA. Depois ele vira o custo médio automático."
+              label={`Custo por ${d.unit === "un" ? "unidade" : d.container} (${settings.currency ?? "EUR"})`}
+            >
+              <NumberInput
+                onChange={(v) => set({ containerCost: v })}
+                value={d.containerCost}
+              />
+            </Field>
+          ) : null}
+        </EditorSection>
 
         {weighable ? (
-          <div className={cn(CARD, "space-y-3")}>
-            <div>
-              <p className="font-medium text-sm">
-                Perfil da garrafa (para pesar)
-              </p>
-              <p className="text-muted-foreground text-xs">
-                Pese uma garrafa vazia e uma cheia deste produto, com a tampa.
-                Na contagem, a garrafa aberta vai na balança e o app calcula
-                quanto resta.
-              </p>
-            </div>
-            <div className="grid grid-cols-3 gap-3">
+          <EditorSection
+            hint="Pese uma garrafa vazia e uma cheia deste produto, com a tampa. Na contagem, a garrafa aberta vai na balança e o app calcula quanto resta."
+            title="Perfil da garrafa (para pesar)"
+          >
+            <div className="grid grid-cols-2 gap-3">
               <Field label="Vazia (g)">
                 <NumberInput
                   onChange={(v) => set({ emptyG: v })}
@@ -563,9 +669,6 @@ function ItemEditor({
                   value={d.fullG}
                 />
               </Field>
-              <Field label="Teor (%)">
-                <NumberInput onChange={(v) => set({ abv: v })} value={d.abv} />
-              </Field>
             </div>
             {d.emptyG && !d.fullG ? (
               <p className="text-amber-600 text-xs dark:text-amber-400">
@@ -573,46 +676,25 @@ function ItemEditor({
                 cheia para ficar exato.
               </p>
             ) : null}
-          </div>
+          </EditorSection>
         ) : null}
 
-        <div className="grid grid-cols-2 gap-3">
-          <Field
-            label={`Mínimo (${d.unit === "un" ? "un" : `${d.container}s`})`}
-          >
-            <NumberInput onChange={(v) => set({ min: v })} value={d.min} />
-          </Field>
-          <Field
-            label={`Ideal / par (${d.unit === "un" ? "un" : `${d.container}s`})`}
-          >
-            <NumberInput onChange={(v) => set({ par: v })} value={d.par} />
-          </Field>
-        </div>
-        {seeCosts ? (
-          <Field
-            hint="Até os invoices entrarem, informe o custo de compra sem IVA. Depois ele vira o custo médio automático."
-            label={`Custo por ${d.unit === "un" ? "unidade" : d.container} (${settings.currency ?? "EUR"})`}
-          >
-            <NumberInput
-              onChange={(v) => set({ containerCost: v })}
-              value={d.containerCost}
-            />
-          </Field>
-        ) : null}
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="SKU / código interno">
-            <Input
-              onChange={(e) => set({ sku: e.target.value })}
-              value={d.sku}
-            />
-          </Field>
-          <Field label="Observação">
-            <Input
-              onChange={(e) => set({ note: e.target.value })}
-              value={d.note}
-            />
-          </Field>
-        </div>
+        <EditorSection title="Outros">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="SKU / código interno">
+              <Input
+                onChange={(e) => set({ sku: e.target.value })}
+                value={d.sku}
+              />
+            </Field>
+            <Field label="Observação">
+              <Input
+                onChange={(e) => set({ note: e.target.value })}
+                value={d.note}
+              />
+            </Field>
+          </div>
+        </EditorSection>
       </div>
       <BarcodeScanner
         onClose={() => setScanning(false)}
