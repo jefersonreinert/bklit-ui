@@ -7,6 +7,7 @@ import { AppShell } from "@/components/dashboard/app-shell";
 import { ConvexSync } from "@/components/dashboard/convex-sync";
 import { GoogleHandoff } from "@/components/dashboard/google-handoff";
 import { NotesDesktopBridge } from "@/components/dashboard/notes-desktop-bridge";
+import { PanelOnly } from "@/components/dashboard/panel-only";
 import { UpdateChecker } from "@/components/dashboard/update-checker";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TitleTooltips } from "@/components/title-tooltips";
@@ -64,10 +65,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           themes={["dark", "beige", "light"]}
         >
           <PreferencesBoot />
-          <UpdateChecker />
-          <ConvexSync />
-          <NotesDesktopBridge />
-          <GoogleHandoff />
+          <PanelOnly>
+            <UpdateChecker />
+            <ConvexSync />
+            <NotesDesktopBridge />
+            <GoogleHandoff />
+          </PanelOnly>
           <TitleTooltips />
           <div
             aria-hidden="true"

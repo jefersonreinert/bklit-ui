@@ -8,6 +8,7 @@ import { TableoPage } from "@/components/pages/tableo-page";
 import { ManageView } from "@/components/pages/pos/manage/manage-view";
 import { PosGate } from "@/components/pages/pos/pos-auth";
 import { WineMonitorView } from "@/components/pages/pos/pos-wine-monitor";
+import { SITES, WebsiteView } from "@/components/pages/site/website-view";
 import { useCurrentCompany } from "@/lib/pos/store";
 import { OpsPage } from "@/components/pages/ops/ops-page";
 import { OverviewPage } from "@/components/pages/overview-page";
@@ -23,6 +24,8 @@ const VIEWS: {
   href?: string;
   /** Only for bars that sell wine (Vinomad). */
   wine?: boolean;
+  /** Only for bars with a public website (The Brew, Ribs House). */
+  site?: boolean;
 }[] = [
   { id: "overview", label: "Visão geral", icon: "IconLayoutDashboard" },
   { id: "pos", label: "POS", icon: "IconCalculator", href: "/pos" },
@@ -32,6 +35,7 @@ const VIEWS: {
   { id: "hr", label: "Recursos Humanos", icon: "IconPeople" },
   { id: "ops", label: "Operações", icon: "IconArchive" },
   { id: "manage", label: "Gestão", icon: "IconArchive" },
+  { id: "website", label: "Website", icon: "IconGlobe", site: true },
   { id: "winemonitor", label: "Wine Monitor", icon: "IconBottle", wine: true },
 ];
 
@@ -42,7 +46,9 @@ const IDLE = "text-muted-foreground hover:bg-muted hover:text-foreground";
 export default function Page() {
   const [picked, setView] = useState("overview");
   const bar = useCurrentCompany();
-  const views = VIEWS.filter((v) => !v.wine || bar?.wine);
+  const views = VIEWS.filter(
+    (v) => (!v.wine || bar?.wine) && (!v.site || (bar?.key ?? "") in SITES)
+  );
   // A bar without wine falls back to the overview
   const view = views.some((v) => v.id === picked) ? picked : "overview";
   return (
@@ -81,6 +87,7 @@ export default function Page() {
           <ManageView />
         </PosGate>
       ) : null}
+      {view === "website" ? <WebsiteView bar={bar?.key ?? ""} key={bar?.key} /> : null}
       {view === "winemonitor" ? (
         <PosGate>
           <WineMonitorView />

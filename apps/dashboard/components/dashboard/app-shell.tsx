@@ -44,6 +44,14 @@ function AppFrame({ children }: { children: ReactNode }) {
   if (path === "/assinar" || path === "/sommelier" || path === "/relatorio") {
     return <ClientOnly>{children}</ClientOnly>;
   }
+  // The bars' public websites: beige from the first paint
+  if (path === "/site" || path.startsWith("/site/")) {
+    return (
+      <ClientOnly fallback={<div className="min-h-dvh bg-[#f0eee6]" />}>
+        {children}
+      </ClientOnly>
+    );
+  }
   if (path === "/") {
     return (
       <ClientOnly fallback={<div className="min-h-dvh bg-[#141413]" />}>
