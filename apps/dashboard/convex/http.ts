@@ -454,6 +454,38 @@ http.route({
   }),
 });
 
+// Login agent on the PC: posts the login window's picture, gets the clicks
+// and typing sent from the Dashboard (see lsbackoffice.loginRemote).
+http.route({
+  path: "/lightspeed-bo/login-remote",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    if (!lsbAgentOk(request)) {
+      return json({ ok: false, error: "unauthorized" }, 401);
+    }
+    const b = (await request.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
+    if (!(b && typeof b.id === "string")) {
+      return json({ ok: false, error: "bad_request" }, 400);
+    }
+    const data =
+      typeof b.data === "string" &&
+      b.data.startsWith("data:image/jpeg;base64,") &&
+      b.data.length < 700_000
+        ? b.data
+        : undefined;
+    const inputs = await ctx.runMutation(internal.lsbackoffice.loginRemote, {
+      id: b.id,
+      data,
+      w: typeof b.w === "number" ? b.w : undefined,
+      h: typeof b.h === "number" ? b.h : undefined,
+    });
+    return json({ ok: true, inputs });
+  }),
+});
+
 /* ------------------------------ POS read API ------------------------------ */
 // GET /api/v1/{orders,daily,products,me} with "Authorization: Bearer <key>"
 // (keys: POS → Configurações → API). Read-only; see convex/posapi.ts.

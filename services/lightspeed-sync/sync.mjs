@@ -28,6 +28,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
+import { openLogin } from "./prefill.mjs";
 
 const BASE = "https://pos-admin.lsk.lightspeed.app";
 const DEFAULT_PROFILE = "/var/lib/lightspeed-sync/profile";
@@ -253,6 +254,7 @@ async function openBrowser(profile, blocked) {
       return {
         ctx,
         page,
+        kept: true,
         close: async () => {
           await page.unroute("**/*").catch(() => {});
         },
@@ -925,6 +927,20 @@ async function syncBar(acc, get, t0) {
 /* --------------------------------- run ----------------------------------- */
 
 const t0 = Date.now();
+
+// The PC login agent answers "Renovar login" on the Dashboard; it keeps
+// running and exits at once when a copy is already up.
+if (KEEP && !DRY) {
+  const here = path.dirname(new URL(import.meta.url).pathname).replace(/^\/(\w:)/, "$1");
+  const out = fs.openSync(path.join(here, "..", ".robots", "login-agent.log"), "a");
+  spawn(process.execPath, [path.join(here, "login-agent-pc.mjs")], {
+    cwd: here,
+    detached: true,
+    stdio: ["ignore", out, out],
+    windowsHide: true,
+  }).unref();
+}
+
 const byProfile = new Map();
 for (const a of accounts) {
   const p = a.profile || DEFAULT_PROFILE;
@@ -1014,6 +1030,17 @@ for (const [profile, accs] of byProfile) {
     results.push({ snap, done, dayReportDays, productDayDays });
   }
   await browser?.close().catch(() => {});
+  // Sent to the login form by itself: show this bar's own e-mail and
+  // password there (Edge may have autofilled another bar's account)
+  if (
+    browser?.kept &&
+    loginErr?.login &&
+    !/in progress/.test(loginErr.message) &&
+    /id\.lightspeed\.app\/login/.test(browser.page.url())
+  ) {
+    await browser.page.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
+    await openLogin(browser.ctx, path.basename(profile)).catch(() => {});
+  }
 }
 
 if (DRY) {

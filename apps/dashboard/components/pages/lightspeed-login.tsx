@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { type MouseEvent, useState } from "react";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
 import { sendPos, usePosQuery } from "@/lib/pos/store";
@@ -135,6 +136,10 @@ export function LightspeedLogin({
         </p>
       ) : null}
 
+      {login?.status === "open" && !login.url ? (
+        <LiveWindow barName={barName} company={company} />
+      ) : null}
+
       {login?.status === "open" && login.url ? (
         <div className="flex flex-col gap-3">
           <p>
@@ -171,6 +176,96 @@ export function LightspeedLogin({
         </p>
       ) : null}
       {error ? <p className="text-destructive">{error}</p> : null}
+    </div>
+  );
+}
+
+type Frame = { data: string; w: number; h: number; at: number } | null;
+
+/**
+ * The bar's Lightspeed login window on the PC, live (a picture a second),
+ * in the Dashboard of the desktop app and the web app. A click on the
+ * picture clicks the same spot in that window: the person ticks "Verify
+ * you are human" and taps Log in here, from anywhere.
+ */
+function LiveWindow({ company, barName }: { company: string; barName: string }) {
+  const frame = usePosQuery(api.lsbackoffice.loginFrame, { company }) as
+    | Frame
+    | undefined;
+  const [text, setText] = useState("");
+  const [sent, setSent] = useState<string | null>(null);
+  const send = (input: {
+    kind: "click" | "type" | "key";
+    x?: number;
+    y?: number;
+    text?: string;
+  }) => {
+    setSent(input.kind === "click" ? "Clique enviado" : "Enviado");
+    sendPos(api.lsbackoffice.loginInput, { company, ...input })
+      .catch((e) => setSent((e as Error).message))
+      .finally(() => setTimeout(() => setSent(null), 1500));
+  };
+  const click = (e: MouseEvent<HTMLImageElement>) => {
+    if (!frame) {
+      return;
+    }
+    const r = e.currentTarget.getBoundingClientRect();
+    send({
+      kind: "click",
+      x: Math.round(((e.clientX - r.left) / r.width) * frame.w),
+      y: Math.round(((e.clientY - r.top) / r.height) * frame.h),
+    });
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <p>
+        A janela de login do {barName} abriu no PC com o e-mail e a senha já
+        preenchidos. Na imagem abaixo, marque <b>Verify you are human</b> e
+        toque em <b>Log in</b>.
+      </p>
+      {frame ? (
+        // biome-ignore lint/a11y/useKeyWithClickEvents: remote screen; typing goes through the box below
+        // biome-ignore lint/a11y/noNoninteractiveElementInteractions: a click here clicks the remote window
+        <img
+          alt={`Janela de login da Lightspeed do ${barName}`}
+          className="w-full max-w-md cursor-pointer self-center rounded-xl border bg-white"
+          height={frame.h}
+          onClick={click}
+          src={frame.data}
+          width={frame.w}
+        />
+      ) : (
+        <p className="text-muted-foreground">Carregando a tela…</p>
+      )}
+      <div className="flex flex-wrap items-center gap-2 self-center">
+        <Input
+          className="w-48"
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Digitar no campo marcado"
+          value={text}
+        />
+        <Button
+          disabled={!text}
+          onClick={() => {
+            send({ kind: "type", text });
+            setText("");
+          }}
+          size="sm"
+          variant="outline"
+        >
+          Digitar
+        </Button>
+        <Button onClick={() => send({ kind: "key", text: "Backspace" })} size="sm" variant="outline">
+          Apagar
+        </Button>
+        <Button onClick={() => send({ kind: "key", text: "Enter" })} size="sm" variant="outline">
+          Enter
+        </Button>
+      </div>
+      <p className="text-center text-muted-foreground text-xs">
+        {sent ??
+          "A imagem atualiza a cada segundo. Quando o login entrar, este aviso some sozinho."}
+      </p>
     </div>
   );
 }

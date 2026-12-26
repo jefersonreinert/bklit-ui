@@ -2285,6 +2285,25 @@ export default defineSchema({
    * Lightspeed login on a temporary remote screen (prefilled) and posts the
    * link + one-time screen password here; a person ticks the human check.
    */
+  /** Live picture of a bar's Lightspeed login window (PC login agent). */
+  lsbLoginFrames: defineTable({
+    loginId: v.id("lsbLogins"),
+    company: v.string(),
+    /** JPEG as a data: URL. */
+    data: v.string(),
+    w: v.number(),
+    h: v.number(),
+    at: v.number(),
+  }).index("by_login", ["loginId"]),
+  /** Clicks and typing sent from the Dashboard to that window. */
+  lsbLoginInputs: defineTable({
+    loginId: v.id("lsbLogins"),
+    kind: v.union(v.literal("click"), v.literal("type"), v.literal("key")),
+    x: v.optional(v.number()),
+    y: v.optional(v.number()),
+    text: v.optional(v.string()),
+    at: v.number(),
+  }).index("by_login", ["loginId"]),
   lsbLogins: defineTable({
     company: v.string(),
     status: v.union(

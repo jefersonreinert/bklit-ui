@@ -784,13 +784,129 @@ export const loginState = query({
   },
 });
 
+/** The active login of a bar (requested, opening or open, not stale). */
+async function activeLogin(ctx: QueryCtx, company: string) {
+  const last = await ctx.db
+    .query("lsbLogins")
+    .withIndex("by_company", (q) => q.eq("company", company))
+    .order("desc")
+    .first();
+  return last &&
+    ["requested", "opening", "open"].includes(last.status) &&
+    Date.now() - last.requestedAt < LOGIN_ACTIVE_MS
+    ? last
+    : null;
+}
+
+/** Latest picture of the bar's login window, while a login is open. */
+export const loginFrame = query({
+  args: { session: v.optional(v.string()), company: v.string() },
+  handler: async (ctx, { session, company }) => {
+    await requireStaff(ctx, session, [...LOGIN_PERMS], company);
+    const login = await activeLogin(ctx, company);
+    if (!login || login.status !== "open") {
+      return null;
+    }
+    const f = await ctx.db
+      .query("lsbLoginFrames")
+      .withIndex("by_login", (q) => q.eq("loginId", login._id))
+      .first();
+    return f ? { data: f.data, w: f.w, h: f.h, at: f.at } : null;
+  },
+});
+
+/** A click (in picture pixels), text or a key for the login window. */
+export const loginInput = mutation({
+  args: {
+    session: v.optional(v.string()),
+    company: v.string(),
+    kind: v.union(v.literal("click"), v.literal("type"), v.literal("key")),
+    x: v.optional(v.number()),
+    y: v.optional(v.number()),
+    text: v.optional(v.string()),
+  },
+  handler: async (ctx, { session, company, kind, x, y, text }) => {
+    await requireStaff(ctx, session, [...LOGIN_PERMS], company);
+    const login = await activeLogin(ctx, company);
+    if (!login || login.status !== "open") {
+      throw new ConvexError("A janela de login deste bar não está aberta.");
+    }
+    await ctx.db.insert("lsbLoginInputs", {
+      loginId: login._id,
+      kind,
+      x,
+      y,
+      text: text?.slice(0, 200),
+      at: Date.now(),
+    });
+  },
+});
+
+/**
+ * Login agent: stores the newest picture of the window (one per login) and
+ * hands over (and removes) the clicks and typing sent since.
+ */
+export const loginRemote = internalMutation({
+  args: {
+    id: v.string(),
+    data: v.optional(v.string()),
+    w: v.optional(v.number()),
+    h: v.optional(v.number()),
+  },
+  handler: async (ctx, a) => {
+    const id = ctx.db.normalizeId("lsbLogins", a.id);
+    const login = id ? await ctx.db.get(id) : null;
+    if (!(id && login)) {
+      return [];
+    }
+    const old = await ctx.db
+      .query("lsbLoginFrames")
+      .withIndex("by_login", (q) => q.eq("loginId", id))
+      .collect();
+    const open = login.status === "open";
+    for (const f of old) {
+      await ctx.db.delete(f._id);
+    }
+    if (open && a.data && a.w && a.h) {
+      await ctx.db.insert("lsbLoginFrames", {
+        loginId: id,
+        company: login.company,
+        data: a.data,
+        w: a.w,
+        h: a.h,
+        at: Date.now(),
+      });
+    }
+    const inputs = await ctx.db
+      .query("lsbLoginInputs")
+      .withIndex("by_login", (q) => q.eq("loginId", id))
+      .collect();
+    for (const i of inputs) {
+      await ctx.db.delete(i._id);
+    }
+    return open
+      ? inputs.map((i) => ({ kind: i.kind, x: i.x, y: i.y, text: i.text }))
+      : [];
+  },
+});
+
 export const pendingLogins = internalQuery({
   args: {},
   handler: async (ctx) => {
-    const rows = await ctx.db
-      .query("lsbLogins")
-      .withIndex("by_status", (q) => q.eq("status", "requested"))
-      .take(10);
+    // Also logins left open/opening when the agent restarted (one agent
+    // serves one login at a time, so it never picks up its own twice)
+    const rows = [];
+    for (const status of ["requested", "opening", "open"] as const) {
+      rows.push(
+        ...(await ctx.db
+          .query("lsbLogins")
+          .withIndex("by_status", (q) => q.eq("status", status))
+          // Newest first: old unanswered requests must not hide a new one
+          .order("desc")
+          .take(10))
+      );
+    }
+    rows.sort((x, y) => y.requestedAt - x.requestedAt);
     return rows
       .filter((r) => Date.now() - r.requestedAt < LOGIN_ACTIVE_MS)
       .map((r) => ({

@@ -1,7 +1,8 @@
 # "Renovar Lightspeed" (Desktop shortcut): opens, in front, the login window
-# of every bar whose last sync asked for a login. Edge fills the e-mail and
-# password it saved in that bar's window; the person ticks "Verify you are
-# human", clicks Log in and minimizes the window (never closes it).
+# of every bar whose last sync asked for a login and prefills its e-mail and
+# password (fill.mjs, from services\.robots\secrets\lightspeed-<bar>.env).
+# The person ticks "Verify you are human", clicks Log in and minimizes the
+# window (never closes it).
 
 $Repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $Log = Join-Path $Repo "apps\dashboard\.tunnel\robot-lightspeed.log"
@@ -23,7 +24,11 @@ if ($need.Count -eq 0) {
 }
 foreach ($b in $need) {
   & (Join-Path $PSScriptRoot "login.ps1") $b | Out-Null
-  [System.Windows.MessageBox]::Show(
-    "Janela do Lightspeed aberta para: $b`n`n1. Confira o e-mail e a senha (o Edge preenche sozinho depois da primeira vez; na primeira, digite e clique em Salvar senha).`n2. Marque 'Verify you are human' e clique em Log in.`n3. MINIMIZE a janela (nao feche).`n`nClique OK aqui quando terminar.",
-    "Lightspeed - $b") | Out-Null
+  $out = & "C:\Program Files\nodejs\node.exe" (Join-Path $PSScriptRoot "fill.mjs") $b 2>$null | Select-Object -Last 1
+  if ($out -match "filled") {
+    $msg = "Janela do Lightspeed aberta para: $b, com e-mail e senha ja preenchidos.`n`n1. Marque 'Verify you are human' e clique em Log in.`n2. MINIMIZE a janela (nao feche).`n`nClique OK aqui quando terminar."
+  } else {
+    $msg = "Janela do Lightspeed aberta para: $b.`n`nNao preenchi o login: $out`n`n1. Digite o e-mail e a senha.`n2. Marque 'Verify you are human' e clique em Log in.`n3. MINIMIZE a janela (nao feche).`n`nClique OK aqui quando terminar."
+  }
+  [System.Windows.MessageBox]::Show($msg, "Lightspeed - $b") | Out-Null
 }
