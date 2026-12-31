@@ -24,6 +24,7 @@ import {
 } from "@/lib/reservations/tableo-mirror";
 import { cn } from "@/lib/utils";
 import { ReservationsCalendar } from "./reservations-calendar";
+import { ReservationsPrint } from "./reservations-print";
 
 /**
  * Reservations read from Tableo (read-only mirror, convex/tbmirror.ts),
@@ -484,12 +485,19 @@ export function TableoReservations({
             {dayLabel(day, { weekday: "long", day: "numeric", month: "long" })}
           </p>
         </div>
-        <a
-          className="text-sm underline underline-offset-2"
-          href={`${BASE}/tableo/?company=${company}`}
-        >
-          Relatório de reservas ›
-        </a>
+        <div className="flex flex-wrap items-center gap-3">
+          <ReservationsPrint
+            bookings={data.bookings}
+            company={company}
+            day={data.day}
+          />
+          <a
+            className="text-sm underline underline-offset-2"
+            href={`${BASE}/tableo/?company=${company}`}
+          >
+            Relatório de reservas ›
+          </a>
+        </div>
       </div>
       <SyncLine sync={data.sync} />
       <ReservationsCalendar
