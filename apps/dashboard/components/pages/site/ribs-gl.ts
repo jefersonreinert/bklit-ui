@@ -254,7 +254,7 @@ function smokehouse({ add, legs, line, emitters }: Kit) {
   }
   const poured = (s: State) => mix(1.2, 1.94, s.fill(5));
   add(lathe([[0, 0.04], [0.285, 0.04], [0.383, 0.95]]), "pint", BEER, move(20.55, 1.165, 0.1), { clip: poured, a: 0.5 });
-  add(lathe([[0.99, -0.12], [1, 0], [0.94, 0.12], [0.6, 0.2], [0, 0.22]]), "foam", FOAM, (s) => {
+  add(lathe(round([[1, -0.12], [1.015, -0.05], [1.015, 0.05], [0.95, 0.14], [0.6, 0.21], [0, 0.22]], 3)), "foam", FOAM, (s) => {
     const y = poured(s);
     const m = move(20.55, y, 0.1);
     m[0] = 0.285 + ((y - 1.205) / 0.91) * 0.098;

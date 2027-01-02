@@ -2178,6 +2178,91 @@ export default defineSchema({
     .index("by_wine", ["company", "wineId", "lang"])
     .index("by_company_at", ["company", "at"]),
 
+  /** Printed wine sheets ("flyers") of a bar (convex/flyers.ts). */
+  flyers: defineTable({
+    company: v.string(),
+    /** What it is about: a dispenser wine, a stock item and/or a product. */
+    wmKey: v.optional(v.string()),
+    itemId: v.optional(v.id("invItems")),
+    productId: v.optional(v.string()),
+    status: v.union(v.literal("draft"), v.literal("approved")),
+    /** lib/flyers/facts.ts: fact → text, and where each one came from. */
+    facts: v.record(v.string(), v.string()),
+    sources: v.record(v.string(), v.string()),
+    /** Facts nobody of the bar has confirmed yet. */
+    unsure: v.array(v.string()),
+    crest: v.union(v.literal("grapes"), v.literal("bar"), v.literal("image"), v.literal("none")),
+    art: v.union(v.literal("vineyard"), v.literal("photo"), v.literal("image"), v.literal("none")),
+    paper: v.union(v.literal("A4"), v.literal("A5")),
+    tone: v.union(v.literal("cream"), v.literal("white")),
+    crestId: v.optional(v.id("_storage")),
+    artId: v.optional(v.id("_storage")),
+    /** Bottle photos taken for this flyer, and the bottle cut out by the AI. */
+    photoId: v.optional(v.id("_storage")),
+    backId: v.optional(v.id("_storage")),
+    bottleId: v.optional(v.id("_storage")),
+    /** Whole page drawn by the AI, and the texts it was drawn with. */
+    pageId: v.optional(v.id("_storage")),
+    pageFacts: v.optional(v.record(v.string(), v.string())),
+    design: v.optional(v.union(v.literal("sheet"), v.literal("page"))),
+    /** Web page each fact was found on, and the AI's ideas for the drawings. */
+    links: v.optional(v.record(v.string(), v.string())),
+    concept: v.optional(v.record(v.string(), v.string())),
+    createdBy: v.string(),
+    approvedBy: v.optional(v.string()),
+    approvedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_company", ["company", "updatedAt"]),
+
+  /** AI of the flyers (lib/flyers/ai.ts): models and daily limits of a bar. */
+  flyerAi: defineTable({
+    company: v.string(),
+    textProvider: v.union(v.literal("openai"), v.literal("google")),
+    textModel: v.string(),
+    imageProvider: v.union(v.literal("openai"), v.literal("google")),
+    imageModel: v.string(),
+    quality: v.union(v.literal("medium"), v.literal("high"), v.literal("xhigh")),
+    textLimit: v.number(),
+    imageLimit: v.number(),
+    updatedAt: v.number(),
+  }).index("by_company", ["company"]),
+
+  /**
+   * The two pictures of a bottle: the photo and the AI's illustration made
+   * from it. The one in use is also on the product and the stock item.
+   */
+  bottleArt: defineTable({
+    group: v.string(),
+    /** normalizeName of the product or item. */
+    key: v.string(),
+    photo: v.optional(v.string()),
+    photoId: v.optional(v.id("_storage")),
+    drawn: v.optional(v.string()),
+    drawnId: v.optional(v.id("_storage")),
+    /** Which one is shown; empty when the picture was removed. */
+    use: v.optional(v.union(v.literal("photo"), v.literal("drawn"))),
+    updatedAt: v.number(),
+  })
+    .index("by_group_key", ["group", "key"])
+    .index("by_photo", ["photoId"])
+    .index("by_drawn", ["drawnId"]),
+
+  /** Each paid AI request of a flyer, counted before it is made. */
+  flyerRuns: defineTable({
+    company: v.string(),
+    day: v.string(),
+    flyerId: v.optional(v.id("flyers")),
+    /** A bottle of the stock or the POS instead of a flyer (its name). */
+    subject: v.optional(v.string()),
+    kind: v.string(),
+    provider: v.string(),
+    model: v.string(),
+    by: v.string(),
+    at: v.number(),
+    endedAt: v.optional(v.number()),
+  }).index("by_company_day", ["company", "day"]),
+
   /** Wine Monitor cards (prepaid credit / debit tab) of a business. */
   wmCards: defineTable({
     company: v.string(),
@@ -2498,6 +2583,8 @@ export default defineSchema({
     barcodes: v.array(v.string()),
     /** Bottle profile for weighing: grams empty and full (with the cap). */
     emptyG: v.optional(v.number()),
+    /** emptyG was calculated from fullG and abv, nobody weighed it yet. */
+    emptyEst: v.optional(v.boolean()),
     fullG: v.optional(v.number()),
     abv: v.optional(v.number()),
     sku: v.optional(v.string()),
@@ -2808,6 +2895,9 @@ export default defineSchema({
     steps: v.optional(v.array(cocktailStep)),
     /** Colour of the drink, for its drawing (#rrggbb). */
     color: v.optional(v.string()),
+    /** Picture of the drink (convex/media.ts), same as its POS product. */
+    image: v.optional(v.string()),
+    imageId: v.optional(v.id("_storage")),
     /** Whoever wrote the guide asks the bar to confirm the measures. */
     toConfirm: v.optional(v.boolean()),
     active: v.boolean(),

@@ -14,6 +14,8 @@ import { useLocale } from "@/lib/i18n";
 import { Icon } from "@/lib/icons";
 import { sendPos, useCompany, usePosQuery } from "@/lib/pos/store";
 import { cn } from "@/lib/utils";
+import { storageUrl } from "@/lib/pos/storage-url";
+import { MediaPicker } from "../media-picker";
 import { printPaper } from "../inventory/invoice-digital";
 import { CARD, Field, num, Pill, Tag } from "../inventory/shared";
 import {
@@ -157,7 +159,7 @@ export function CocktailsSection() {
                       className="flex size-20 shrink-0 items-center justify-center rounded-xl"
                       style={{ background: `${c.color || DEFAULT_COLOR}1f` }}
                     >
-                      <Glass className="size-16" color={c.color || DEFAULT_COLOR} kind={glassKind(c.glass)} />
+                      <Drink c={c} className="size-16" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{c.name}</p>
@@ -187,6 +189,31 @@ export function CocktailsSection() {
   );
 }
 
+/** The illustration or photo of the drink, else its glass drawn in colour. */
+function Drink({ c, className }: { c: Cocktail; className: string }) {
+  if (c.image) {
+    return (
+      // biome-ignore lint/performance/noImgElement: storage URL, any size
+      <img
+        alt={c.name}
+        className={cn("object-contain", className)}
+        height={320}
+        src={storageUrl(c.image)}
+        width={320}
+      />
+    );
+  }
+  const kind = glassKind(c.glass);
+  return (
+    <Glass
+      className={className}
+      color={c.color || DEFAULT_COLOR}
+      kind={kind}
+      title={GLASSES[kind]}
+    />
+  );
+}
+
 function StepArt({ step, c }: { step: Step; c: Cocktail }) {
   const tool = toolOf(step.tool);
   if (tool === "glass") {
@@ -203,6 +230,7 @@ function StepArt({ step, c }: { step: Step; c: Cocktail }) {
 
 function CocktailPage({ c, canEdit, onClose }: { c: Cocktail; canEdit: boolean; onClose: () => void }) {
   const card = useRef<HTMLDivElement | null>(null);
+  const company = useCompany();
   const [editing, setEditing] = useState(false);
   const glass = glassKind(c.glass);
   return (
@@ -230,7 +258,29 @@ function CocktailPage({ c, canEdit, onClose }: { c: Cocktail; canEdit: boolean; 
       subtitle={[c.section, GLASSES[glass]].filter(Boolean).join(" · ")}
       title={c.name}
     >
-      <div className="mx-auto max-w-3xl p-4">
+      <div className="mx-auto max-w-3xl space-y-4 p-4">
+        {canEdit ? (
+          <section className={cn(CARD, "flex items-start gap-4")}>
+            <div className="w-36 shrink-0">
+              <MediaPicker
+                company={company}
+                fromName
+                id={c.id}
+                image={c.image ?? undefined}
+                kinds={["image"]}
+                target="recipe"
+              />
+            </div>
+            <div className="min-w-0 space-y-1 text-sm">
+              <p className="font-medium">Imagem do cocktail</p>
+              <p className="text-muted-foreground">
+                A IA desenha pela ficha: copo, cor, ingredientes e guarnição.
+                A foto é opcional. A imagem aparece também no produto do POS
+                com o mesmo nome.
+              </p>
+            </div>
+          </section>
+        ) : null}
         <div className="bg-background" data-paper ref={card}>
           <CocktailSheet c={c} />
         </div>
@@ -255,8 +305,8 @@ export function CocktailSheet({ c }: { c: Cocktail }) {
       {/* Hero: the drink, its glass and garnish */}
       <div className="flex flex-col gap-5 rounded-2xl border p-5 sm:flex-row sm:items-center" style={{ background: `${color}14` }}>
         <div className="flex shrink-0 items-end justify-center gap-1">
-          <Glass className="size-40" color={color} kind={glass} title={GLASSES[glass]} />
-          {garnish.slice(0, 2).map((g) => (
+          <Drink c={c} className="size-40" />
+          {(c.image ? [] : garnish).slice(0, 2).map((g) => (
             <GarnishArt className="-ml-6 size-14" key={g} kind={g} title={GARNISHES[g]} />
           ))}
         </div>

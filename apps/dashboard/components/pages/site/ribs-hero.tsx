@@ -28,7 +28,7 @@ export function RibsHero({ ribs, beers }: { ribs: number; beers: number }) {
     (el) => createOpening(el, RIBS_OPENING),
     (scene, f) => scene.render({ ...f, time: calm ? STILL : f.time, scroll: scrollYProgress.get() }),
     () => setFlat(true),
-    { calm, maxPixels: 4_000_000 }
+    { calm }
   );
 
   const facts = [

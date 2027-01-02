@@ -11,6 +11,10 @@ import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
 import { money, useCompany, usePos, usePosQuery } from "@/lib/pos/store";
 import { cn } from "@/lib/utils";
+import { FlyerAiSettingsView } from "./flyers/ai-settings";
+import { FlyersSection } from "./flyers/gallery";
+import { useCan } from "./pos-auth";
+import { type OpenWine, WinePage } from "./wine-page";
 import { WmCardReader } from "./wm-card-reader";
 
 /**
@@ -79,15 +83,25 @@ interface Card {
   lastAt?: number;
 }
 
-type Section = "machines" | "sales" | "wines" | "cards" | "reader" | "activity";
+type Section =
+  | "machines"
+  | "sales"
+  | "wines"
+  | "flyers"
+  | "cards"
+  | "reader"
+  | "activity"
+  | "ai";
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "machines", label: "Máquinas" },
   { id: "sales", label: "Vendas" },
   { id: "wines", label: "Vinhos" },
+  { id: "flyers", label: "Flyers" },
   { id: "cards", label: "Cartões" },
   { id: "reader", label: "Leitor de cartões" },
   { id: "activity", label: "Atividade" },
+  { id: "ai", label: "IA e chaves" },
 ];
 
 const CARD = "rounded-2xl border bg-card p-4";
@@ -253,16 +267,57 @@ function seenText(online: boolean, lastSeen?: number) {
   return lastSeen ? `visto ${dateText(lastSeen)}` : "sem sinal";
 }
 
-function BottleTile({ p, volume }: { p: Position; volume: number }) {
+/** What the wine page shows first: where the wine is and its prices. */
+function openWine(
+  name: string,
+  sku: string | undefined,
+  at: Position[],
+  doses: Triple,
+  prices: Triple,
+  fmt: (v: number) => string
+): OpenWine {
+  return {
+    name,
+    sku,
+    details: [
+      {
+        label: "Na máquina",
+        value: at
+          .map((p) => `${p.dispenser} #${p.position} · ${n(p.residueMl)} ml`)
+          .join(", "),
+      },
+      {
+        label: "Doses e preços",
+        value: [0, 1, 2]
+          .filter((i) => doses[i] && prices[i])
+          .map((i) => `${doses[i]} ml ${fmt(prices[i] ?? 0)}`)
+          .join(" · "),
+      },
+    ],
+  };
+}
+
+function BottleTile({
+  p,
+  volume,
+  onOpen,
+}: {
+  p: Position;
+  volume: number;
+  onOpen: () => void;
+}) {
   const pct = Math.max(0, Math.min(1, p.residueMl / volume));
   const low = p.wine && p.residueMl < LOW_ML;
   return (
-    <div
+    <button
       className={cn(
-        "flex flex-col gap-1.5 rounded-xl border p-2.5",
+        "flex flex-col gap-1.5 rounded-xl border p-2.5 text-left transition-colors enabled:hover:border-foreground/40",
         low && "border-destructive/50 bg-destructive/5"
       )}
+      disabled={!p.wine}
+      onClick={onOpen}
       title={p.wine ?? ""}
+      type="button"
     >
       <div className="flex items-center justify-between gap-1 text-xs">
         <span className="font-medium text-muted-foreground tabular-nums">
@@ -289,11 +344,12 @@ function BottleTile({ p, volume }: { p: Position; volume: number }) {
           style={{ width: `${pct * 100}%` }}
         />
       </div>
-    </div>
+    </button>
   );
 }
 
 function Machines() {
+  const [open, setOpen] = useState<OpenWine | null>(null);
   const state = useWmState();
   const company = useCompany();
   const todayFrom = useMemo(() => startOfDay(), []);
@@ -393,6 +449,20 @@ function Machines() {
               {ps.map((p) => (
                 <BottleTile
                   key={`${p.dispenser}-${p.position}`}
+                  onOpen={() =>
+                    setOpen(
+                      openWine(
+                        p.wine ?? "",
+                        p.sku,
+                        state.positions.filter(
+                          (x) => x.wine === p.wine && x.sku === p.sku
+                        ),
+                        p.doses,
+                        p.prices,
+                        fmt
+                      )
+                    )
+                  }
                   p={p}
                   volume={volumeOf.get(p.sku ?? p.wine ?? "") ?? BOTTLE_ML}
                 />
@@ -408,6 +478,7 @@ function Machines() {
           RAM {state.node.ram} · disco {state.node.hdd}
         </p>
       ) : null}
+      {open ? <WinePage onClose={() => setOpen(null)} wine={open} /> : null}
     </div>
   );
 }
@@ -733,6 +804,7 @@ function Sales({ onCard }: { onCard: (cardId: string) => void }) {
 /* --------------------------------- wines -------------------------------- */
 
 function Wines() {
+  const [open, setOpen] = useState<OpenWine | null>(null);
   const state = useWmState();
   const fmt = useMoney();
   const [q, setQ] = useState("");
@@ -787,16 +859,25 @@ function Wines() {
           <tbody>
             {list.map((w) => {
               const at = where.get(w.sku ?? w.name) ?? [];
+              const show = () =>
+                setOpen(openWine(w.name, w.sku, at, w.doses, w.prices, fmt));
               return (
                 <tr
                   className={cn(
-                    "border-b last:border-0",
+                    "cursor-pointer border-b last:border-0 hover:bg-muted/50",
                     !w.valid && "opacity-50"
                   )}
                   key={`${w.sku}-${w.name}`}
+                  onClick={show}
                 >
                   <td className="px-4 py-2">
-                    <p className="font-medium">{w.name}</p>
+                    <button
+                      className="text-left font-medium"
+                      onClick={show}
+                      type="button"
+                    >
+                      {w.name}
+                    </button>
                     <p className="text-muted-foreground text-xs">
                       {[
                         w.sku ? `#${w.sku}` : null,
@@ -839,6 +920,7 @@ function Wines() {
           </tbody>
         </table>
       </div>
+      {open ? <WinePage onClose={() => setOpen(null)} wine={open} /> : null}
     </div>
   );
 }
@@ -1506,11 +1588,15 @@ function CardPage({
 export function WineMonitorView() {
   const [section, setSection] = useState<Section>("machines");
   const [card, setCard] = useState<string | null>(null);
+  const staff = useCan()(["products", "stock"]);
+  const sections = SECTIONS.filter(
+    (s) => staff || !(s.id === "flyers" || s.id === "ai")
+  );
   return (
     <div className="w-full space-y-4 p-3 sm:p-4 lg:p-6">
       <div className="flex flex-wrap items-center gap-3">
         <div className="max-w-full overflow-x-auto">
-          <Pills items={SECTIONS} onChange={setSection} value={section} />
+          <Pills items={sections} onChange={setSection} value={section} />
         </div>
         <p className="text-muted-foreground text-xs">
           Espelho do Wine Monitor (By The Glass), atualizado a cada 15 min ·
@@ -1520,6 +1606,8 @@ export function WineMonitorView() {
       {section === "machines" ? <Machines /> : null}
       {section === "sales" ? <Sales onCard={setCard} /> : null}
       {section === "wines" ? <Wines /> : null}
+      {section === "flyers" ? <FlyersSection /> : null}
+      {section === "ai" ? <FlyerAiSettingsView /> : null}
       {section === "cards" ? <Cards onCard={setCard} /> : null}
       {section === "reader" ? <WmCardReader onCard={setCard} /> : null}
       {section === "activity" ? <Activity /> : null}

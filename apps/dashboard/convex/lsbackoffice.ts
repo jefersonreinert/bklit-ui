@@ -83,7 +83,9 @@ export const ingest = internalMutation({
       takenAt: a.takenAt,
       ms: a.ms,
       ok: a.ok,
-      needsLogin: a.needsLogin,
+      // A failure for another reason (no internet) does not mean the login
+      // came back: only a good sync clears the warning.
+      needsLogin: !a.ok && (a.needsLogin || (prev?.needsLogin ?? false)),
       error: a.error,
       lastOk: a.ok ? a.takenAt : prev?.lastOk,
       location: a.location ?? prev?.location,
@@ -291,6 +293,7 @@ export const overviewAll = query({
           "EUR",
         lastOk: sync.lastOk ?? null,
         needsLogin: sync.needsLogin,
+        sessionExpiresAt: sync.sessionExpiresAt ?? null,
         range: { from: any.from, to: any.to },
         days: rows.filter((d) => d.day >= any.from).map(strip),
         prevDays: rows

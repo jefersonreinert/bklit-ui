@@ -13,6 +13,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Icon } from "@/lib/icons";
 import { sharePdf } from "@/lib/pos/print";
+import { loadImage, printDocument } from "@/lib/pos/print-page";
 import {
   type CardInk,
   type CardOptions,
@@ -74,15 +75,6 @@ function loadPrefs(): Prefs {
   }
 }
 
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("image"));
-    img.src = src;
-  });
-}
-
 /** Logo as a small data URL; all black for thermal printers. */
 async function readLogo(src: string, ink: CardInk) {
   const img = await loadImage(src);
@@ -101,32 +93,6 @@ async function readLogo(src: string, ink: CardInk) {
     ctx.fillRect(0, 0, c.width, c.height);
   }
   return c.toDataURL("image/png");
-}
-
-/** Opens the system print window (the desktop app allows no pop-ups). */
-function printDocument(html: string) {
-  document.getElementById(STORE)?.remove();
-  const frame = document.createElement("iframe");
-  frame.id = STORE;
-  frame.title = "print";
-  frame.setAttribute("aria-hidden", "true");
-  frame.style.cssText =
-    "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none";
-  frame.onload = async () => {
-    const w = frame.contentWindow;
-    if (!w) {
-      return;
-    }
-    await Promise.all(
-      [...w.document.querySelectorAll("image")].map((i) =>
-        loadImage(i.getAttribute("href") ?? "").catch(() => null)
-      )
-    );
-    w.focus();
-    w.print();
-  };
-  frame.srcdoc = html;
-  document.body.append(frame);
 }
 
 type Page = Pick<Paper, "w" | "h" | "cols" | "rows">;

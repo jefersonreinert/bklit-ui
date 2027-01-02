@@ -26,6 +26,8 @@ import { RecipesSection } from "../inventory/recipes";
 import { RolloutSection } from "../inventory/rollout";
 import { SalesSection, VarianceSection } from "../inventory/sales";
 import { SetupSection } from "../inventory/setup";
+import { FlyerAiSettingsView } from "../flyers/ai-settings";
+import { FlyersSection } from "../flyers/gallery";
 import { CARD, type InvOverview, useOverview } from "../inventory/shared";
 import { useCan } from "../pos-auth";
 import { ProductsView } from "../pos-products";
@@ -48,6 +50,8 @@ export type ManageSection =
   | "recipes"
   | "cocktails"
   | "equipment"
+  | "flyers"
+  | "ai"
   | "suppliers"
   | "purchasing"
   | "invoices"
@@ -90,6 +94,8 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
       },
       { id: "cocktails", label: "Cocktails", icon: "IconCocktail" },
       { id: "equipment", label: "Equipamentos", icon: "IconGlass" },
+      { id: "flyers", label: "Flyers", icon: "IconNewspaper" },
+      { id: "ai", label: "IA e chaves", icon: "IconSparklesSoft" },
       {
         id: "suppliers",
         label: "Fornecedores",
@@ -161,11 +167,12 @@ export function ManageView({ products = true }: { products?: boolean }) {
   const pending = usePosQuery(api.inv.pending, { company });
   const groups = GROUPS.map((g) => ({
     ...g,
-    entries: g.entries.filter((e) =>
-      e.id === "products"
-        ? products && can(["products", "stock"])
-        : !e.stock || canStock
-    ),
+    entries: g.entries.filter((e) => {
+      if (e.id === "products" || e.id === "flyers" || e.id === "ai") {
+        return (e.id !== "products" || products) && can(["products", "stock"]);
+      }
+      return !e.stock || canStock;
+    }),
   })).filter((g) => g.entries.length);
   const all = groups.flatMap((g) => g.entries);
   const [picked, setPicked] = useState<ManageSection>(
@@ -377,6 +384,12 @@ function SectionBody({
   }
   if (section === "equipment") {
     return <EquipmentSection />;
+  }
+  if (section === "flyers") {
+    return <FlyersSection />;
+  }
+  if (section === "ai") {
+    return <FlyerAiSettingsView />;
   }
   return (
     <StockSection data={data}>

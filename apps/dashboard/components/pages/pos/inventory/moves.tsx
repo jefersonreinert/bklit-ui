@@ -26,7 +26,7 @@ import {
 
 /** The ledger of this bar, and manual movements (waste, adjust, transfer). */
 
-const KIND_LABEL: Record<Doc<"invMoves">["kind"], string> = {
+export const KIND_LABEL: Record<Doc<"invMoves">["kind"], string> = {
   opening: "Estoque inicial",
   purchase: "Compra",
   sale: "Venda",

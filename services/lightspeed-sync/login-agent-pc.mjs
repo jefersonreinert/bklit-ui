@@ -1,15 +1,16 @@
 // "Renovar login" on the Dashboard, on this PC: every 5 s it asks the local
-// Convex for login requests (GET /lightspeed-bo/login-requests). For one, it
-// signs that bar's window out, opens the Lightspeed login there with that
-// bar's e-mail and password typed (prefill.mjs) and brings it to the front.
-// A PERSON ticks "Verify you are human" and clicks Log in; when the bar's
-// Backoffice answers, the request is marked done. Started (once) by sync.mjs.
+// Convex for login requests (GET /lightspeed-bo/login-requests). For one, a
+// short separate process (login-step.mjs) shows that bar's login form with
+// its e-mail and password typed, and lets go of the window. A PERSON then
+// logs in at the PC, in a window nothing is attached to; when the Backoffice
+// opens, the request is marked done. Started (once) by sync.mjs.
 //
 // Env (robots.env): LSB_POST_URL, LSB_TOKEN, LSB_ACCOUNTS.
 
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { BASE, KEEP_PORTS, ROBOTS, attachBar, openLogin } from "./prefill.mjs";
+import { BASE, KEEP_PORTS, ROBOTS, here, tabUrls } from "./prefill.mjs";
 
 const SITE = (process.env.LSB_POST_URL || "").replace(/\/lightspeed-bo\/sync$/, "");
 const TOKEN = process.env.LSB_TOKEN || "";
@@ -47,6 +48,19 @@ const state = (id, status, extra = {}) =>
     log("state", e.message)
   );
 
+/** Runs one step in the bar's window; the process ends = nothing attached. */
+function run(acc, step) {
+  return new Promise((ok) => {
+    execFile(
+      process.execPath,
+      [path.join(here, "login-step.mjs"), acc.company, String(acc.bid), step],
+      { cwd: here, timeout: 150_000, windowsHide: true },
+      (err, out) =>
+        ok(String(out || "").trim().split(/\r?\n/).pop() || String(err?.message ?? "erro").slice(0, 200))
+    );
+  });
+}
+
 async function serve(req) {
   const bar = req.company;
   const acc = accounts.find((a) => a.company === bar);
@@ -55,119 +69,51 @@ async function serve(req) {
     return;
   }
   await state(req.id, "opening");
-  const browser = await attachBar(bar);
-  if (!browser) {
-    await state(req.id, "failed", { error: "a janela do bar nao abriu" });
+  const r = await run(acc, "open");
+  log(`${bar}: login window ${r}`);
+  if (r === "logged-in") {
+    // Already signed in: leave it as it is
+    await state(req.id, "done");
     return;
   }
-  const ctx = browser.contexts()[0];
-  // Sign this window out first: it may hold another bar's account
-  await ctx.clearCookies();
-  const r = await openLogin(ctx, bar, { front: true });
-  if (r !== "filled" && r !== "logged-in") {
+  if (r !== "filled") {
     await state(req.id, "failed", { error: r });
     return;
   }
   await state(req.id, "open");
-  log(`${bar}: login window ${r}`);
-  await restore(browser, ctx);
+  // From here the person is alone in the window. Only the browser's list of
+  // open tabs is read (plain HTTP, no connection to the page).
   const until = Date.now() + OPEN_MS;
-  let lastCheck = 0;
+  let gone = 0;
+  let inside = 0;
   while (Date.now() < until) {
-    await wait(1000);
-    if (!browser.isConnected() || ctx.pages().length === 0) {
-      // The window was closed: a new click opens it again
-      await finish(req.id, "closed");
+    await wait(2000);
+    const urls = await tabUrls(KEEP_PORTS[bar]);
+    gone = urls?.length ? 0 : gone + 1;
+    if (gone >= 3) {
+      await state(req.id, "closed");
       log(`${bar}: window closed`);
       return;
     }
-    const page = ctx.pages()[0];
-    // Live picture for the Dashboard, and the clicks/typing sent from it
-    const inputs = await remote(req.id, page);
-    for (const i of inputs) {
-      await apply(page, i).catch((e) => log(`${bar}: input`, e.message));
-    }
-    if (Date.now() - lastCheck < 4000 || !page.url().startsWith(BASE)) {
+    // On the Backoffice for some seconds = the login went through
+    inside = urls?.some((u) => u.startsWith(BASE)) ? inside + 1 : 0;
+    if (inside < 3) {
       continue;
     }
-    lastCheck = Date.now();
-    const ok = await page
-      .evaluate(
-        async (bid) =>
-          (await fetch(`/api/business-info/v2/businesses/${bid}`, { credentials: "include" })).status,
-        String(acc.bid)
-      )
-      .catch(() => 0);
-    if (ok === 200) {
-      await finish(req.id, "done");
+    inside = 0;
+    const c = await run(acc, "check");
+    if (c === "logged-in") {
+      await state(req.id, "done");
       log(`${bar}: logged in`);
       return;
     }
-    if (ok === 403) {
-      // Signed in with an account that has no access to this bar
-      await ctx.clearCookies();
-      await openLogin(ctx, bar);
+    if (c === "wrong-account") {
       log(`${bar}: wrong account, form shown again`);
+      await run(acc, "open");
     }
   }
-  await finish(req.id, "closed");
+  await state(req.id, "closed");
 }
-
-/** Ends a login and removes its picture. */
-async function finish(id, status) {
-  await state(id, status);
-  await api("/lightspeed-bo/login-remote", { id }).catch(() => null);
-}
-
-/** Un-minimizes the window so it keeps drawing (the picture needs it). */
-async function restore(browser, ctx) {
-  try {
-    const page = ctx.pages()[0];
-    const t = await ctx.newCDPSession(page);
-    const { targetInfo } = await t.send("Target.getTargetInfo");
-    const b = await browser.newBrowserCDPSession();
-    const { windowId } = await b.send("Browser.getWindowForTarget", {
-      targetId: targetInfo.targetId,
-    });
-    await b.send("Browser.setWindowBounds", {
-      windowId,
-      bounds: { windowState: "normal" },
-    });
-  } catch (e) {
-    log("restore", e.message);
-  }
-}
-
-/** Sends the window's picture; returns the inputs waiting for it. */
-async function remote(id, page) {
-  let body = { id };
-  try {
-    const [w, h] = await page.evaluate(() => [innerWidth, innerHeight]);
-    const jpg = await Promise.race([
-      page.screenshot({ type: "jpeg", quality: 55, timeout: 4000 }),
-      wait(5000).then(() => null),
-    ]);
-    if (jpg) {
-      body = { id, w, h, data: `data:image/jpeg;base64,${jpg.toString("base64")}` };
-    }
-  } catch {
-    // page navigating: send no picture this time
-  }
-  const res = await api("/lightspeed-bo/login-remote", body).catch(() => null);
-  return res?.inputs ?? [];
-}
-
-/** A click (CSS pixels of the page), typed text or one key. */
-async function apply(page, i) {
-  if (i.kind === "click" && typeof i.x === "number" && typeof i.y === "number") {
-    await page.mouse.click(i.x, i.y);
-  } else if (i.kind === "type" && i.text) {
-    await page.keyboard.type(i.text, { delay: 30 });
-  } else if (i.kind === "key" && i.text) {
-    await page.keyboard.press(i.text);
-  }
-}
-
 
 log("login agent (PC) up");
 for (;;) {

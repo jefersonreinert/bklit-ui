@@ -9,7 +9,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/convex/_generated/api";
 import { appLocale } from "@/lib/i18n/locale";
 import { Icon } from "@/lib/icons";
-import { sendPos, useCompany, usePos, usePosQuery } from "@/lib/pos/store";
+import {
+  sendPos,
+  useCompany,
+  useCurrentCompany,
+  usePos,
+  usePosQuery,
+} from "@/lib/pos/store";
 import {
   DEFAULT_MODEL,
   LIVE_FEMALE,
@@ -55,6 +61,8 @@ const when = (ms: number) =>
 
 export function SommelierView() {
   const company = useCompany();
+  // The bar's own name: the receipt may carry the group's
+  const barName = useCurrentCompany()?.name ?? company;
   const brandLogo = venueLogo(useVenueMap()[company]);
   const can = useCan();
   const data = usePosQuery(api.sommelier.settings, { company });
@@ -224,7 +232,7 @@ export function SommelierView() {
 brandLogo ||
               null
             }
-            name={receipt.businessName || company}
+            name={barName}
           />
         </section>
       ) : null}

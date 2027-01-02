@@ -5,6 +5,7 @@ import { Icon, type IconName } from "@/lib/icons";
 import type { PublicWine } from "@/lib/sommelier/catalog";
 import type { WineProfile } from "@/lib/sommelier/profile";
 import { BASE_PATH } from "@/lib/use-connectors";
+import { storageUrl } from "@/lib/pos/storage-url";
 import { cn } from "@/lib/utils";
 import { sheetStrings } from "./sommelier-strings";
 
@@ -151,7 +152,7 @@ function WineSheet({
             height={56}
             width={40}
             loading="lazy"
-            src={w.image}
+            src={storageUrl(w.image)}
           />
         ) : (
           <span

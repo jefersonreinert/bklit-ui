@@ -305,10 +305,24 @@ export function OverviewPage() {
         <LightspeedLogin
           barName={data.sync.location?.name ?? company}
           company={company}
+          lastOk={data.sync.lastOk}
           needsLogin={data.sync.needsLogin}
           sessionExpiresAt={data.sync.sessionExpiresAt ?? null}
         />
       ) : null}
+
+      {all
+        ? bars?.map((b) => (
+            <LightspeedLogin
+              barName={b.name}
+              company={b.company}
+              key={b.company}
+              lastOk={b.lastOk}
+              needsLogin={b.needsLogin}
+              sessionExpiresAt={b.sessionExpiresAt ?? null}
+            />
+          ))
+        : null}
 
       <RangeBar
         onCustom={(r) => {
@@ -1183,6 +1197,7 @@ type AllBar = {
   currency: string;
   lastOk: number | null;
   needsLogin: boolean;
+  sessionExpiresAt?: number | null;
   range: { from: string; to: string };
   days: Day[];
   prevDays: Day[];

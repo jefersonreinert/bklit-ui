@@ -452,6 +452,7 @@ const ENV_OF: Record<AiProviderId, string> = {
   anthropic: "ANTHROPIC_API_KEY",
   openai: "OPENAI_API_KEY",
   xai: "XAI_API_KEY",
+  google: "GEMINI_API_KEY",
 };
 
 /** Env vars this process filled from saved keys (never ones set by hand). */

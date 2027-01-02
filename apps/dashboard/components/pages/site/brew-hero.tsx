@@ -50,7 +50,7 @@ export function BrewHero({ C, display, beers, gins }: { C: Palette; display: str
     createOpening,
     (scene, f) => scene.render({ ...f, time: calm ? STILL : f.time, scroll: scrollYProgress.get() }),
     () => setFlat(true),
-    { calm, maxPixels: 4_000_000 }
+    { calm }
   );
 
   const facts = [

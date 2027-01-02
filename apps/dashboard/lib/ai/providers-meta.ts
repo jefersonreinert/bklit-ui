@@ -6,7 +6,7 @@
  * lib/server/ai/providers/ and one line in lib/server/ai/registry.ts.
  */
 
-export const AI_PROVIDER_IDS = ["openai", "anthropic", "xai"] as const;
+export const AI_PROVIDER_IDS = ["openai", "anthropic", "xai", "google"] as const;
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number];
 
 export const isAiProviderId = (v: unknown): v is AiProviderId =>
@@ -31,7 +31,7 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderMeta> = {
     product: "ChatGPT",
     consoleUrl: "https://platform.openai.com/api-keys",
     keyHint: "sk-…",
-    suggested: ["gpt-5", "gpt-5-mini", "gpt-4.1", "gpt-4o"],
+    suggested: ["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6-luna"],
   },
   anthropic: {
     id: "anthropic",
@@ -48,6 +48,14 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderMeta> = {
     consoleUrl: "https://console.x.ai",
     keyHint: "xai-…",
     suggested: ["grok-4", "grok-2-vision-1212"],
+  },
+  google: {
+    id: "google",
+    label: "Google",
+    product: "Gemini / Nano Banana",
+    consoleUrl: "https://aistudio.google.com/apikey",
+    keyHint: "AIza…",
+    suggested: ["gemini-helium", "gemini-4-neon", "gemini-4-carbon"],
   },
 };
 
@@ -131,7 +139,7 @@ export interface AiRouterSettings {
 }
 
 export const DEFAULT_ROUTER: AiRouterSettings = {
-  order: ["openai", "anthropic", "xai"],
+  order: ["openai", "anthropic", "xai", "google"],
   fallbackEnabled: true,
   fallbackOn: DEFAULT_FALLBACK_ON,
   allowAmbiguous: false,

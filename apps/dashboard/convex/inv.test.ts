@@ -128,6 +128,28 @@ describe("inventory ledger", () => {
     expect((await balance(t, token, "a", id))?.qty).toBe(1400);
   });
 
+  it("calculates empty weights and never replaces a weighed one", async () => {
+    const { t, token } = await setup();
+    const id = await gin(t, token, { emptyG: undefined, fullG: 1168, abv: undefined });
+    const read = async () =>
+      (await t.query(api.inv.overview, { session: token, company: "a" })).items.find((i) => i._id === id);
+    const name = (await read())?.name ?? "";
+    const run = () =>
+      t.mutation(internal.inv.estimateEmpty, {
+        company: "a",
+        rows: [{ name, abv: 40 }, { name: "Nope", abv: 40 }],
+      });
+    expect(await run()).toEqual({ set: [{ name, emptyG: 504 }], skipped: ["Nope"] });
+    expect(await read()).toMatchObject({ emptyG: 504, emptyEst: true, abv: 40 });
+    const save = (emptyG: number) => gin(t, token, { id, name, emptyG, fullG: 1168, abv: 40 });
+    await save(504);
+    expect((await read())?.emptyEst).toBe(true);
+    await save(510);
+    expect((await read())?.emptyEst).toBeUndefined();
+    expect((await run()).skipped).toEqual([name, "Nope"]);
+    expect((await read())?.emptyG).toBe(510);
+  });
+
   it("refuses a weight without a bottle profile", async () => {
     const { t, token } = await setup();
     const id = await gin(t, token, { emptyG: undefined, fullG: undefined, barcodes: [] });

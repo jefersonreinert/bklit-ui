@@ -13,25 +13,67 @@ export interface BottleProfile {
   emptyG?: number;
   fullG?: number;
   abv?: number;
+  /** The empty weight was calculated (emptyFromFull), not weighed. */
+  emptyEst?: boolean;
 }
 
 const round = (n: number, step = 1000) => Math.round(n * step) / step;
 
+/** OIML R 22: density (kg/m³) of water + ethanol at 20 °C, by mass fraction. */
+const OIML_20C = [
+  998.201_23, -192.976_949_5, 389.123_895_8, -1668.103_923, 13_522.154_41,
+  -88_292.783_88, 306_287.4042, -613_838.1234, 747_017.2998, -547_846.1354,
+  223_446.0334, -39_032.854_26,
+];
+const massDensity = (w: number) =>
+  OIML_20C.reduceRight((sum, a) => sum * w + a, 0);
+const ETHANOL = massDensity(1);
+
+/** Grams each g/l of sugar adds to one litre (it takes the place of water). */
+const SUGAR_GAIN = 0.38;
+
 /**
- * Approximate density (g/ml) of a drink from its alcohol by volume:
- * water 1.0, ethanol 0.79. Sugar (liqueurs) makes the real one higher,
- * so a result that uses it is marked as estimated.
+ * Density (g/ml, 20 °C) of a drink from its alcohol by volume, with the
+ * official OIML alcohol table (40% → 0.948). `sugar` in g/l when known;
+ * unknown sugar (liqueurs) makes the real one higher, so a result that
+ * uses the density is marked as estimated.
  */
-export function densityOf(abv = 0) {
+export function densityOf(abv = 0, sugar = 0) {
   const a = Math.min(100, Math.max(0, abv)) / 100;
-  return 1 - 0.21 * a;
+  // The table is by mass: find the mass fraction with this volume fraction
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if ((mid * massDensity(mid)) / ETHANOL < a) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return (massDensity((lo + hi) / 2) + SUGAR_GAIN * Math.max(0, sugar)) / 1000;
+}
+
+/**
+ * Empty weight (g, with cap) calculated from the full one: full − content
+ * × density. Good to a few grams (filling and glass vary), so it stands in
+ * only until someone weighs the empty bottle. Null without a full weight,
+ * the alcohol, or when the result makes no sense.
+ */
+export function emptyFromFull(p: BottleProfile, sugar = 0): number | null {
+  if (p.unit !== "ml" || !p.fullG || p.abv === undefined) {
+    return null;
+  }
+  const g = Math.round(p.fullG - p.size * densityOf(p.abv, sugar));
+  return g > 0 ? g : null;
 }
 
 /**
  * Content (base unit) of an open bottle that weighs `weightG` grams.
  * With the empty and the full weight of this product it is exact
- * (no density needed); with only the empty weight it uses the density
- * of its ABV (estimated). Without an empty weight it cannot be weighed.
+ * (no density needed), unless the empty one was calculated (estimated);
+ * with only the empty weight it uses the density of its ABV (estimated).
+ * Without an empty weight it cannot be weighed.
  */
 export function contentOfWeight(
   weightG: number,
@@ -48,7 +90,7 @@ export function contentOfWeight(
   if (fullG !== undefined && fullG > emptyG) {
     return {
       qty: clamp(((weightG - emptyG) / (fullG - emptyG)) * p.size),
-      estimated: false,
+      estimated: p.emptyEst === true,
     };
   }
   if (p.unit === "g") {

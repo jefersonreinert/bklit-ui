@@ -58,12 +58,13 @@ async function linkOf(ctx: QueryCtx, company: string, sku: string) {
     .unique();
 }
 
-/** Every dispenser wine with its stock item (or best guess) and find. */
+/** Dispenser wines (all, or only `sku`) with stock item or guess, and find. */
 export const context = query({
-  args: { session: v.optional(v.string()), company: v.string() },
-  handler: async (ctx, { session, company }) => {
+  args: { session: v.optional(v.string()), company: v.string(), sku: v.optional(v.string()) },
+  handler: async (ctx, { session, company, sku }) => {
     await requireStaff(ctx, session, ["stock", "products"], company);
-    const [list, { items }] = await Promise.all([wines(ctx, company), wineItems(ctx, company)]);
+    const [all, { items }] = await Promise.all([wines(ctx, company), wineItems(ctx, company)]);
+    const list = sku ? all.filter((w) => w.sku === sku) : all;
     const byId = new Map(items.map((i) => [i._id as string, i]));
     const ml = items.filter((i) => i.unit === "ml");
     const rows = [];
@@ -101,6 +102,7 @@ export const context = query({
         linked: Boolean(linked),
         candidates,
         barcodes: item?.barcodes ?? [],
+        image: item?.image ?? null,
         find: find
           ? {
               gtin: find.gtin ?? null,
@@ -216,37 +218,73 @@ async function itemFor(ctx: MutationCtx, company: string, w: WmWine): Promise<Do
     const guess = bestByName(w.name, items.filter((i) => i.unit === "ml").map((i) => ({ id: i._id as string, name: i.name })));
     item = guess && guess.score >= AUTO_SCORE ? items.find((i) => i._id === guess.item.id) : undefined;
   }
-  if (!item) {
-    const now = Date.now();
-    const id = await ctx.db.insert("invItems", {
-      group,
-      name: clean(w.name, 120),
-      category: "wine",
-      unit: "ml",
-      size: w.volumeMl && w.volumeMl > 0 ? w.volumeMl : 750,
-      container: "garrafa",
-      barcodes: [],
-      note: [w.title2 || w.description, w.origin, w.vintage].filter(Boolean).join(" · ") || undefined,
-      active: true,
-      createdAt: now,
-      updatedAt: now,
-    });
-    item = (await ctx.db.get(id)) as Doc<"invItems">;
-  }
+  item ??= await newItem(ctx, group, w);
+  await linkTo(ctx, company, w, item._id);
+  return item;
+}
+
+async function newItem(ctx: MutationCtx, group: string, w: WmWine) {
+  const now = Date.now();
+  const id = await ctx.db.insert("invItems", {
+    group,
+    name: clean(w.name, 120),
+    category: "wine",
+    unit: "ml",
+    size: w.volumeMl && w.volumeMl > 0 ? w.volumeMl : 750,
+    container: "garrafa",
+    barcodes: [],
+    note: [w.title2 || w.description, w.origin, w.vintage].filter(Boolean).join(" · ") || undefined,
+    active: true,
+    createdAt: now,
+    updatedAt: now,
+  });
+  return (await ctx.db.get(id)) as Doc<"invItems">;
+}
+
+/** The dispenser wine is this stock item from now on. */
+async function linkTo(ctx: MutationCtx, company: string, w: WmWine, itemId: Id<"invItems">) {
+  const link = await linkOf(ctx, company, w.sku);
   if (!link) {
     await ctx.db.insert("invSaleLinks", {
       company,
       source: "wm",
       key: w.sku,
       name: w.name,
-      itemId: item._id,
+      itemId,
       updatedAt: Date.now(),
     });
-  } else if (link.itemId !== item._id) {
-    await ctx.db.patch(link._id, { itemId: item._id, recipeId: undefined, updatedAt: Date.now() });
+  } else if (link.itemId !== itemId) {
+    await ctx.db.patch(link._id, { itemId, recipeId: undefined, updatedAt: Date.now() });
   }
-  return item;
 }
+
+/**
+ * A person says which stock item a dispenser wine is (its photo, barcode and
+ * pours go there); without an item, a new one is created.
+ */
+export const link = mutation({
+  args: {
+    session: v.optional(v.string()),
+    company: v.string(),
+    sku: v.string(),
+    itemId: v.optional(v.id("invItems")),
+  },
+  handler: async (ctx, { session, company, sku, itemId }) => {
+    const user = await requireStaff(ctx, session, ["stock", "products"], company);
+    const wine = (await wines(ctx, company)).find((w) => w.sku === sku);
+    if (!wine) {
+      throw new ConvexError("Vinho não encontrado no Wine Monitor.");
+    }
+    const { group, items } = await wineItems(ctx, company);
+    const item = itemId ? items.find((i) => i._id === itemId) : await newItem(ctx, group, wine);
+    if (!item) {
+      throw new ConvexError("Item não encontrado.");
+    }
+    await linkTo(ctx, company, wine, item._id);
+    await audit(ctx, user, "Vinho ligado ao estoque", `${wine.name} → ${item.name}`, company);
+    return item._id;
+  },
+});
 
 /** Puts a code on the wine's item (found by the agent, or scanned). */
 export const accept = mutation({

@@ -7,6 +7,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { type FileKind, kindOf } from "@/lib/files/kinds";
 import { Icon, type IconName } from "@/lib/icons";
+import { storageUrl } from "@/lib/pos/storage-url";
 import { cn } from "@/lib/utils";
 
 export type FolderId = Id<"docFolders">;
@@ -139,7 +140,7 @@ export function useUploader(folderId: FolderId | undefined) {
   const putBlob = useCallback(
     async (blob: Blob) => {
       const url = await uploadUrl({});
-      const res = await fetch(url, {
+      const res = await fetch(storageUrl(url), {
         method: "POST",
         headers: { "Content-Type": blob.type || "application/octet-stream" },
         body: blob,

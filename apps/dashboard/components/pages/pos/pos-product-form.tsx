@@ -34,6 +34,8 @@ import {
 import type { PosProduct, StockMove, StockMoveKind } from "@/lib/pos/types";
 import { cn } from "@/lib/utils";
 import { SizeCopy } from "./inventory/size-copy";
+import { FlyersOf } from "./flyers/gallery";
+import { drawSubject } from "@/lib/flyers/ai";
 import { MediaPicker } from "./media-picker";
 import { cleanModifiers, ModifiersEditor } from "./pos-modifiers";
 import { WineEditor } from "./pos-wine";
@@ -635,12 +637,14 @@ function ProductEditor({
           <MediaPicker
             company={company?.key ?? ""}
             id={isNew ? "" : p.id}
+            fromName={drawSubject(live?.category ?? "") !== "product"}
             image={live?.image}
             logo={live?.logo}
             note="Vale também para o item de estoque e os produtos com o mesmo nome nos outros bares."
             target="product"
           />
         </Group>
+        {!isNew && p.wine ? <FlyersOf productId={p.id} /> : null}
         <Group title="Item">
           <label className="flex flex-col gap-1.5 text-sm" htmlFor="ppf-1">
             Nome

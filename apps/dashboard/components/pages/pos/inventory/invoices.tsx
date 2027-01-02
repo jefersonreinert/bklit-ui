@@ -14,6 +14,7 @@ import { Icon } from "@/lib/icons";
 import type { ExtractedInvoice } from "@/lib/invoices/types";
 import { getSession, sendPos, useCompany, usePosQuery } from "@/lib/pos/store";
 import { BASE_PATH } from "@/lib/use-connectors";
+import { storageUrl } from "@/lib/pos/storage-url";
 import { cn } from "@/lib/utils";
 import { DigitalInvoice, OriginalFiles } from "./invoice-digital";
 import {
@@ -137,7 +138,7 @@ export function InvoicesSection({ data }: { data: InvOverview }) {
         if (!url) {
           break;
         }
-        const up = await fetch(url, { method: "POST", headers: { "Content-Type": f.type }, body: f });
+        const up = await fetch(storageUrl(url), { method: "POST", headers: { "Content-Type": f.type }, body: f });
         const { storageId } = (await up.json()) as { storageId: Id<"_storage"> };
         stored.push({ id: storageId, name: f.name.slice(0, 80), type: f.type });
       }

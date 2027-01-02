@@ -9,8 +9,11 @@ import {
   type MutationCtx,
   mutation,
   type QueryCtx,
+  query,
 } from "./_generated/server";
 import { audit, companyOf, requireStaff } from "./access";
+import { drawSubject } from "../lib/flyers/ai";
+import { beginRun, settingsOf } from "./flyers";
 import { groupOf } from "./inv";
 
 /**
@@ -20,11 +23,22 @@ import { groupOf } from "./inv";
  * bottle (as with barcodes), so the picture goes on every same-name
  * product of the group's bars and on the item. A file nobody uses any more
  * is deleted.
+ *
+ * A bottle can have two pictures, the photo and the AI's illustration of it
+ * (`bottleArt`); the one in use is the picture on the product and the item.
  */
 
 const EDIT = ["products", "stock"] as const;
+/** A POS product, a stock item or a technical sheet (cocktails). */
+const TARGET = v.union(
+  v.literal("product"),
+  v.literal("item"),
+  v.literal("recipe")
+);
 /** Largest file accepted (the browser sends ≈ 100–600 KB). */
 const MAX_BYTES = 6 * 1024 * 1024;
+/** Illustrations come straight from the AI. */
+const MAX_ART_BYTES = 25 * 1024 * 1024;
 
 type Kind = "image" | "logo";
 const ID_FIELD = { image: "imageId", logo: "logoId" } as const;
@@ -56,7 +70,13 @@ async function sameBottle(ctx: MutationCtx, company: string, name: string) {
       .withIndex("by_group", (q) => q.eq("group", g?.key ?? company))
       .take(5000)
   ).filter((i) => normalizeName(i.name) === key);
-  return { products, items, companies, group: g?.key ?? company };
+  const recipes = (
+    await ctx.db
+      .query("invRecipes")
+      .withIndex("by_group", (q) => q.eq("group", g?.key ?? company))
+      .take(3000)
+  ).filter((r) => normalizeName(r.name) === key);
+  return { products, items, recipes, companies, group: g?.key ?? company };
 }
 
 /** Whether any product or item still shows this file. */
@@ -66,6 +86,18 @@ async function stillUsed(
   group: string,
   id: Id<"_storage">
 ) {
+  const kept =
+    (await ctx.db
+      .query("bottleArt")
+      .withIndex("by_photo", (q) => q.eq("photoId", id))
+      .first()) ??
+    (await ctx.db
+      .query("bottleArt")
+      .withIndex("by_drawn", (q) => q.eq("drawnId", id))
+      .first());
+  if (kept) {
+    return true;
+  }
   for (const c of companies) {
     const list = await ctx.db
       .query("posProducts")
@@ -79,13 +111,20 @@ async function stillUsed(
     .query("invItems")
     .withIndex("by_group", (q) => q.eq("group", group))
     .take(5000);
-  return items.some((i) => i.imageId === id || i.logoId === id);
+  if (items.some((i) => i.imageId === id || i.logoId === id)) {
+    return true;
+  }
+  const recipes = await ctx.db
+    .query("invRecipes")
+    .withIndex("by_group", (q) => q.eq("group", group))
+    .take(3000);
+  return recipes.some((r) => r.imageId === id);
 }
 
 const attachArgs = {
   session: v.optional(v.string()),
   company: v.string(),
-  target: v.union(v.literal("product"), v.literal("item")),
+  target: TARGET,
   id: v.string(),
   kind: v.union(v.literal("image"), v.literal("logo")),
   storageId: v.optional(v.id("_storage")),
@@ -93,7 +132,7 @@ const attachArgs = {
 
 interface AttachIn {
   company: string;
-  target: "product" | "item";
+  target: "product" | "item" | "recipe";
   id: string;
   kind: Kind;
   storageId?: Id<"_storage">;
@@ -114,8 +153,11 @@ async function nameOf(
     }
     return p;
   }
-  const id = ctx.db.normalizeId("invItems", a.id);
-  const item = id ? await ctx.db.get(id) : null;
+  const table = a.target === "recipe" ? "invRecipes" : "invItems";
+  const id = ctx.db.normalizeId(table, a.id);
+  const item = id
+    ? ((await ctx.db.get(id)) as Doc<"invItems"> | Doc<"invRecipes"> | null)
+    : null;
   if (
     !item ||
     item.group !== ((await groupOf(ctx, a.company))?.key ?? a.company)
@@ -125,12 +167,67 @@ async function nameOf(
   return item;
 }
 
+type Side = "photo" | "drawn";
+type Target = Pick<AttachIn, "company" | "target" | "id">;
+
+/** The pictures kept for a bottle: by the one it shows, else by its name. */
+async function artFor(
+  ctx: QueryCtx,
+  company: string,
+  doc: { name: string; imageId?: Id<"_storage"> }
+) {
+  const group = (await groupOf(ctx, company))?.key ?? company;
+  const id = doc.imageId;
+  const shown = id
+    ? ((await ctx.db
+        .query("bottleArt")
+        .withIndex("by_drawn", (q) => q.eq("drawnId", id))
+        .first()) ??
+      (await ctx.db
+        .query("bottleArt")
+        .withIndex("by_photo", (q) => q.eq("photoId", id))
+        .first()))
+    : null;
+  const art =
+    shown?.group === group
+      ? shown
+      : await ctx.db
+          .query("bottleArt")
+          .withIndex("by_group_key", (q) =>
+            q.eq("group", group).eq("key", normalizeName(doc.name))
+          )
+          .first();
+  return { art, group };
+}
+
+/** Puts a new picture (or none) in the place of the one being shown. */
+async function keepArt(
+  ctx: MutationCtx,
+  art: Doc<"bottleArt">,
+  side: Side,
+  url: string | undefined,
+  storageId: Id<"_storage"> | undefined
+) {
+  await ctx.db.patch(art._id, {
+    [side]: url,
+    [`${side}Id`]: storageId,
+    use: url ? side : undefined,
+    updatedAt: Date.now(),
+  });
+}
+
+/**
+ * `same`: the file is the shown picture, only cleaned (background), so an
+ * illustration stays one. Otherwise an upload is a new photo.
+ */
 async function applyMedia(
   ctx: MutationCtx,
   a: AttachIn,
-  user: Pick<Doc<"posUsers">, "name">
+  user: Pick<Doc<"posUsers">, "name">,
+  same = false
 ) {
-  const name = (await nameOf(ctx, a)).name;
+  const doc = await nameOf(ctx, a);
+  const name = doc.name;
   let url: string | undefined;
   if (a.storageId) {
     const meta = await ctx.db.system.get(a.storageId);
@@ -148,35 +245,66 @@ async function applyMedia(
     }
   }
   const kind = a.kind as Kind;
-  const idField = ID_FIELD[kind];
-  const { products, items, companies, group } = await sameBottle(
+  const before = new Set<Id<"_storage">>();
+  if (kind === "image") {
+    const { art } = await artFor(ctx, a.company, doc);
+    if (art) {
+      const side: Side = a.storageId && !same ? "photo" : (art.use ?? "photo");
+      const prev = art[`${side}Id`];
+      if (prev && prev !== a.storageId) {
+        before.add(prev);
+      }
+      await keepArt(ctx, art, side, url, a.storageId);
+    }
+  }
+  const r = await show(ctx, a.company, name, kind, url, a.storageId, before);
+  await audit(
     ctx,
-    a.company,
+    user,
+    kind === "image" ? "Foto do produto" : "Logo da marca",
+    `${name}: ${url ? "enviada" : "removida"} (${r.products} produtos, ${r.items} itens)`,
+    a.company
+  );
+  return { url: url ?? null, ...r };
+}
+
+/** Puts a picture on a product and its twins; deletes files left unused. */
+async function show(
+  ctx: MutationCtx,
+  company: string,
+  name: string,
+  kind: Kind,
+  url: string | undefined,
+  storageId: Id<"_storage"> | undefined,
+  old: Set<Id<"_storage">>
+) {
+  const idField = ID_FIELD[kind];
+  const { products, items, recipes, companies, group } = await sameBottle(
+    ctx,
+    company,
     name
   );
-  const old = new Set<Id<"_storage">>();
   const now = Date.now();
-  const patch = { [kind]: url, [idField]: a.storageId, updatedAt: now };
+  const patch = { [kind]: url, [idField]: storageId, updatedAt: now };
   for (const doc of [...products, ...items]) {
     const prev = doc[idField];
-    if (prev && prev !== a.storageId) {
+    if (prev && prev !== storageId) {
       old.add(prev);
     }
     await ctx.db.patch(doc._id, patch);
+  }
+  for (const r of kind === "image" ? recipes : []) {
+    if (r.imageId && r.imageId !== storageId) {
+      old.add(r.imageId);
+    }
+    await ctx.db.patch(r._id, { image: url, imageId: storageId });
   }
   for (const id of old) {
     if (!(await stillUsed(ctx, companies, group, id))) {
       await ctx.storage.delete(id);
     }
   }
-  await audit(
-    ctx,
-    user,
-    kind === "image" ? "Foto do produto" : "Logo da marca",
-    `${name}: ${url ? "enviada" : "removida"} (${products.length} produtos, ${items.length} itens)`,
-    a.company
-  );
-  return { url: url ?? null, products: products.length, items: items.length };
+  return { products: products.length, items: items.length };
 }
 
 /**
@@ -195,7 +323,169 @@ export const attachInternal = internalMutation({
   args: attachArgs,
   handler: async (ctx, { session, ...a }) => {
     const user = await requireStaff(ctx, session, [...EDIT], a.company);
-    return await applyMedia(ctx, a, user);
+    return await applyMedia(ctx, a, user, true);
+  },
+});
+
+/* ------------------------------ illustration ----------------------------- */
+
+const which = {
+  session: v.optional(v.string()),
+  company: v.string(),
+  target: TARGET,
+  id: v.string(),
+};
+
+/** The photo and the illustration a bottle has, and which one it shows. */
+export const artOf = query({
+  args: which,
+  handler: async (ctx, { session, ...a }) => {
+    await requireStaff(ctx, session, [...EDIT], a.company);
+    if (!a.id) {
+      return null;
+    }
+    const { art } = await artFor(ctx, a.company, await nameOf(ctx, a));
+    return art
+      ? {
+          photo: art.photo ?? null,
+          drawn: art.drawn ?? null,
+          use: art.use ?? null,
+        }
+      : null;
+  },
+});
+
+/** Shows the photo or the illustration; the other one is kept. */
+export const useArt = mutation({
+  args: { ...which, side: v.union(v.literal("photo"), v.literal("drawn")) },
+  handler: async (ctx, { session, side, ...a }) => {
+    const user = await requireStaff(ctx, session, [...EDIT], a.company);
+    const doc = await nameOf(ctx, a);
+    const { art } = await artFor(ctx, a.company, doc);
+    const url = art?.[side];
+    if (!(art && url)) {
+      throw new ConvexError("Imagem não encontrada.");
+    }
+    await ctx.db.patch(art._id, { use: side, updatedAt: Date.now() });
+    await show(ctx, a.company, doc.name, "image", url, art[`${side}Id`], new Set());
+    await audit(
+      ctx,
+      user,
+      "Foto do produto",
+      `${doc.name}: ${side === "drawn" ? "ilustração" : "foto"}`,
+      a.company
+    );
+    return { url };
+  },
+});
+
+/** The drink as its sheet describes it, for a drawing without a photo. */
+async function drinkOf(
+  ctx: QueryCtx,
+  company: string,
+  doc: Awaited<ReturnType<typeof nameOf>>
+) {
+  const group = (await groupOf(ctx, company))?.key ?? company;
+  const key = normalizeName(doc.name);
+  const r =
+    "lines" in doc
+      ? doc
+      : (
+          await ctx.db
+            .query("invRecipes")
+            .withIndex("by_group", (q) => q.eq("group", group))
+            .take(3000)
+        ).find((x) => x.active && normalizeName(x.name) === key);
+  const names = await Promise.all(
+    (r?.lines ?? []).map(async (l) => {
+      const id = l.itemId ?? l.prepId;
+      return id ? (await ctx.db.get(id))?.name : undefined;
+    })
+  );
+  return {
+    glass: r?.glass ?? "",
+    garnish: r?.garnish ?? "",
+    color: r?.color ?? "",
+    ingredients: names.filter((n): n is string => Boolean(n)),
+    method: (r?.steps ?? []).map((s) => s.en ?? s.text).join(" ").slice(0, 900),
+    description: "description" in doc ? (doc.description ?? "") : "",
+  };
+}
+
+/** What the server needs to draw one bottle. */
+export const drawContext = query({
+  args: which,
+  handler: async (ctx, { session, ...a }) => {
+    await requireStaff(ctx, session, [...EDIT], a.company);
+    const doc = await nameOf(ctx, a);
+    const { art } = await artFor(ctx, a.company, doc);
+    return {
+      settings: await settingsOf(ctx, a.company),
+      name: doc.name,
+      category: doc.category,
+      drink:
+        drawSubject(doc.category) === "cocktail"
+          ? await drinkOf(ctx, a.company, doc)
+          : null,
+      photoUrl: art?.photo ?? (art?.drawn ? null : doc.image) ?? null,
+    };
+  },
+});
+
+export const startDraw = mutation({
+  args: { ...which, provider: v.string(), model: v.string() },
+  handler: async (ctx, { session, provider, model, ...a }) => {
+    const user = await requireStaff(ctx, session, [...EDIT], a.company);
+    const doc = await nameOf(ctx, a);
+    return await beginRun(ctx, {
+      company: a.company,
+      subject: normalizeName(doc.name),
+      kind: "drawn",
+      provider,
+      model,
+      by: user.name,
+    });
+  },
+});
+
+/** Keeps the new illustration next to the photo and shows it. */
+export const saveDrawn = mutation({
+  args: { ...which, storageId: v.id("_storage") },
+  handler: async (ctx, { session, storageId, ...a }) => {
+    const user = await requireStaff(ctx, session, [...EDIT], a.company);
+    const meta = await ctx.db.system.get(storageId);
+    const url = await ctx.storage.getUrl(storageId);
+    const type = meta?.contentType ?? "";
+    if (
+      !(meta && url) ||
+      (type && !type.startsWith("image/")) ||
+      meta.size > MAX_ART_BYTES
+    ) {
+      throw new ConvexError("Não foi possível ler a imagem enviada.");
+    }
+    const doc = await nameOf(ctx, a as Target);
+    const { art, group } = await artFor(ctx, a.company, doc);
+    const old = new Set<Id<"_storage">>(art?.drawnId ? [art.drawnId] : []);
+    const next = {
+      key: normalizeName(doc.name),
+      drawn: url,
+      drawnId: storageId,
+      use: "drawn" as const,
+      updatedAt: Date.now(),
+    };
+    if (art) {
+      await ctx.db.patch(art._id, next);
+    } else {
+      await ctx.db.insert("bottleArt", {
+        ...next,
+        group,
+        photo: doc.image,
+        photoId: doc.imageId,
+      });
+    }
+    await show(ctx, a.company, doc.name, "image", url, storageId, old);
+    await audit(ctx, user, "Foto do produto", `${doc.name}: ilustração da IA`, a.company);
+    return { url };
   },
 });
 
@@ -212,7 +502,7 @@ export const uploadUrlInternal = internalMutation({
 export const attachAdmin = internalMutation({
   args: {
     company: v.string(),
-    target: v.union(v.literal("product"), v.literal("item")),
+    target: TARGET,
     id: v.string(),
     kind: v.union(v.literal("image"), v.literal("logo")),
     storageId: v.id("_storage"),
@@ -225,7 +515,7 @@ export const attachAdmin = internalMutation({
 const pick = {
   session: v.optional(v.string()),
   company: v.string(),
-  target: v.union(v.literal("product"), v.literal("item")),
+  target: TARGET,
   id: v.string(),
   kind: v.union(v.literal("image"), v.literal("logo")),
 };
@@ -236,7 +526,10 @@ export const photoOf = internalQuery({
   handler: async (ctx, { session, kind, ...a }) => {
     await requireStaff(ctx, session, [...EDIT], a.company);
     const doc = await nameOf(ctx, a);
-    return doc[ID_FIELD[kind]] ?? null;
+    if (kind === "image") {
+      return doc.imageId ?? null;
+    }
+    return "logoId" in doc ? (doc.logoId ?? null) : null;
   },
 });
 

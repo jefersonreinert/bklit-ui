@@ -59,6 +59,24 @@ function words(s: string) {
 }
 
 /**
+ * Words of a name, kept while a list is compared with another one: 130
+ * wines against 300 items would split the same names tens of thousands of
+ * times, more than a database query is allowed to take.
+ */
+const wordSets = new Map<string, Set<string>>();
+function wordSet(s: string) {
+  let set = wordSets.get(s);
+  if (!set) {
+    if (wordSets.size >= 5000) {
+      wordSets.clear();
+    }
+    set = new Set(words(s));
+    wordSets.set(s, set);
+  }
+  return set;
+}
+
+/**
  * Two words of the same family ("albarino" / "albarinos", "limoncello" /
  * "limoncell"): one starts the other and covers most of it. A short
  * abbreviation ("marg" for a brand) does not make "margarita".
@@ -70,8 +88,8 @@ function sameStem(a: string, b: string) {
 
 /** 0–1: how alike two product names are (shared words, Dice score). */
 export function nameScore(a: string, b: string) {
-  const wa = new Set(words(a));
-  const wb = new Set(words(b));
+  const wa = wordSet(a);
+  const wb = wordSet(b);
   if (!(wa.size && wb.size)) {
     return 0;
   }

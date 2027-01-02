@@ -28,7 +28,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
-import { openLogin } from "./prefill.mjs";
+import { freshTab, openLogin, tabUrls } from "./prefill.mjs";
 
 const BASE = "https://pos-admin.lsk.lightspeed.app";
 const DEFAULT_PROFILE = "/var/lib/lightspeed-sync/profile";
@@ -222,7 +222,15 @@ function readOnly(target, blocked) {
 async function openBrowser(profile, blocked) {
   const port = KEEP ? keepPort(profile) : undefined;
   if (port) {
-    let browser = await attach(port);
+    // A person is at the login form: do not even attach to their window
+    if ((await tabUrls(port))?.some((u) => u.startsWith("https://id.lightspeed.app/"))) {
+      throw loginError("Lightspeed login in progress in the bar's window");
+    }
+    let browser = (await attach(port)) ?? (await attach(port));
+    if (!browser && (await freshTab(port))) {
+      log(`${path.basename(profile)}: window not answering, opened a fresh tab`);
+      browser = await attach(port);
+    }
     if (!browser && profileOpen(profile)) {
       // Opened the old way (no robot port): don't pop windows into it
       throw loginError(
@@ -335,6 +343,10 @@ async function ensureLoggedIn(page, get) {
       timeout: 90_000,
     });
   } catch (err) {
+    // A slow page or no internet says nothing about the login
+    if (!/ERR_ABORTED/.test(String(err.message))) {
+      throw err;
+    }
     throw loginError(
       `Lightspeed session expired: log in again (${String(err.message || err).split("\n")[0].slice(0, 120)})`
     );
@@ -939,6 +951,29 @@ if (KEEP && !DRY) {
     stdio: ["ignore", out, out],
     windowsHide: true,
   }).unref();
+}
+
+/**
+ * Right after the PC wakes up there is no internet for some seconds: wait
+ * for it (up to 90 s) instead of reporting a failed sync.
+ */
+async function online() {
+  for (let i = 0; i < 18; i++) {
+    try {
+      await fetch(`${BASE}/`, {
+        method: "HEAD",
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      });
+      return true;
+    } catch {
+      await new Promise((ok) => setTimeout(ok, 5000));
+    }
+  }
+  return false;
+}
+if (!(await online())) {
+  log("no internet: trying anyway");
 }
 
 const byProfile = new Map();

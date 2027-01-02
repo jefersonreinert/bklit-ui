@@ -7,21 +7,79 @@ export interface StageFrame {
   time: number;
   dt: number;
   pointer: [number, number];
-  /** Most pixels to draw; goes down on slower devices. */
+  /** Most pixels to draw. */
   pixels: number;
+}
+
+/** As many pixels as a 4K screen has. */
+const FULL = 8_300_000;
+/** Frames measured before deciding. */
+const WINDOW = 24;
+
+/**
+ * Finds how many pixels a device can draw in time. It never goes far below
+ * the screen's own sharpness, and climbs back once there is room again:
+ * one slow moment must not leave the picture blurred for good.
+ */
+class Sharpness {
+  private share = 1;
+  private top = 1;
+  private frames = 0;
+  private spent = 0;
+  private calm = 0;
+  constructor(
+    /** Slowest frame wanted, in ms. */
+    private readonly limit: number,
+    /** Smallest part of the pixels to draw. */
+    private readonly least: number
+  ) {}
+  pixels(full: number) {
+    return full * this.share;
+  }
+  /** Starts measuring again, after a change of pace. */
+  reset() {
+    this.frames = -4;
+    this.spent = 0;
+  }
+  add(gap: number) {
+    this.frames++;
+    if (this.frames > 0) {
+      this.spent += gap;
+    }
+    if (this.frames < WINDOW) {
+      return;
+    }
+    const slow = this.spent / WINDOW > this.limit;
+    if (slow) {
+      this.top = Math.max(this.least, this.share * 0.92);
+      this.share = Math.max(this.least, this.share * 0.8);
+      this.calm = 0;
+    } else {
+      this.calm++;
+      if (this.calm % 4 === 0) {
+        this.share = Math.min(this.top, this.share * 1.15);
+      }
+      // Whatever was slowing it down may be over
+      if (this.calm % 40 === 0) {
+        this.top = 1;
+      }
+    }
+    this.reset();
+  }
 }
 
 /**
  * Runs a WebGL scene on a canvas: draws only while it is on screen,
- * follows the mouse, and trades sharpness for smoothness on slow devices.
+ * and follows the mouse. Every pixel of the screen is drawn while the
+ * scene rests; when `draw` says it is moving, a slow device may draw fewer.
  * `onFail` is called when the device cannot show it.
  */
 export function useStage<S extends { destroy: () => void }>(
   canvas: RefObject<HTMLCanvasElement | null>,
   make: (el: HTMLCanvasElement) => S | null,
-  draw: (scene: S, frame: StageFrame) => void,
+  draw: (scene: S, frame: StageFrame) => boolean | void,
   onFail: () => void,
-  { calm, maxPixels }: { calm: boolean; maxPixels: number }
+  { calm }: { calm: boolean }
 ) {
   const latest = useRef({ make, draw, onFail });
   useEffect(() => {
@@ -56,9 +114,10 @@ export function useStage<S extends { destroy: () => void }>(
         goal[1] = (e.clientY / window.innerHeight) * 2 - 1;
       }
     };
-    let pixels = maxPixels;
-    let frames = 0;
-    let spent = 0;
+    const rest = new Sharpness(38, 0.6);
+    const quick = new Sharpness(23, 0.4);
+    let moving = false;
+    let movedAt = -1e9;
     let time = 0;
     let last = 0;
     let raf = 0;
@@ -67,15 +126,7 @@ export function useStage<S extends { destroy: () => void }>(
       last = now;
       // A long gap is a hidden tab, not a slow device
       if (gap < 250) {
-        frames++;
-        spent += gap;
-      }
-      if (frames === 30) {
-        if (spent / frames > 21 && pixels > maxPixels * 0.3) {
-          pixels *= 0.72;
-        }
-        frames = 0;
-        spent = 0;
+        (moving ? quick : rest).add(gap);
       }
       const dt = Math.min(0.05, gap / 1000);
       if (!calm) {
@@ -84,12 +135,23 @@ export function useStage<S extends { destroy: () => void }>(
         pointer[0] += (goal[0] - pointer[0]) * ease;
         pointer[1] += (goal[1] - pointer[1]) * ease;
       }
-      latest.current.draw(live, { time, dt, pointer, pixels });
+      const dpr = Math.min(2, Math.max(1.5, window.devicePixelRatio || 1));
+      const full = Math.min(FULL, el.clientWidth * el.clientHeight * dpr * dpr);
+      if (latest.current.draw(live, { time, dt, pointer, pixels: (moving ? quick : rest).pixels(full) })) {
+        movedAt = now;
+      }
+      const goes = now - movedAt < 160;
+      if (goes !== moving) {
+        moving = goes;
+        (moving ? quick : rest).reset();
+      }
       raf = requestAnimationFrame(tick);
     };
     const seen = new IntersectionObserver(([entry]) => {
       cancelAnimationFrame(raf);
       last = 0;
+      rest.reset();
+      quick.reset();
       if (entry?.isIntersecting) {
         raf = requestAnimationFrame(tick);
       }
@@ -104,5 +166,5 @@ export function useStage<S extends { destroy: () => void }>(
       window.removeEventListener("pointermove", onMove);
       live.destroy();
     };
-  }, [canvas, calm, maxPixels]);
+  }, [canvas, calm]);
 }

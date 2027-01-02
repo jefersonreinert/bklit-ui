@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useState } from "react";
 import { HrPage } from "@/components/pages/hr/hr-page";
-import { ReservationsPage } from "@/components/pages/reservations/reservations-page";
 import { TableoPage } from "@/components/pages/tableo-page";
 import { ManageView } from "@/components/pages/pos/manage/manage-view";
 import { PosGate } from "@/components/pages/pos/pos-auth";
@@ -29,7 +28,6 @@ const VIEWS: {
 }[] = [
   { id: "overview", label: "Visão geral", icon: "IconLayoutDashboard" },
   { id: "pos", label: "POS", icon: "IconCalculator", href: "/pos" },
-  { id: "reservations", label: "Reservas", icon: "IconCalendar1" },
   { id: "tableo", label: "Tableo", icon: "IconCalendarClock" },
   { id: "staff", label: "Staff report", icon: "IconUserGroup" },
   { id: "hr", label: "Recursos Humanos", icon: "IconPeople" },
@@ -77,7 +75,6 @@ export default function Page() {
         )}
       </div>
       {view === "overview" ? <OverviewPage /> : null}
-      {view === "reservations" ? <ReservationsPage /> : null}
       {view === "tableo" ? <TableoPage /> : null}
       {view === "staff" ? <StaffReportPage /> : null}
       {view === "hr" ? <HrPage /> : null}

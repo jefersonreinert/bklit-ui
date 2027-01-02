@@ -5,6 +5,7 @@ import {
   averageCost,
   type BottleProfile,
   countedQty,
+  emptyFromFull,
 } from "../lib/inventory/units";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -554,7 +555,11 @@ export const saveItem = mutation({
     if (id) {
       const before = await itemInGroup(ctx, id, a.company);
       abvChanged = before.abv !== fields.abv;
-      await ctx.db.patch(id, fields);
+      await ctx.db.patch(id, {
+        ...fields,
+        // A new empty weight was weighed: no longer a calculated one
+        emptyEst: before.emptyG === emptyG ? before.emptyEst : undefined,
+      });
     } else {
       const same = await ctx.db
         .query("invItems")
@@ -1472,7 +1477,11 @@ export const fillWeights = internalMutation({
         out.skipped.push(r.name);
         continue;
       }
-      await ctx.db.patch(item._id, { emptyG: g, updatedAt: Date.now() });
+      await ctx.db.patch(item._id, {
+        emptyG: g,
+        emptyEst: undefined,
+        updatedAt: Date.now(),
+      });
       out.set++;
     }
     await audit(
@@ -1480,6 +1489,63 @@ export const fillWeights = internalMutation({
       null,
       "Peso de garrafa vazia preenchido",
       `${out.set} itens`,
+      company
+    );
+    return out;
+  },
+});
+
+/**
+ * Admin fill: empty-bottle weight calculated from the full weight, the
+ * content and the alcohol (and sugar in g/l when known), marked as
+ * estimated. A weight someone measured is never replaced.
+ */
+export const estimateEmpty = internalMutation({
+  args: {
+    company: v.string(),
+    rows: v.array(
+      v.object({
+        name: v.string(),
+        abv: v.number(),
+        sugar: v.optional(v.number()),
+      })
+    ),
+  },
+  handler: async (ctx, { company, rows }) => {
+    const group = await groupKey(ctx, company);
+    const out = {
+      set: [] as { name: string; emptyG: number }[],
+      skipped: [] as string[],
+    };
+    for (const r of rows.slice(0, 200)) {
+      const item = await ctx.db
+        .query("invItems")
+        .withIndex("by_group", (q) => q.eq("group", group).eq("name", r.name))
+        .first();
+      const measured = item?.emptyG !== undefined && !item.emptyEst;
+      const g =
+        item && !measured && r.abv > 0 && r.abv <= 100
+          ? emptyFromFull({ ...item, abv: r.abv }, r.sugar)
+          : null;
+      if (!item || g === null) {
+        out.skipped.push(r.name);
+        continue;
+      }
+      if (item.abv !== r.abv) {
+        await originToTwins(ctx, company, r.name, { abv: r.abv });
+      }
+      await ctx.db.patch(item._id, {
+        emptyG: g,
+        emptyEst: true,
+        updatedAt: Date.now(),
+      });
+      out.set.push({ name: r.name, emptyG: g });
+    }
+    await audit(
+      ctx,
+      null,
+      "Peso de garrafa vazia calculado",
+      `${out.set.length} itens`,
       company
     );
     return out;

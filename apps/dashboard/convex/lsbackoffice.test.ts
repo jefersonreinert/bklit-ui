@@ -1,6 +1,6 @@
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -31,6 +31,32 @@ const day = (d: string, gross: number, orders: number) => ({
   sodUnpaidChecks: 0,
   eodUnpaidChecks: 0,
   staffMinutes: 600,
+});
+
+describe("lsbackoffice.ingest", () => {
+  it("keeps the login warning until a good sync", async () => {
+    const t = convexTest(schema, modules);
+    const send = async (ok: boolean, needsLogin: boolean) => {
+      await t.mutation(internal.lsbackoffice.ingest, {
+        company: "main",
+        takenAt: Date.now(),
+        ms: 1,
+        ok,
+        needsLogin,
+        days: [],
+        reports: [],
+      });
+      return await t.run(
+        async (ctx) => (await ctx.db.query("lsbSync").first())?.needsLogin
+      );
+    };
+    // No internet on a bar that was fine: not a login problem
+    expect(await send(false, false)).toBe(false);
+    expect(await send(false, true)).toBe(true);
+    // No internet after the login ran out: still needs a login
+    expect(await send(false, false)).toBe(true);
+    expect(await send(true, false)).toBe(false);
+  });
 });
 
 describe("lsbackoffice.range", () => {

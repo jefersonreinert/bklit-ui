@@ -13,7 +13,7 @@ import { chromium } from "playwright";
 export const KEEP_PORTS = { vinomad: 9321, "ribs-house": 9322, "the-brew": 9323 };
 export const BASE = "https://pos-admin.lsk.lightspeed.app";
 
-const here = path
+export const here = path
   .dirname(new URL(import.meta.url).pathname)
   .replace(/^\/(\w:)/, "$1");
 export const ROBOTS = path.join(here, "..", ".robots");
@@ -57,6 +57,51 @@ export function startKept(profile, port) {
   ).unref();
 }
 
+/** Addresses of a kept browser's tabs, read without attaching; null = closed. */
+export async function tabUrls(port) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/json`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    return (await res.json())
+      .filter((t) => t.type === "page")
+      .map((t) => t.url);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A tab that sat through a long sleep of the PC can stop answering, and then
+ * nobody can attach to its browser although the port is open. Opens a fresh
+ * tab in the same browser (its login stays) and closes the old ones.
+ * Returns whether there was a browser on that port.
+ */
+export async function freshTab(port) {
+  const http = (p, method = "GET") =>
+    fetch(`http://127.0.0.1:${port}${p}`, {
+      method,
+      signal: AbortSignal.timeout(5000),
+    });
+  try {
+    const old = (await (await http("/json")).json()).filter(
+      (t) => t.type === "page"
+    );
+    // The new tab first: closing the last one would close the browser
+    const res = await http(`/json/new?${encodeURIComponent(`${BASE}/`)}`, "PUT");
+    if (!res.ok) {
+      return true;
+    }
+    for (const t of old) {
+      await http(`/json/close/${t.id}`).catch(() => null);
+    }
+    await new Promise((ok) => setTimeout(ok, 2000));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Attaches to the bar's kept window, opening it (minimized) if needed. */
 export async function attachBar(bar, start = startKept) {
   const port = KEEP_PORTS[bar];
@@ -64,7 +109,10 @@ export async function attachBar(bar, start = startKept) {
     chromium
       .connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 3000 })
       .catch(() => null);
-  let browser = await tryAttach();
+  let browser = (await tryAttach()) ?? (await tryAttach());
+  if (!browser && (await freshTab(port))) {
+    browser = await tryAttach();
+  }
   if (!browser && start) {
     start(profileOf(bar), port);
     for (let i = 0; i < 20 && !browser; i++) {

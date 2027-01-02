@@ -13,6 +13,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Icon } from "@/lib/icons";
 import { errorText, getSession, sendPos, useCompany, usePosQuery } from "@/lib/pos/store";
 import { convexClient } from "@/lib/sync/convex-client";
+import { storageUrl } from "@/lib/pos/storage-url";
 import { cn } from "@/lib/utils";
 import { CARD, Field, NumberInput, num, Pill, Tag, useMoney } from "../inventory/shared";
 import { shrink } from "../media-picker";
@@ -113,7 +114,7 @@ function Photo({ item, className }: { item: Pick<Item, "image" | "category" | "n
       {item.image ? (
         // biome-ignore lint/performance/noImgElement: storage URL, any size
         // eslint-disable-next-line @next/next/no-img-element
-        <img alt={item.name} className="size-full object-contain p-1.5" height={160} loading="lazy" src={item.image} width={160} />
+        <img alt={item.name} className="size-full object-contain p-1.5" height={160} loading="lazy" src={storageUrl(item.image)} width={160} />
       ) : (
         <Art category={item.category} className="size-3/5 text-foreground/80" name={item.name} />
       )}
@@ -130,7 +131,7 @@ async function upload(company: string, file: File): Promise<Id<"_storage">> {
   if (!url) {
     throw new Error("Sem permissão para enviar fotos.");
   }
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": blob.type || file.type }, body: blob });
+  const res = await fetch(storageUrl(url), { method: "POST", headers: { "Content-Type": blob.type || file.type }, body: blob });
   if (!res.ok) {
     throw new Error("O envio falhou. Tente de novo.");
   }

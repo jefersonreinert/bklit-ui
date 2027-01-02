@@ -284,4 +284,87 @@ describe("product photos and logos", () => {
     });
     expect((await product(t, "a-gin"))?.country).toBe("France");
   });
+
+  it("keeps the photo and the illustration, and shows the chosen one", async () => {
+    const { t, token, itemId } = await setup();
+    const at = { session: token, company: "a", target: "item" as const, id: itemId as string };
+    const shown = async () => (await t.run((ctx) => ctx.db.get(itemId)))?.imageId;
+    const exists = (id: Id<"_storage">) => t.run(async (ctx) => Boolean(await ctx.db.system.get(id)));
+    const photo = await store(t);
+    await t.mutation(api.media.attach, { ...at, kind: "image", storageId: photo });
+    expect(await t.query(api.media.artOf, at)).toBeNull();
+
+    const drawn = await store(t);
+    await t.mutation(api.media.saveDrawn, { ...at, storageId: drawn });
+    expect(await shown()).toBe(drawn);
+    expect((await product(t, "b-gin"))?.imageId).toBe(drawn);
+    expect(await exists(photo)).toBe(true);
+
+    await t.mutation(api.media.useArt, { ...at, side: "photo" });
+    expect(await shown()).toBe(photo);
+    expect(await exists(drawn)).toBe(true);
+    await t.mutation(api.media.useArt, { ...at, side: "drawn" });
+
+    // Drawn again from the photo, never from the drawing; the old one goes
+    const ctx = await t.query(api.media.drawContext, at);
+    expect(ctx.photoUrl).toBe((await t.query(api.media.artOf, at))?.photo);
+    const again = await store(t);
+    await t.mutation(api.media.saveDrawn, { ...at, storageId: again });
+    expect([await exists(drawn), await exists(again), await exists(photo)]).toEqual([false, true, true]);
+
+    // A new photo is shown and replaces only the old photo
+    const fresh = await store(t);
+    await t.mutation(api.media.attach, { ...at, kind: "image", storageId: fresh });
+    expect(await shown()).toBe(fresh);
+    expect([await exists(photo), await exists(again)]).toEqual([false, true]);
+
+    // Removing takes away the shown one only
+    await t.mutation(api.media.attach, { ...at, kind: "image" });
+    expect(await shown()).toBeUndefined();
+    expect(await t.query(api.media.artOf, at)).toMatchObject({ photo: null, use: null });
+    expect(await exists(again)).toBe(true);
+  });
+
+  it("counts bottle drawings in the day's limit, one at a time", async () => {
+    const { t, token, itemId } = await setup();
+    const at = { session: token, company: "a", target: "item" as const, id: itemId as string };
+    const start = () => t.mutation(api.media.startDraw, { ...at, provider: "openai", model: "m" });
+    const runId = await start();
+    await expect(start()).rejects.toThrow(/desenhando/);
+    await t.mutation(api.flyers.endRun, { session: token, company: "a", runId, refund: false });
+    await start();
+    expect((await t.query(api.flyers.aiSettings, { session: token, company: "a" })).usedImages).toBe(2);
+  });
+
+  it("draws a cocktail from its sheet, for the guide and the POS", async () => {
+    const { t, token, itemId } = await setup();
+    await t.run((ctx) =>
+      ctx.db.insert("posProducts", {
+        cid: "a-sour", name: "Gin Sour", category: "Classic Cocktails", price: 9,
+        color: "#000", available: true, company: "a", updatedAt: 0, description: "Gin, lemon",
+      })
+    );
+    const id = await t.run((ctx) =>
+      ctx.db.insert("invRecipes", {
+        group: "grupo", name: "Gin Sour", kind: "menu", category: "cocktail", yieldQty: 1,
+        yieldUnit: "un", lines: [{ itemId, qty: 50, waste: 0 }], glass: "Coupe",
+        garnish: "Lemon twist", color: "#f0e0a0", active: true, createdAt: 0, updatedAt: 0,
+      })
+    );
+    const at = { session: token, company: "a" };
+    const want = { glass: "Coupe", garnish: "Lemon twist", ingredients: ["Gin Tanqueray"] };
+    const fromSheet = await t.query(api.media.drawContext, { ...at, target: "recipe", id });
+    const fromPos = await t.query(api.media.drawContext, { ...at, target: "product", id: "a-sour" });
+    expect(fromSheet.drink).toMatchObject(want);
+    expect(fromPos.drink).toMatchObject({ ...want, description: "Gin, lemon" });
+    expect(fromSheet.photoUrl).toBeNull();
+    const file = await store(t);
+    await t.mutation(api.media.saveDrawn, { ...at, target: "recipe", id, storageId: file });
+    expect((await product(t, "a-sour"))?.imageId).toBe(file);
+    const g = await t.query(api.recipes.guide, at);
+    expect(g.cocktails[0]?.image).toBeTruthy();
+    // Bottles still need a photo
+    const gin = await t.query(api.media.drawContext, { ...at, target: "item", id: itemId });
+    expect(gin.drink).toBeNull();
+  });
 });

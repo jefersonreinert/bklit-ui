@@ -89,9 +89,10 @@ export function Process3D({ C, display, id, kicker, title, intro, steps: STEPS, 
           }
         },
       });
+      return Math.abs(goal - at.current) > 0.004;
     },
     () => setFlat(true),
-    { calm, maxPixels: 2_200_000 }
+    { calm }
   );
 
   const go = (n: number) => {

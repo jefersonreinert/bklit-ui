@@ -6,6 +6,7 @@ import {
   countedQty,
   densityOf,
   describeQty,
+  emptyFromFull,
 } from "../inventory/units";
 
 const gin = { unit: "ml" as const, size: 700, emptyG: 500, fullG: 1150, abv: 43 };
@@ -22,10 +23,34 @@ describe("inventory units", () => {
   it("estimates with the density when only the empty weight is known", () => {
     const r = contentOfWeight(800, { ...gin, fullG: undefined });
     assert.equal(r?.estimated, true);
-    // 300 g of 43% spirit ≈ 300 / 0.9097 ≈ 329.8 ml
-    assert.ok(r && Math.abs(r.qty - 329.8) < 0.5);
+    // 300 g of 43% spirit ≈ 300 / 0.94306 ≈ 318.1 ml
+    assert.ok(r && Math.abs(r.qty - 318.1) < 0.1);
     assert.equal(contentOfWeight(800, { ...gin, emptyG: undefined }), null);
-    assert.ok(Math.abs(densityOf(40) - 0.916) < 0.001);
+  });
+
+  it("follows the official alcohol table (OIML, 20 °C)", () => {
+    const table: [number, number][] = [
+      [0, 0.9982],
+      [10, 0.984_71],
+      [40, 0.948_05],
+      [50, 0.930_14],
+      [96, 0.807_42],
+      [100, 0.789_24],
+    ];
+    for (const [abv, d] of table) {
+      assert.ok(Math.abs(densityOf(abv) - d) < 0.000_01, String(abv));
+    }
+    assert.ok(densityOf(35, 14) > densityOf(35));
+  });
+
+  it("calculates the empty bottle from the full one, marked as estimated", () => {
+    const vodka = { unit: "ml" as const, size: 700, fullG: 1168, abv: 40 };
+    assert.equal(emptyFromFull(vodka), 504);
+    assert.equal(emptyFromFull({ ...vodka, abv: undefined }), null);
+    assert.equal(emptyFromFull({ ...vodka, fullG: undefined }), null);
+    assert.equal(emptyFromFull({ ...vodka, fullG: 600 }), null);
+    const p = { ...vodka, emptyG: 504, emptyEst: true };
+    assert.deepEqual(contentOfWeight(836, p), { qty: 350, estimated: true });
   });
 
   it("adds full containers, weighed bottles and loose quantity", () => {

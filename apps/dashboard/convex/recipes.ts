@@ -609,6 +609,7 @@ export const guide = query({
         garnish: r.garnish ?? "",
         method: r.method ?? "",
         color: r.color ?? "",
+        image: r.image ?? product?.image ?? null,
         steps: r.steps ?? [],
         toConfirm: Boolean(r.toConfirm),
         lines: r.lines.map((l) => {
