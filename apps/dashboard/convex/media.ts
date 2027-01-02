@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   action,
+  internalAction,
   internalMutation,
   internalQuery,
   type MutationCtx,
@@ -534,8 +535,8 @@ export const photoOf = internalQuery({
 });
 
 /**
- * The picture with a transparent background (PNG), from the self-hosted
- * rembg service (/opt/rembg, behind Caddy at REMBG_URL with REMBG_KEY).
+ * The picture with a transparent background (PNG), from the rembg service
+ * on the bar's PC (services/rembg, at REMBG_URL with REMBG_KEY).
  */
 export async function cutout(photo: Blob): Promise<Blob> {
   const url = process.env.REMBG_URL;
@@ -551,18 +552,31 @@ export async function cutout(photo: Blob): Promise<Blob> {
     },
     body: photo,
     signal: AbortSignal.timeout(90_000),
-  });
-  if (!res.ok) {
+  }).catch(() => null);
+  if (!res?.ok) {
+    // 503: the service is off or took too long
     throw new ConvexError(
-      `Não consegui remover o fundo (serviço respondeu ${res.status}).`
+      `Não consegui remover o fundo (serviço respondeu ${res?.status ?? 503}).`
     );
   }
   return new Blob([await res.arrayBuffer()], { type: "image/png" });
 }
 
+/** Does the background service answer? Changes nothing (admin CLI). */
+export const cutoutCheck = internalAction({
+  args: { storageId: v.id("_storage") },
+  handler: async (ctx, { storageId }) => {
+    const photo = await ctx.storage.get(storageId);
+    if (!photo) {
+      throw new ConvexError("Foto não encontrada.");
+    }
+    return { before: photo.size, after: (await cutout(photo)).size };
+  },
+});
+
 /**
  * Removes the photo's (or logo's) background (transparent PNG) with the self-hosted
- * rembg service (/opt/rembg, U2Net, behind Caddy at REMBG_URL with
+ * rembg service (services/rembg, at REMBG_URL with
  * REMBG_KEY) and puts the result in place of the photo.
  */
 export const removeBackground = action({

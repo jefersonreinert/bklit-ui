@@ -66,6 +66,16 @@ function Start-Relay {
   Write-Log "mt5 relay started (EA 127.0.0.1:8787, http 8790)"
 }
 
+# Background removal of photos ("Remover fundo"), called by Convex only
+function Start-Rembg {
+  if (Test-Port 7010) { return }
+  $rembgDir = "$Repo\services\rembg"
+  if (-not (Test-Path "$rembgDir\vendor\key.txt")) { return }
+  Start-Process $Node -ArgumentList @("server.mjs") -WorkingDirectory $rembgDir -WindowStyle Hidden `
+    -RedirectStandardOutput (Join-Path $Dir "rembg.log") -RedirectStandardError (Join-Path $Dir "rembg.err.log") | Out-Null
+  Write-Log "background removal started on 7010"
+}
+
 # Read-only robots that used to run on the VPS (services\*-sync): each opens
 # a headless browser with its login and posts a snapshot to the local Convex.
 # Settings and tokens: services\.robots\robots.env; logins: services\.robots\secrets.
@@ -212,6 +222,7 @@ while ($true) {
   Start-Backend
   Start-App
   Start-Relay
+  Start-Rembg
   if (Test-Port 3211) { Start-Robots }
 
   $want = Get-TunnelMode
